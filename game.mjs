@@ -395,7 +395,7 @@ function frame(now) {
       frameDebt-=1/HZ;
       battle.tick(battle.phase==='active'?readInput():{});
       for(const e of battle.events)onBattleEvent(e);
-      if(battle.phase==='active')audio.beat(battle.age,run.floor);
+      if(battle.phase==='active')audio.beat(battle.age,run.floor,battle.tapes.length);
     }
     if(run.phase!=='battle')frameDebt=0;
     renderer.draw(battle);updateHUD();

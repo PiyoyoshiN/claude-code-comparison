@@ -1,4 +1,11 @@
-const bellScale=[146.83,220,261.63,329.63,293.66,220,196,246.94];
+// Six eighths to a bar. The answering bell enters when a past life is present.
+const chords = [[50,53,57],[46,50,53],[53,57,60],[48,52,55],
+  [50,53,57],[43,46,50],[45,50,52],[45,49,52]];
+const melody = [
+  [74,0,69,72,0,69],[70,0,65,69,67,0],[72,0,69,77,0,76],[72,67,0,64,0,67],
+  [74,0,77,81,0,77],[79,0,74,70,0,74],[76,0,74,69,0,71],[73,0,69,76,0,0]
+];
+const frequency = midi => 440 * 2 ** ((midi-69)/12);
 
 export class BelfryAudio {
   constructor(enabled=true) {
@@ -22,14 +29,17 @@ export class BelfryAudio {
     if(this.master) this.master.gain.setTargetAtTime(value?.55:0,this.context.currentTime,.012);
     if(value)this.wake();
   }
-  tone(f,hz,seconds,wave='sine',volume=.1,delay=0) {
+  tone(f,hz,seconds,wave='sine',volume=.1,delay=0,pan=0) {
     if(!this.enabled || this.context?.state!=='running')return;
     const a=this.context,when=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();
     o.type=wave;o.frequency.setValueAtTime(f,when);o.frequency.exponentialRampToValueAtTime(Math.max(20,hz),when+seconds);
     g.gain.setValueAtTime(.0001,when);g.gain.exponentialRampToValueAtTime(volume,when+.007);
     g.gain.exponentialRampToValueAtTime(.0001,when+seconds);
-    o.connect(g);g.connect(this.master);o.start(when);o.stop(when+seconds+.01);
-    o.onended=()=>{o.disconnect();g.disconnect();};
+    const stereo=pan && a.createStereoPanner ? a.createStereoPanner() : null;
+    o.connect(g);
+    if(stereo){stereo.pan.value=pan;g.connect(stereo);stereo.connect(this.master);}else g.connect(this.master);
+    o.start(when);o.stop(when+seconds+.01);
+    o.onended=()=>{o.disconnect();g.disconnect();stereo?.disconnect();};
   }
   play(type,echo=false) {
     if(!this.enabled)return;
@@ -53,11 +63,24 @@ export class BelfryAudio {
       case 'ui': this.tone(554,440,.085,'triangle',.055);break;
     }
   }
-  beat(tick,floor) {
-    if(!this.enabled || tick%28)return;
-    const pos=Math.floor(tick/28);
-    const freq=bellScale[(pos+floor*2)%8];
-    this.tone(freq,freq*.998,.52,'sine',pos%4===0?.044:.023);
-    if(pos%4===0)this.tone(floor===4?65.41:73.42,floor===4?65:73,1.35,'triangle',.06);
+  beat(tick,floor,echoCount) {
+    const stride=floor===4?11:14;
+    if(!this.enabled || tick%stride)return;
+    const step=Math.floor(tick/stride), beat=step%6, bar=Math.floor(step/6)%chords.length;
+    const chord=chords[bar], note=melody[bar][beat];
+    if(beat===0 || beat===3) {
+      const bass=frequency(chord[beat===0?0:2]-12);
+      this.tone(bass,bass,.7,'triangle',beat===0?.065:.043);
+      if(floor>=2)this.tone(beat===0?114:86,43,.12,'sine',.065);
+    }
+    if(note){
+      const bell=frequency(note);this.tone(bell,bell*.998,.53,'sine',.039,0,-.20);
+      this.tone(bell*2.01,bell*2,.15,'sine',.012,0,-.20);
+    }
+    if(echoCount && (beat===2||beat===5)){
+      const reply=frequency(chord[(bar+beat)%3]+12);
+      this.tone(reply,reply*.999,.67,'triangle',.030,.045,.43);
+    }
+    if(floor===4 && beat%3!==0)this.tone(1450,660,.036,'triangle',.026,0,.2);
   }
 }
