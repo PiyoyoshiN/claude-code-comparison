@@ -287,7 +287,34 @@ export class Renderer {
     this.c=canvas.getContext('2d',{alpha:false});
     this.room=new Image();this.room.src='./assets/arena.jpg';
     this.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.scenery=null;this.floorKey=''; loadSprites();
+    this.scenery=null;this.floorKey=''; this.viewX=0;this.viewWidth=W;this.cameraRoom=null;
+    this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
+    loadSprites();
+  }
+  resize() {
+    const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
+    if(!width||!height)return;
+    let visible=clamp(Math.round(H*width/height),1,W);
+    if(W-visible<2)visible=W;
+    if(visible===this.viewWidth)return;
+    this.viewWidth=visible;this.canvas.width=visible*2;this.cameraRoom=null;
+  }
+  pointToWorld(clientX,clientY) {
+    const box=this.canvas.getBoundingClientRect();
+    return {x:this.viewX+(clientX-box.left)/box.width*this.viewWidth,y:(clientY-box.top)/box.height*H};
+  }
+  edgeMarkers(b) {
+    if(this.viewWidth===W)return;
+    const c=this.c;
+    for(const side of [-1,1]) {
+      const edge=this.viewX+(side<0?0:this.viewWidth);
+      const outside=e=>(e.x-edge)*side>2;
+      const nearest=b.enemies.filter(e=>e.alive&&e.mode!=='portal'&&outside(e))
+        .sort((a,z)=>Math.abs(a.x-edge)-Math.abs(z.x-edge))[0];
+      if(!nearest)continue;
+      const x=edge-side*4,y=clamp(nearest.y-7,24,H-12);
+      poly(c,[[x,y],[x-side*4,y-3],[x-side*4,y+3]],danger);
+    }
   }
   background(b) {
     const c=this.c, key=b.run.seed+'-'+b.run.floor+'-'+this.room.naturalWidth;
@@ -308,7 +335,14 @@ export class Renderer {
   }
   draw(b) {
     const c=this.c,t=b.age,rew=b.phase==='rewind',k=rew?b.rewindClock/REWIND_TICKS:0;
+    const replayTick=rew?Math.max(0,b.age-1-Math.round(k*k*Math.min(b.age-1,110))):Math.max(0,b.age-1);
+    const player=rew?(b.tape.at(replayTick)||b.player):b.player;
+    const targetX=clamp(player.x-this.viewWidth/2,0,W-this.viewWidth);
+    if(this.cameraRoom!==b || t===0 || this.reduced)this.viewX=targetX;
+    else this.viewX+=(targetX-this.viewX)*.19;
+    this.cameraRoom=b;
     c.setTransform(2,0,0,2,0,0);c.imageSmoothingEnabled=false;c.globalAlpha=1;
+    c.translate(-Math.round(this.viewX*2)/2,0);
     c.save();
     if(!this.reduced && b.shake>.2 && !rew)c.translate(Math.round(Math.sin(t*19)*b.shake*.6),Math.round(Math.cos(t*12)*b.shake*.4));
     this.background(b);
@@ -343,7 +377,6 @@ export class Renderer {
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
     for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t)});
-    const replayTick=rew?Math.max(0,b.age-1-Math.round(k*k*Math.min(b.age-1,110))):Math.max(0,b.age-1);
     for(const g of b.echoes){
       const p=rew?g.tape.at(replayTick):g.pose;
       if(p)stack.push({y:p.y-.25,draw:()=>{
@@ -355,7 +388,6 @@ export class Renderer {
         if(last)stack.push({y:last.y,draw:()=>fighter(c,last,t,true,.65*(1-(replayTick-g.tape.length)/20))});
       }
     }
-    const player=rew?(b.tape.at(replayTick)||b.player):b.player;
     stack.push({y:player.y+.1,draw:()=>fighter(c,player,replayTick,rew && k>.48,1,rew?0:b.player.inv)});
     stack.sort((a,d)=>a.y-d.y); for(const s of stack)s.draw();
     for(const w of b.waves) {
@@ -371,6 +403,7 @@ export class Renderer {
     }
     for(const f of b.effects)effects(c,f);
     c.restore();
+    if(!rew)this.edgeMarkers(b);
     if(b.hitFlash>0 && !rew){c.fillStyle='rgba(173,53,45,'+(b.hitFlash/13*(this.reduced?.08:.16))+')';c.fillRect(0,0,W,H);}
     if(rew) this.reverse(b,player,k);
   }

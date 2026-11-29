@@ -1,4 +1,4 @@
-import { Battle, Tape, newRun, choicesFor, FLOORS, HZ, H, W, LEGACY, RELICS, clamp } from './engine.mjs';
+import { Battle, Tape, newRun, choicesFor, FLOORS, HZ, LEGACY, RELICS, clamp } from './engine.mjs';
 import { Renderer, icon } from './art.mjs';
 import { BelfryAudio } from './audio.mjs';
 
@@ -90,7 +90,7 @@ function enterGame() {
   for(const id of ['arena','combat-head','battle-rail','touch-pad'])byId(id).hidden=false;
   byId('rewinding').hidden=true;notice.hidden=true;charge.hidden=true;
   hudToken='';frameDebt=0;prevTime=performance.now();
-  renderer.draw(battle);updateHUD(true);arena.focus({preventScroll:true});
+  renderer.resize();renderer.draw(battle);updateHUD(true);arena.focus({preventScroll:true});
 }
 function makeSeed() {
   if(globalThis.crypto?.getRandomValues)return crypto.getRandomValues(new Uint32Array(1))[0];
@@ -339,8 +339,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{held.delete(e.code);});
 function setAim(e) {
-  const box=arena.getBoundingClientRect();
-  mouseAim={x:(e.clientX-box.left)/box.width*W,y:(e.clientY-box.top)/box.height*H};
+  mouseAim=renderer.pointToWorld(e.clientX,e.clientY);
 }
 arena.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'||e.button!==0||!usable())return;
