@@ -1,13 +1,81 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>クラウドコードとの対比実験</title>
-  </head>
-  <body>
-    <main>
-      <h1>クラウドコードとの対比実験</h1>
-    </main>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1414">
+  <meta name="description" content="倒れた自分が味方になる。過去の行動を再生する残響と共に、五層の鐘楼を登る時間逆行アクションローグライト。">
+  <title>AFTERBELL — 残刻の鐘楼</title>
+  <link rel="icon" href="./assets/hourglass.png" type="image/png">
+  <link rel="preload" href="./assets/belfry.jpg" as="image" fetchpriority="high">
+  <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main class="shell" id="app">
+  <header class="toolbar">
+    <div class="brand"><span class="brand-seal"><canvas data-icon="hourglass" aria-hidden="true"></canvas></span><span>AFTERBELL</span></div>
+    <nav aria-label="ゲームメニュー">
+      <button class="tool" id="help" aria-label="遊び方"><canvas data-icon="book" aria-hidden="true"></canvas><span>遊び方</span></button>
+      <button class="tool" id="records" aria-label="記録室"><canvas data-icon="record" aria-hidden="true"></canvas><span>記録室</span></button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button class="tool square" id="sound" aria-label="音声をオフにする" title="音声をオフにする" aria-pressed="true"><canvas data-icon="sound" aria-hidden="true"></canvas></button>
+      <button class="tool square" id="fullscreen" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
+    </nav>
+  </header>
+  <section class="cabinet" aria-label="残刻の鐘楼 ゲーム">
+    <div class="stage" id="stage">
+      <div id="cover" class="cover">
+        <div class="cover-shade"></div>
+        <div class="cover-content">
+          <div class="genre"><i aria-hidden="true"></i>時間逆行ローグライト</div>
+          <h1>AFTER<span>BELL</span></h1>
+          <p class="ja-title"><span></span>残刻の鐘楼</p>
+          <p class="pitch">倒れるたび、過去の自分が味方になる。<br>残響と共に、五層の鐘楼を登れ。</p>
+          <button id="start" class="start-button"><canvas data-icon="play" aria-hidden="true"></canvas><span id="start-label">探索を始める</span><kbd>ENTER</kbd></button>
+          <p class="resume-note" id="resume-note" hidden></p>
+          <button class="new-run" id="new-run" hidden>新しい探索を始める</button>
+        </div>
+      </div>
+      <canvas id="arena" tabindex="0" aria-label="戦場。移動はWASDか矢印、J長押しで斬撃、スペースで回避。Escで一時停止。" hidden></canvas>
+      <div class="combat-head" id="combat-head" hidden>
+        <div class="vitals"><div class="hearts" id="hearts" aria-label="体力"></div><span class="dash-meter" id="dash-meter" title="回避の再使用"><i></i></span></div>
+        <div class="head-count"><span>残敵</span><b id="foes">00</b></div>
+        <button class="pause-key" id="pause" title="一時停止 (Esc)" aria-label="一時停止"><canvas data-icon="pause" aria-hidden="true"></canvas></button>
+      </div>
+      <div id="boss-bar" class="boss-bar" hidden><span>零刻の番鐘</span><i><b></b></i></div>
+      <div class="floor-intro" id="intro" hidden><small id="intro-floor"></small><strong id="intro-name"></strong></div>
+      <div class="rewinding" id="rewinding" hidden><div class="rewind-label"><small>R E W I N D</small><strong>時間逆行</strong><span id="rewind-detail"></span></div></div>
+      <div class="notice" id="notice" role="status" hidden></div>
+      <div class="rewind-charge" id="charge" hidden><span>巻き戻し</span><i><b></b></i></div>
+      <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+    </div>
+    <div class="rail title-rail" id="title-rail">
+      <div class="key-legend"><span><kbd>WASD</kbd><kbd>↑↓←→</kbd> 移動</span><span><kbd>J</kbd> 斬撃</span><span><kbd>SPACE</kbd> 回避</span><span><kbd>R</kbd> 長押しで巻き戻し</span></div>
+      <div class="touch-legend">スティックで移動 ・ ボタン長押しで連続斬撃</div>
+      <span class="best-label">最高到達 <b id="best-depth">未踏</b></span>
+    </div>
+    <div class="rail battle-rail" id="battle-rail" hidden>
+      <div class="floor-readout"><small id="floor-count">FLOOR 01 / 05</small><strong id="floor-name"></strong></div>
+      <div class="echo-readout"><canvas data-icon="ghost" aria-hidden="true"></canvas><span>残響</span><strong id="echo-count">00</strong></div>
+      <div class="tape-readout"><canvas id="timeline" width="272" height="36" aria-label="残響の再生時間"></canvas></div>
+      <div class="time-readout"><small>経過</small><strong id="time">00:00</strong></div>
+    </div>
+  </section>
+  <div id="touch-pad" class="touch-pad" hidden>
+    <div class="stick" id="stick" role="group" aria-label="移動スティック"><span class="stick-arrows" aria-hidden="true">✧</span><i id="stick-knob"></i></div>
+    <div class="touch-actions">
+      <button id="touch-rewind" class="round rewind-touch"><canvas data-icon="loop" aria-hidden="true"></canvas><small>長押し</small></button>
+      <button id="touch-dash" class="round"><canvas data-icon="wing" aria-hidden="true"></canvas><small>回避</small></button>
+      <button id="touch-attack" class="round attack-touch"><canvas data-icon="edge" aria-hidden="true"></canvas><small>斬撃</small></button>
+    </div>
+  </div>
+  <div id="modal-layer" class="modal-layer" hidden>
+    <section id="dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"></section>
+  </div>
+  <p class="sr" id="announce" role="status" aria-live="polite"></p>
+  <noscript>プレイするには、ブラウザでJavaScriptを有効にしてください。</noscript>
+</main>
+<script type="module" src="./game.mjs"></script>
+</body>
 </html>
