@@ -76,6 +76,7 @@ function soundUI() {
 }
 function showTitle() {
   view='title';run=null;battle=null;choiceAt=0;
+  audio.beginFloor(null);
   clearInput();hideDialog();app.classList.remove('playing');
   byId('cover').hidden=false;arena.hidden=true;
   for(const id of ['combat-head','battle-rail','touch-pad','boss-bar','rewinding','intro','notice','charge'])byId(id).hidden=true;
@@ -87,6 +88,7 @@ function showTitle() {
 }
 function enterGame() {
   view='battle';app.classList.add('playing');byId('cover').hidden=true;byId('title-rail').hidden=true;
+  if (run.phase==='battle') audio.beginFloor(run.floor===FLOORS.length-1?'boss':'battle');
   for(const id of ['arena','combat-head','battle-rail','touch-pad'])byId(id).hidden=false;
   byId('rewinding').hidden=true;notice.hidden=true;charge.hidden=true;
   hudToken='';frameDebt=0;prevTime=performance.now();
@@ -126,6 +128,7 @@ function chooseRelic(id) {
   floorIntro();audio.play('pick');toast(RELICS[id].name+' を装備');
 }
 function cleared() {
+  audio.setMusicPlaying(false);
   const final=run.floor===FLOORS.length-1,reward=final?5:run.floor<2?1:2;
   run.earned+=reward;meta.bank+=reward;run.phase=final?'won':'choice';
   if(final){
@@ -137,10 +140,12 @@ function cleared() {
 }
 function onBattleEvent(e) {
   if(e.type==='rewind'){
+    audio.setMusicPlaying(false);
     meta.loops++;checkpoint();intro.hidden=true;notice.hidden=true;charge.hidden=true;
     byId('rewind-detail').textContent=clock(battle.tape.length)+' の行動を残響に刻む';
     byId('rewinding').hidden=false;announce('時間逆行');audio.play('rewind');
   } else if(e.type==='joined'){
+    audio.rewindMusic();
     byId('rewinding').hidden=true;attackQueued=false;dashQueued=false;rewindHeld=0;
     rewindLatched=held.has('KeyR')||rewindTouch;checkpoint();
     const msg='残響 '+two(battle.tapes.length)+' が合流';toast(msg);announce(msg);audio.play('joined');
@@ -240,6 +245,7 @@ function endHTML(){
     buttons(button('home','タイトルへ',true),button('again','新しい探索'));
 }
 function showDialog(name) {
+  audio.setMusicPlaying(false);
   clearInput();frameDebt=0;
   if(!modal)returnFocus=document.activeElement;
   modal=name;dialog.classList.toggle('wide',name==='choice');
@@ -260,7 +266,10 @@ function closeDialog() {
   if(!modal || modal==='choice' || modal==='end')return;
   if(modal==='help' && helpFromPause){helpFromPause=false;showDialog('pause');return;}
   hideDialog();clearInput();
-  if(view==='battle')arena.focus({preventScroll:true});
+  if(view==='battle'){
+    if(usable())audio.setMusicPlaying(true);
+    arena.focus({preventScroll:true});
+  }
   else if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
 }
 function requireResult(){

@@ -7,9 +7,41 @@ const melody = [
 ];
 const frequency = midi => 440 * 2 ** ((midi-69)/12);
 
+const soundtrack = {
+  battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
+  boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29}
+};
+
+function prepareLoop(buffer, track) {
+  const rate = buffer.sampleRate;
+  const end = Math.min(buffer.length, Math.round((track.loopEnd ?? buffer.duration) * rate));
+  const requestedStart = Math.max(0, Math.round((track.loopStart ?? 0) * rate));
+  const start = requestedStart < end ? requestedStart : 0;
+  const samples = Math.min(Math.round(rate * .04), start, end - start);
+  // Blend into the samples leading up to the next downbeat to avoid a click at the loop boundary.
+  if (samples > 1) {
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const audio = buffer.getChannelData(channel);
+      for (let i = 0; i < samples; i++) {
+        const weight = (1 - Math.cos(Math.PI * i / (samples - 1))) / 2;
+        const index = end - samples + i;
+        audio[index] += (audio[start - samples + i] - audio[index]) * weight;
+      }
+    }
+  }
+  return {buffer, loopStart:start / rate, loopEnd:end / rate};
+}
+
 export class BelfryAudio {
-  constructor(enabled=true) {
+  constructor(enabled=true, tracks=soundtrack) {
     this.enabled=enabled; this.context=null; this.master=null; this.gate=0;
+    this.tracks=tracks;
+    this.musicBuffers=new Map();
+    this.track=null;
+    this.musicVoice=null;
+    this.musicOffset=0;
+    this.floorOffset=0;
+    this.musicWanted=false;
   }
   wake() {
     if (!this.enabled) return;
@@ -22,12 +54,85 @@ export class BelfryAudio {
         this.master.connect(this.context.destination);
       }
       if (this.context.state==='suspended') this.context.resume().catch(()=>{});
+      this.playMusic();
     } catch { /* A browser can disable audio while allowing play. */ }
   }
   setEnabled(value) {
     this.enabled=value;
     if(this.master) this.master.gain.setTargetAtTime(value?.55:0,this.context.currentTime,.012);
     if(value)this.wake();
+    else this.pauseMusic();
+  }
+  beginFloor(cue) {
+    const track = this.tracks[cue] ?? null;
+    if (this.track !== track) {
+      this.pauseMusic();
+      this.track=track;
+      this.musicOffset=track?.start ?? 0;
+    }
+    if (track && this.musicBuffers.get(track.path) === false) this.musicBuffers.delete(track.path);
+    this.floorOffset=this.musicOffset;
+    this.setMusicPlaying(!!track);
+  }
+  rewindMusic() {
+    this.pauseMusic();
+    this.musicOffset=this.floorOffset;
+    this.setMusicPlaying(!!this.track);
+  }
+  setMusicPlaying(playing) {
+    this.musicWanted=playing;
+    if (playing) this.playMusic();
+    else this.pauseMusic();
+  }
+  playMusic() {
+    const { track, context, musicBuffers } = this;
+    if (!this.enabled || !this.musicWanted || !track || !context || this.musicVoice) return;
+    if (!musicBuffers.has(track.path)) {
+      musicBuffers.set(track.path,null);
+      fetch(new URL(track.path, import.meta.url))
+        .then(response => {
+          if (!response.ok) throw new Error('Soundtrack unavailable');
+          return response.arrayBuffer();
+        })
+        .then(data => context.decodeAudioData(data))
+        .then(buffer => {
+          musicBuffers.set(track.path,prepareLoop(buffer,track));
+          this.playMusic();
+        })
+        .catch(() => {
+          // Keep the procedural score playing and retry when the player enters another floor.
+          musicBuffers.set(track.path,false);
+        });
+      return;
+    }
+    const decoded=musicBuffers.get(track.path);
+    if (!decoded) return;
+    const source=context.createBufferSource(), gain=context.createGain();
+    source.buffer=decoded.buffer;
+    source.loop=true;
+    source.loopStart=decoded.loopStart;
+    source.loopEnd=decoded.loopEnd;
+    const now=context.currentTime;
+    const offset=this.musicOffset<decoded.loopEnd ? this.musicOffset : source.loopStart;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(track.gain ?? .32,now+.18);
+    source.connect(gain);
+    gain.connect(this.master);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start(now,offset);
+    this.musicVoice={source,gain,now,offset};
+  }
+  pauseMusic() {
+    if (!this.musicVoice) return;
+    const {source,gain,now,offset}=this.musicVoice;
+    const time=this.context.currentTime;
+    const position=offset+time-now;
+    this.musicOffset=position < source.loopEnd ? position
+      : source.loopStart+(position-source.loopStart)%(source.loopEnd-source.loopStart);
+    gain.gain.cancelScheduledValues(time);
+    gain.gain.setTargetAtTime(0,time,.012);
+    source.stop(time+.05);
+    this.musicVoice=null;
   }
   tone(f,hz,seconds,wave='sine',volume=.1,delay=0,pan=0) {
     if(!this.enabled || this.context?.state!=='running')return;
@@ -65,7 +170,7 @@ export class BelfryAudio {
   }
   beat(tick,floor,echoCount) {
     const stride=floor===4?11:14;
-    if(!this.enabled || tick%stride)return;
+    if(!this.enabled || this.musicVoice || tick%stride)return;
     const step=Math.floor(tick/stride), beat=step%6, bar=Math.floor(step/6)%chords.length;
     const chord=chords[bar], note=melody[bar][beat];
     if(beat===0 || beat===3) {
