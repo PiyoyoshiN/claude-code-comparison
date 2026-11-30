@@ -9,7 +9,9 @@ const frequency = midi => 440 * 2 ** ((midi-69)/12);
 
 const soundtrack = {
   battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
-  boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29}
+  boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29},
+  hall: {path:'./assets/afterbell-battle.mp3', start:43.29, loopStart:59.414, loopEnd:80.805, gain:.17},
+  mirror: {path:'./assets/afterbell-boss.mp3', start:48.81, loopStart:50.934, loopEnd:84.915, gain:.24}
 };
 
 function prepareLoop(buffer, track) {
@@ -96,7 +98,12 @@ export class BelfryAudio {
         })
         .then(data => context.decodeAudioData(data))
         .then(buffer => {
-          musicBuffers.set(track.path,prepareLoop(buffer,track));
+          // Cues share one decoded recording; their loop seams occupy different samples.
+          const regions=new Map();
+          for(const cue of Object.values(this.tracks)) {
+            if(cue.path===track.path)regions.set(cue,prepareLoop(buffer,cue));
+          }
+          musicBuffers.set(track.path,regions);
           this.playMusic();
         })
         .catch(() => {
@@ -105,7 +112,9 @@ export class BelfryAudio {
         });
       return;
     }
-    const decoded=musicBuffers.get(track.path);
+    const regions=musicBuffers.get(track.path);
+    if(!regions)return;
+    const decoded=regions.get(track);
     if (!decoded) return;
     const source=context.createBufferSource(), gain=context.createGain();
     source.buffer=decoded.buffer;
@@ -146,6 +155,12 @@ export class BelfryAudio {
     o.start(when);o.stop(when+seconds+.01);
     o.onended=()=>{o.disconnect();g.disconnect();stereo?.disconnect();};
   }
+  bellNote(index,pan) {
+    const pitch=[293.66,440,698.46][index];
+    this.tone(pitch,pitch*.999,.68,'sine',.21,0,pan);
+    this.tone(pitch*2.01,pitch*2,.32,'sine',.078,0,pan);
+    this.tone(pitch*3.02,pitch*3,.12,'triangle',.022,0,pan);
+  }
   play(type,echo=false) {
     if(!this.enabled)return;
     switch(type){
@@ -161,6 +176,8 @@ export class BelfryAudio {
       }
       case 'hurt': this.tone(170,43,.21,'sawtooth',.13);this.tone(75,37,.28,'sine',.13);break;
       case 'enemyShot': this.tone(410,190,.16,'triangle',.045);break;
+      case 'mirrorCast': this.tone(587,293.66,.43,'triangle',.095);break;
+      case 'chord': [293.66,440,698.46,880].forEach((n,i)=>this.tone(n,n*.999,1.05,'sine',.13,i*.075));break;
       case 'rewind': [880,660,523,392,262,147].forEach((n,i)=>this.tone(n,n*.69,.24,'triangle',.11,i*.083));break;
       case 'joined': this.tone(294,294,.6,'sine',.14);this.tone(587,587,.7,'sine',.06,.07);break;
       case 'bell': case 'heal': case 'pick': case 'win':
@@ -169,6 +186,10 @@ export class BelfryAudio {
     }
   }
   beat(tick,floor,echoCount) {
+    if(this.track===this.tracks.hall){
+      if(this.enabled&&!this.musicVoice && tick%100===0)this.tone(146.83,146.83,.8,'sine',.04);
+      return;
+    }
     const stride=floor===4?11:14;
     if(!this.enabled || this.musicVoice || tick%stride)return;
     const step=Math.floor(tick/stride), beat=step%6, bar=Math.floor(step/6)%chords.length;

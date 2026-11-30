@@ -1,3 +1,5 @@
+import { SCORE_ROOMS, Chord, scorePlan, bellPhrases, pendulumAt, TRACE_LENGTH, TRACE_WARNING } from './score.mjs';
+
 export const W = 448, H = 252, HZ = 50, TAU = Math.PI * 2;
 export const REWIND_TICKS = 58;
 export const FRAME = { swing: 1, heavy: 2, dashStart: 4, dashing: 8, walking: 16 };
@@ -8,6 +10,8 @@ export const FLOORS = [
   { name: '逆さの礼拝堂', tint: '#714038', accent: '#eda77b', foes: ['ram', 'seer', 'guard', 'mite', 'seer', 'ram', 'guard', 'mite', 'seer', 'guard', 'ram', 'seer'] },
   { name: '零時の鐘座', tint: '#705021', accent: '#ffd277', foes: ['boss', 'mite', 'guard', 'seer', 'mite'] }
 ];
+
+export const roomsFor = run => run.route==='score' ? SCORE_ROOMS : FLOORS;
 
 export const RELICS = {
   edge:   { name: '錆金の砥石', mark: 'edge', desc: 'すべての斬撃の威力が 1 上がる。', max: 3 },
@@ -50,8 +54,8 @@ const packAngle = angle => Math.round(angle * 65536 / TAU) & 65535;
 const unpackAngle = angle => angle * TAU / 65536;
 const snap = n => Math.round(n * 32) / 32;
 
-export function newRun(seed, marks = {}) {
-  return { seed: seed >>> 0, floor: 0, phase: 'battle', relics: {}, marks: { ...marks },
+export function newRun(seed, marks = {}, route = 'tower') {
+  return { seed: seed >>> 0, route, floor: 0, phase: 'battle', relics: {}, marks: { ...marks },
     rewinds: 0, kills: 0, echoKills: 0, ticks: 0, earned: 0 };
 }
 export function statsFor(run) {
@@ -78,6 +82,7 @@ const pillarLayouts = [
 const entryPads = [[55,61],[393,61],[74,186],[374,186],[155,49],[294,49],[45,128],[403,128],[224,51]];
 
 export function floorPlan(run) {
+  if(run.route==='score')return scorePlan(SCORE_ROOMS[run.floor]);
   const rng = random(run.seed ^ Math.imul(run.floor + 1, 936391));
   const layout = run.floor === 4 ? pillarLayouts[4] : pillarLayouts[Math.floor(rng() * 4)];
   const mirror = rng() > .5;
@@ -147,7 +152,8 @@ const TYPES = {
   guard: { hp: 9,  speed: 30, r: 8, near: 27, wind: 25, recover: 39 },
   seer:  { hp: 6,  speed: 26, r: 6, near: 144, wind: 34, recover: 70 },
   ram:   { hp: 11, speed: 36, r: 8, near: 111, wind: 32, recover: 49 },
-  boss:  { hp: 172, speed: 33, r: 14, near: 175, wind: 43, recover: 40 }
+  boss:  { hp: 172, speed: 33, r: 14, near: 175, wind: 43, recover: 40 },
+  mirror:{ hp: 72, speed: 26, r: 12, near: 170, wind: 36, recover: 42 }
 };
 const bounds = { l: 17, r: W-17, t: 32, b: H-13 };
 const idleInput = { x: 0, y: 0 };
@@ -157,6 +163,8 @@ export class Battle {
     this.run = run;
     this.stats = statsFor(run);
     this.plan = floorPlan(run);
+    this.room = roomsFor(run)[run.floor];
+    this.phraseCache = new WeakMap();
     this.tapes = tapes;
     this.events = [];
     this.reset();
@@ -167,9 +175,22 @@ export class Battle {
       dashCd: 0, cd: 0, combo: 0, dashAngle: -Math.PI/2, flags: 0 };
     this.tape = new Tape();
     this.resonance = { lit: [false,false], charge: 0, used: false, hinted: false };
-    this.echoes = this.tapes.map((tape, i) => ({ tape, i, pose: null }));
+    this.chord=this.plan.bells ? new Chord(this.plan.bells) : null;
+    this.pendulum=this.room.pendulum ? pendulumAt(0) : null;
+    this.trace=null;
+    this.echoes = this.tapes.map((tape, i) => {
+      if(this.chord && !this.phraseCache.has(tape))this.phraseCache.set(tape,bellPhrases(tape,this.plan.bells,FRAME.swing));
+      return {tape,i,pose:null,phrases:this.phraseCache.get(tape)};
+    });
+    if(this.chord){
+      this.cues=this.echoes.flatMap(g=>g.phrases).sort((a,b)=>a.start-b.start);
+      this.recordedBells=[...new Set(this.cues.map(p=>p.bell))].sort();
+      this.performers=this.echoes.filter(g=>g.phrases.length).length;
+      this.lastNoteEnd=this.cues.reduce((last,phrase)=>Math.max(last,phrase.end),-1);
+      this.nextCue=0;
+    }
     this.enemies = this.plan.spawns.map(s => {
-      const type = TYPES[s.kind], hp = type.hp + (s.kind === 'boss' ? 0 : this.run.floor);
+      const type = TYPES[s.kind], hp = type.hp + (s.kind === 'boss' || s.kind === 'mirror' ? 0 : this.run.floor);
       return { ...s, ...type, hp, maxHp: hp, alive: true, mode: 'portal', timer: 0, angle: Math.PI/2,
         cd: 12 + (s.variant % 15), hit: 0, stunned: 0, pattern: 0, attack: '', hitPlayer: false };
     });
@@ -230,7 +251,7 @@ export class Battle {
     p.flags = flags;
     this.tape.add(p.x, p.y, p.angle, flags);
   }
-  act(pose, echo) {
+  act(pose, echo, performer=-1) {
     const flags = pose.flags;
     if (flags & FRAME.dashStart) {
       this.effect('dash', pose.x,pose.y, 10, { angle: pose.angle, echo });
@@ -241,6 +262,11 @@ export class Battle {
       }
     }
     if (!(flags & FRAME.swing)) return;
+    const bell=this.chord?.ring(pose,performer,this.age);
+    if(bell) {
+      this.effect('note',bell.x,bell.y,23,{echo});
+      this.event('note',{index:bell.i,pan:(bell.x-W/2)/(W/2)});
+    }
     const heavy = !!(flags & FRAME.heavy), damage = this.stats.power + (heavy ? 2 : 0);
     this.effect('slash', pose.x, pose.y-5, 11, { angle: pose.angle, heavy, echo });
     if (!echo) this.event(heavy ? 'heavy' : 'swing');
@@ -258,6 +284,11 @@ export class Battle {
     }
   }
   strike(e, damage, echo, angle) {
+    if(e.kind==='mirror' && !this.chord.solved) {
+      if(!e.hit)this.effect('ward',e.x,e.y-12,12);
+      e.hit=5;
+      return;
+    }
     if (e.kind==='boss' && e.hp<=e.maxHp/2 && !echo && !this.resonance.used) damage=Math.max(1,Math.ceil(damage*.5));
     const wasArmored=e.hp<=e.maxHp/2;
     e.hp -= damage; e.hit = 6;
@@ -266,14 +297,16 @@ export class Battle {
     if (e.hp <= 0) {
       e.alive = false; this.killsThisLife++; this.run.kills++;
       if (echo) this.run.echoKills++;
-      this.effect('break',e.x,e.y-5,22,{echo, big:e.kind==='boss', variant:e.variant});
-      this.shake = Math.max(this.shake, e.kind==='boss'?7:2.2);
+      const major=e.kind==='boss'||e.kind==='mirror';
+      this.effect('break',e.x,e.y-5,22,{echo, big:major, variant:e.variant});
+      this.shake = Math.max(this.shake, major?7:2.2);
+      if(e.kind==='mirror')this.trace=null;
       this.event('kill',{echo});
       if (this.stats.siphon && this.killsThisLife%4 === 0 && this.player.hp < this.stats.hp) {
         this.player.hp++; this.effect('heal',this.player.x,this.player.y,22); this.event('heal');
       }
     } else {
-      if (e.kind !== 'boss') this.move(e, Math.cos(angle)*85, Math.sin(angle)*85,e.r);
+      if (e.kind !== 'boss' && e.kind !== 'mirror') this.move(e, Math.cos(angle)*85, Math.sin(angle)*85,e.r);
       this.event('hit',{echo});
     }
   }
@@ -343,10 +376,24 @@ export class Battle {
     e.attack = ({mite:'bite',guard:'cleave',ram:'rush',seer:'shot'})[e.kind];
     if (e.kind==='boss') { e.attack=['fan','ring','rush'][e.pattern%3]; e.pattern++; }
     e.timer = e.wind - (e.kind==='boss' && e.hp < e.maxHp*.5 ? 8 : 0);
+    if(e.kind==='mirror') {
+      e.attack=e.pattern++%2===0?'trace':'fan';
+      if(e.attack==='trace') {
+        const frames=[];
+        for(let i=Math.max(0,this.tape.length-TRACE_LENGTH);i<this.tape.length;i++)frames.push(this.tape.at(i));
+        this.trace={frames,index:-1,pose:null};
+        e.timer=TRACE_WARNING;
+      }
+    }
     e.tellLength=e.timer;
   }
   release(e) {
     e.mode='recover'; e.timer=e.recover;
+    if(e.attack==='trace') {
+      if(this.trace){this.trace.index=0;e.timer+=this.trace.frames.length;}
+      this.event('mirrorCast');
+      return;
+    }
     const angry=e.kind==='boss' && e.hp <= e.maxHp/2;
     if (e.attack==='bite' || e.attack==='cleave' || e.attack==='rush') {
       e.mode='lunge'; e.timer=e.attack==='rush' ? 21 : 7;
@@ -358,7 +405,7 @@ export class Battle {
       for (let i=0;i<count;i++) this.fire(e,e.angle+TAU*(i+.5)/count,angry?71:59,2.6);
       this.effect('alarm',e.x,e.y,19,{radius:27});
     } else if (e.attack==='fan') {
-      const spread=angry?3:2;
+      const spread=e.kind==='mirror'&&e.hp>e.maxHp/2?1:angry?3:2;
       for(let i=-spread;i<=spread;i++) this.fire(e,e.angle+i*.18,94,2.6);
     } else this.fire(e,e.angle,85+this.run.floor*4);
     this.event('enemyShot');
@@ -417,6 +464,25 @@ export class Battle {
     this.phase='rewind'; this.rewindClock=0; this.run.rewinds++;
     this.event('rewind');
   }
+  scoreStep() {
+    while(this.nextCue<this.cues.length && this.cues[this.nextCue].start<=this.age)this.nextCue++;
+    if(this.chord.resolve(this.age)) {
+      this.shake=3;
+      for(const bell of this.plan.bells)this.effect('resonance',bell.x,bell.y,38,{radius:95,echo:true});
+      this.event('chord');
+    }
+    if(this.pendulum) {
+      this.pendulum=pendulumAt(this.age);
+      if(dist(this.player,this.pendulum)<12)this.hurt(1);
+    }
+    const trace=this.trace;
+    if(!trace || trace.index<0)return;
+    if(trace.index>=trace.frames.length){this.trace=null;return;}
+    const pose=trace.pose=trace.frames[trace.index++];
+    const slash=pose.flags&FRAME.swing;
+    if(slash)this.effect('enemySlash',pose.x,pose.y-5,11,{angle:pose.angle});
+    if(dist(this.player,pose)<10 || (slash && dist(this.player,pose)<27 && Math.cos(angleTo(pose,this.player)-pose.angle)>0))this.hurt(1);
+  }
   tick(input=idleInput) {
     this.events.length=0;
     if (this.phase==='clear') return;
@@ -429,12 +495,12 @@ export class Battle {
     this.run.ticks++; this.shake*=.78; this.hitFlash=Math.max(0,this.hitFlash-1);
     this.effects=this.effects.filter(f=>--f.left>0);
     this.control(input);
-    for (const g of this.echoes) { g.pose=g.tape.at(this.age); if (g.pose) this.act(g.pose,true); }
+    for (const g of this.echoes) { g.pose=g.tape.at(this.age); if (g.pose) this.act(g.pose,true,g.i); }
     this.act(this.player,false);
-    this.resonate();
+    if(this.chord)this.scoreStep();else this.resonate();
     for (const e of this.enemies) this.enemyStep(e);
     this.projectiles(); this.age++;
-    if (!this.remaining) { this.phase='clear'; this.event('clear'); }
+    if (!this.remaining && (!this.chord || this.chord.solved)) { this.phase='clear'; this.event('clear'); }
     else if (this.player.hp<=0 || input.rewind) this.rewind();
   }
 }

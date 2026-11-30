@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1414">
-  <meta name="description" content="倒れた自分が味方になる。過去の行動を再生する残響と共に、五層の鐘楼を登る時間逆行アクションローグライト。">
+  <meta name="description" content="倒れた自分が味方になる。五層の鐘楼を攻略する時間逆行アクションローグライト。外伝「残響の譜」では、過去の自分と鐘を合奏する。">
   <title>AFTERBELL — 残刻の鐘楼</title>
   <link rel="icon" href="./assets/hourglass.png" type="image/png">
   <link rel="preload" href="./assets/belfry.jpg" as="image" fetchpriority="high">
@@ -35,15 +35,17 @@
           <button id="start" class="start-button"><canvas data-icon="play" aria-hidden="true"></canvas><span id="start-label">探索を始める</span><kbd>ENTER</kbd></button>
           <p class="resume-note" id="resume-note" hidden></p>
           <button class="new-run" id="new-run" hidden>新しい探索を始める</button>
+          <button class="score-entry" id="score-start"><span class="score-emblem"><canvas data-icon="score" data-ink="#9ce1d5" aria-hidden="true"></canvas></span><span class="score-entry-title"><small>外伝</small><strong>残響の譜</strong></span><span class="score-state" id="score-state">全3楽章</span></button>
         </div>
       </div>
       <canvas id="arena" tabindex="0" aria-label="戦場。移動はWASDか矢印、J長押しで斬撃、スペースで回避。Escで一時停止。" hidden></canvas>
       <div class="combat-head" id="combat-head" hidden>
         <div class="vitals"><div class="hearts" id="hearts" aria-label="体力"></div><span class="dash-meter" id="dash-meter" title="回避の再使用"><i></i></span></div>
-        <div class="head-count"><span>残敵</span><b id="foes">00</b></div>
+        <div class="head-count"><span id="counter-label">残敵</span><b id="foes">00</b></div>
         <button class="pause-key" id="pause" title="一時停止 (Esc)" aria-label="一時停止"><canvas data-icon="pause" aria-hidden="true"></canvas></button>
       </div>
       <div id="boss-bar" class="boss-bar" hidden><span>零刻の番鐘</span><i><b></b></i></div>
+      <div id="score-guide" class="score-guide" hidden><div class="score-guide-head"><strong id="score-task"></strong><span id="score-cue" hidden></span></div><span id="score-hint"></span></div>
       <div class="floor-intro" id="intro" hidden><small id="intro-floor"></small><strong id="intro-name"></strong></div>
       <div class="rewinding" id="rewinding" hidden><div class="rewind-label"><small>R E W I N D</small><strong>時間逆行</strong><span id="rewind-detail"></span></div></div>
       <div class="notice" id="notice" role="status" hidden></div>
