@@ -28,7 +28,8 @@ function nearestBell(pose, bells) {
 
 // Keep one note per performer. Running between two bells can never supply two voices.
 export class Chord {
-  constructor(bells) {
+  constructor(bells,window=NOTE_TICKS) {
+    this.window=window;
     this.bells=bells;
     this.notes=new Map();
     this.lit=bells.map(()=>false);
@@ -50,7 +51,7 @@ export class Chord {
     if(this.solved)return false;
     this.lit.fill(false);
     for(const [id,note] of this.notes) {
-      if(age-note.at>=NOTE_TICKS)this.notes.delete(id);
+      if(age-note.at>=this.window)this.notes.delete(id);
       else this.lit[note.bell]=true;
     }
     this.solved=this.lit.every(Boolean);

@@ -1,3 +1,4 @@
+import {album} from './content/soundtrack.mjs';
 // Six eighths to a bar. The answering bell enters when a past life is present.
 const chords = [[50,53,57],[46,50,53],[53,57,60],[48,52,55],
   [50,53,57],[43,46,50],[45,50,52],[45,49,52]];
@@ -13,6 +14,7 @@ const soundtrack = {
   hall: {path:'./assets/afterbell-battle.mp3', start:43.29, loopStart:59.414, loopEnd:80.805, gain:.17},
   mirror: {path:'./assets/afterbell-boss.mp3', start:48.81, loopStart:50.934, loopEnd:84.915, gain:.24}
 };
+for(const song of album)soundtrack[song.cue]={path:'./assets/score-'+song.cue+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
 
 function prepareLoop(buffer, track) {
   const rate = buffer.sampleRate;
@@ -91,12 +93,12 @@ export class BelfryAudio {
     if (!this.enabled || !this.musicWanted || !track || !context || this.musicVoice) return;
     if (!musicBuffers.has(track.path)) {
       musicBuffers.set(track.path,null);
-      fetch(new URL(track.path, import.meta.url))
-        .then(response => {
-          if (!response.ok) throw new Error('Soundtrack unavailable');
-          return response.arrayBuffer();
-        })
-        .then(data => context.decodeAudioData(data))
+      const load=async url=>{
+        const response=await fetch(url);
+        if(!response.ok)throw Error('Soundtrack unavailable');
+        return context.decodeAudioData(await response.arrayBuffer());
+      };
+      load(new URL(track.path,import.meta.url))
         .then(buffer => {
           // Cues share one decoded recording; their loop seams occupy different samples.
           const regions=new Map();
@@ -104,6 +106,7 @@ export class BelfryAudio {
             if(cue.path===track.path)regions.set(cue,prepareLoop(buffer,cue));
           }
           musicBuffers.set(track.path,regions);
+          if(musicBuffers.size>4)for(const path of musicBuffers.keys()){if(path!==this.track?.path&&path!==track.path&&musicBuffers.get(path)){musicBuffers.delete(path);break;}}
           this.playMusic();
         })
         .catch(() => {

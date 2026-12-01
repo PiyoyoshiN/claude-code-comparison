@@ -1,0 +1,38 @@
+name: AFTERBELL playtest
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Play all rooms and check the mechanics
+        run: node --test tests/*.test.mjs
+      - name: Check controls, ending and ten original recordings in Chrome
+        run: node tests/browser-runner.cjs
+      - name: Check the published build
+        env:
+          AFTERBELL_URL: https://piyoyoshin.github.io/claude-code-comparison/
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout} from 'node:timers/promises';
+          const target=new URL('game.mjs',process.env.AFTERBELL_URL);
+          target.searchParams.set('release',process.env.GITHUB_SHA);
+          const expected=await readFile('game.mjs');
+          for(let attempt=0;attempt<55;attempt++){
+            const page=await fetch(target).catch(()=>null);
+            if(page?.ok&&expected.equals(Buffer.from(await page.arrayBuffer())))break;
+            if(attempt===54)throw Error('Published JavaScript does not match this build');
+            await setTimeout(5000);
+          }
+          NODE
+          node tests/browser-runner.cjs

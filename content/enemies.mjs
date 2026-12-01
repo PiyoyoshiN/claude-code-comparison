@@ -1,0 +1,37 @@
+export const TYPES = {
+  mite:  { hp: 4,  speed: 44, r: 5, near: 19, wind: 18, recover: 29 },
+  guard: { hp: 9,  speed: 30, r: 8, near: 27, wind: 25, recover: 39 },
+  seer:  { hp: 6,  speed: 26, r: 6, near: 144, wind: 34, recover: 70 },
+  ram:   { hp: 11, speed: 36, r: 8, near: 111, wind: 32, recover: 49 },
+  boss:  { hp: 172, speed: 33, r: 14, near: 175, wind: 43, recover: 40 },
+  mirror:{ hp: 72, speed: 26, r: 12, near: 170, wind: 36, recover: 42 }
+};
+const extra=[
+ ['cog','歯車虫','mite',8,52,['rush','bite'],'#d89e57'],
+ ['smith','鍛冶守','guard',17,23,['cleave'],'#e7ac70'],
+ ['eater','時喰い','seer',8,38,['bite'],'#d3a2ff'],
+ ['reader','星読み','seer',10,26,['beam','fan'],'#a7b6ff'],
+ ['drowned','泡の亡者','guard',13,30,['bubble','bite'],'#86e1d0'],
+ ['vortex','渦巻き','ram',12,32,['spiral','rush'],'#82c4ed'],
+ ['shade','黒い残響','shade',14,39,['copy','cleave'],'#ff91a0'],
+ ['greater','刻を呑むもの','seer',16,44,['bite'],'#ef98e6'],
+ ['axle','大歯車の番人','boss',122,24,['rush','fan','ring'],'#f2af64'],
+ ['observer','天球儀の観測者','boss',116,20,['beam','fan','ring'],'#baa4fa'],
+ ['priestess','満ち潮の巫女','boss',126,25,['bubble','spiral','fan'],'#81e5df'],
+ ['lord','残刻の主','boss',120,22,['fan','ring','beam'],'#e6a7b7']
+];
+for(const [id,name,sprite,hp,speed,attacks,ink] of extra){
+  const base=TYPES[sprite==='shade'?'guard':sprite];
+  TYPES[id]={...base,name,sprite,hp,speed,attacks,ink,major:sprite==='boss'};
+}
+for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['shot'],ram:['rush'],boss:['fan','ring','rush'],mirror:['trace','fan']})) {
+  Object.assign(TYPES[id],{attacks,sprite:id,major:id==='boss'||id==='mirror'});
+}
+TYPES.boss.name='零時の番鐘';TYPES.mirror.name='忘刻の鏡守';
+
+export function scaleEnemy(spawn,run) {
+  const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(spawn.elite?.22:0)+(run.inverse?.35:0);
+  const hp=Math.round((type.hp+(type.major?0:run.floor))*scaling);
+  return {...spawn,...type,hp,maxHp:hp,alive:true,mode:'portal',timer:0,angle:Math.PI/2,cd:12+spawn.variant%15,
+    hit:0,stunned:0,pattern:0,attack:'',hitPlayer:false,consume:0};
+}
