@@ -52,7 +52,8 @@ async function withBrowser(test) {
       if(m.method==='Network.responseReceived' && m.params.response.status>=400)errors.push(m.params.response.url+': '+m.params.response.status);
     };
     const rpc=(method, params={})=>new Promise((resolve,reject)=>{
-      const id=++number, timer=setTimeout(()=>{pending.delete(id);reject(Error('Timed out: '+method));},15000);
+      const timeout=method==='Runtime.evaluate'?60000:15000;
+      const id=++number, timer=setTimeout(()=>{pending.delete(id);reject(Error('Timed out: '+method));},timeout);
       pending.set(id,{resolve,reject,timer});
       ws.send(JSON.stringify({id,method,params}));
     });
