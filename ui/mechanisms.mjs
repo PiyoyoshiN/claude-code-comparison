@@ -14,7 +14,7 @@ export function objective(b){
   if(b.axes&&!b.axes.done)return '三つの動力軸を同時に斬る。二つの軸に残響を配置しよう。';
   if(b.room.guardian && b.plan.plates.length && !b.resonance.used)return '二つの時盤に同時に立つと、番鐘の装甲が割れる。';
   if(!b.remaining)return '鐘が応えた。';
-  if(b.room.tower==='tower')return b.echoes.length?'前の自分に背中を預けて、残敵を倒そう。':'J長押しで斬撃。R長押しで今の動きを録り、前の自分と共闘できる。';
+  if(b.room.tower==='tower')return b.echoes.length?'回避で残響を横切ると交差斬り。敵や弾を巻き込もう。':'J長押しで斬撃。R長押しで今の動きを録り、前の自分と共闘できる。';
   return '残敵を倒して先へ進む。鍛冶守は残響に盾を向けさせ、背後を狙おう。';
 }
 export function mechanismTitle(b){return b.final?FORM_NAMES[b.final.form]:b.room.rest?'休憩の鐘':b.room.guardian?'番人の封印':b.room.steps>1?(b.room.step+1)+' / '+b.room.steps+'　'+b.room.station:'この部屋の仕掛け';}

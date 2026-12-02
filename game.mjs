@@ -5,10 +5,11 @@ import { BelfryAudio } from './audio.mjs';
 import {roomFor,capFor} from './content/rooms.mjs';
 import {towerById,TOWERS,isOpen} from './content/towers.mjs';
 import {FAMILIES,setsFor} from './content/relics.mjs';
-import {SAVE_KEY,loadSave,createExpedition,battleFor,fallenTapes,leaveEcho,measure,reward,visit,exportMetrics} from './ui/progress.mjs';
+import {SAVE_KEY,loadSave,createExpedition,battleFor,fallenTapes,leaveEcho,retryCheckpoint,measure,reward,visit,exportMetrics} from './ui/progress.mjs';
 import {postHTML,recordsHTML,settingsHTML} from './ui/post.mjs';
 import {objective,mechanismTitle} from './ui/mechanisms.mjs';
 import {FORM_NAMES} from './mechanics/chorus.mjs';
+import {fallHTML,MemoryReplay} from './ui/last-moments.mjs';
 
 const byId = id => document.getElementById(id);
 const app=byId('app'), arena=byId('arena'), dialog=byId('dialog'), layer=byId('modal-layer');
@@ -19,6 +20,7 @@ let selectedTower='tower',startRoom=0;
 let {meta,slots}=loadSave();
 const audio=new BelfryAudio(meta.sound);
 let run=null, battle=null, view='title', modal='', returnFocus=null;
+let memoryReplay=null;
 let introUntil=0, noticeUntil=0, choiceAt=0, saveFailed=false;
 const encodedTapes=new WeakMap();
 const held=new Set();
@@ -119,7 +121,8 @@ function chooseRelic(id) {
   nextRoom();audio.play('pick');toast(RELICS[id].name+' を装備');
 }
 function nextRoom() {
-  run.floor++;run.step=0;run.phase='battle';run.roomTicks=0;run.roomRewinds=0;rememberDepth();
+  run.floor++;run.step=0;run.phase='battle';run.roomTicks=0;run.roomRewinds=0;run.roomDeaths=0;
+  run.loggedRoomTicks=0;run.loggedRoomRewinds=0;rememberDepth();
   battle=battleFor(run,fallenTapes(meta,run));clearInput();hideDialog();enterGame();checkpoint();
   floorIntro();
 }
@@ -143,16 +146,25 @@ function cleared() {
   if(final||!score)audio.play(final?'win':'bell');
 }
 function fallen(){
-  audio.setMusicPlaying(false);measure(meta,battle,false);leaveEcho(meta,battle);run.phase='fallen';
-  if(battle.final){slots.tower={run:{...run,phase:'battle',roomTicks:0,roomRewinds:0},tapes:battle.tapes.slice(-capFor(run)).map(t=>t.encode())};}
-  else slots.tower=null;
+  if(run.phase==='fallen')return;
+  audio.setMusicPlaying(false);slots.tower=retryCheckpoint(meta,battle);run.phase='fallen';
+  intro.hidden=true;charge.hidden=true;notice.hidden=true;
   persist();showDialog('fallen');
+}
+function retryHere(){
+  if(modal!=='fallen'||!slots.tower)return;
+  begin(false);intro.hidden=true;
+  toast(battle.lockRewind?'合唱と再合流':'残響 '+two(battle.echoes.length)+' 体と再挑戦');audio.play('joined');
 }
 function onBattleEvent(e) {
   if(e.type==='circuit'){
     checkpoint();updateHUD(true);audio.play('bell');toast('次の機構へ　'+battle.room.station+'　／　体力＋1',1900);return;
   }
   if(e.type==='fallen'){fallen();return;}
+  if(e.type==='crosscut'){
+    const report=['交差斬り'];if(e.hits)report.push(e.hits+'体に命中');if(e.parries)report.push(e.parries+'発を相殺');
+    toast(report.join('　'),1100);announce(report.join('、'));audio.play('crosscut');return;
+  }
   if(e.type==='unsealed'){toast(e.label+'　成立');audio.play('chord');return;}
   if(e.type==='erased'||e.type==='stolen'||e.type==='lastBell'){toast(({erased:'時喰いが残響を消した',stolen:'最古の残響が黒い影に変わった',lastBell:'中央の鐘が開いた'})[e.type]);return;}
   if(e.type==='rewind'){
@@ -165,7 +177,9 @@ function onBattleEvent(e) {
     audio.rewindMusic();
     byId('rewinding').hidden=true;attackQueued=false;dashQueued=false;rewindHeld=0;
     rewindLatched=held.has('KeyR')||rewindTouch;checkpoint();
-    const msg='残響 '+two(battle.tapes.length)+' が合流';toast(msg);announce(msg);audio.play('joined');
+    let msg='残響 '+two(battle.tapes.length)+' が合流';
+    if(battle.crosscut&&battle.tapes.length===1&&!run.crosscuts)msg+='　回避で横切ると交差斬り';
+    toast(msg);announce(msg);audio.play('joined');
   } else if(e.type==='plate')toast('二つの時盤を自分と残響で同時に踏むと共鳴',2500);
   else if(e.type==='resonance'){toast('時盤共鳴　敵全体に衝撃波',2400);audio.play('pick');}
   else if(e.type==='armor')toast('時鎧が発動　残響の斬撃が鎧を貫く',2500);
@@ -242,11 +256,12 @@ function updateHUD(force=false) {
 }
 const closeButton='<button class="close-dialog" data-action="close" aria-label="閉じる">×</button>';
 function guideHTML(){
-  return head('遊び方','book')+'<p class="lead">詰所から塔に出発し、番人を倒す。R長押しでフロアを巻き戻して残響を録る。体力が尽きると、時晶と近道を持って詰所に帰還する。</p>'+
+  return head('遊び方','book')+'<p class="lead">詰所から塔に出発し、番人を倒す。R長押しで今の動きを残響に託せる。本編で倒れたら、その場で残響と再挑戦するか、時晶を持って帰還する。</p>'+
     '<div class="ghost-tip">青緑の残響は、過去のあなた。前回と同じ時刻・位置・向きで斬り、敵を引きつける。記録の終点で消え、次の巻き戻しでまた現れる。</div>'+
     '<div class="guide-list"><div><b>移動</b><kbd>WASD</kbd> / 矢印キー / 左スティック</div>'+
     '<div><b>斬撃</b><kbd>J</kbd> / 斬撃ボタンを長押しで自動照準。マウス長押しでその方向を狙う。</div>'+
     '<div><b>回避</b><kbd>SPACE</kbd> / 回避ボタン。短い間、敵の攻撃をすり抜ける。</div>'+
+    '<div><b>交差斬り（本編）</b>青緑の残響に向かって回避。すれ違うと二人の刃が周囲の敵を斬り、近くの弾を消す。</div>'+
     '<div><b>任意に巻き戻す</b><kbd>R</kbd> / 砂時計ボタンを少し長押し。生きている間も残響を作れる。</div></div>'+
     '<p>二つの時盤を残響と同時に踏むと、衝撃波が敵全体を襲う。各巻き戻しにつき一度だけ発動する。</p>'+
     '<p>一部の部屋は、仕掛けを解いて残敵を倒すと次の機構に切り替わる。作動済みの機構は巻き戻しても開いたまま。倒れた部屋を訪ね直すと、前回の自分も参戦する。</p>'+
@@ -266,7 +281,7 @@ function pauseHTML(){
   const effects={blade:'全斬撃の威力＋1',gear:'回避待ち時間−15%',echo:'残響の威力＋1',bell:'最大体力＋1'};
   const active=Object.entries(setsFor(run.relics)).filter(([,on])=>on).map(([id])=>FAMILIES[id]+'の揃い　'+effects[id]);
   return head('一時停止','pause',locationName()+'「'+battle.room.name+'」')+
-    stats([[clock(battle.age),'今回の時間'],[battle.tapes.length,'この層の残響'],[run.echoKills,'残響による撃破']])+
+    stats([[clock(battle.age),'今回の時間'],[battle.tapes.length,'この層の残響'],[run.echoKills,'残響による撃破'],...(battle.crosscut?[[run.crosscuts,'遠征中の交差斬り']]:[])])+
     (owned.length?'<div class="perks">'+owned.map(([id,n])=>'<span>'+RELICS[id].name+(n>1?' ×'+n:'')+'</span>').join('')+'</div>':'')+
     (active.length?'<p>'+active.join(' ／ ')+'</p>':'')+
     '<p class="muted-note">タイトルに戻ると、次はこの部屋の入口から。記録済みの残響は引き継がれる。</p>'+
@@ -289,9 +304,10 @@ function interludeHTML(){
 }
 function showDialog(name) {
   if(!['post','settings','records','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
-  clearInput();frameDebt=0;
+  clearInput();frameDebt=0;memoryReplay=null;
   if(!modal)returnFocus=document.activeElement;
   modal=name;dialog.classList.toggle('wide',['post','choice','records'].includes(name));
+  dialog.classList.toggle('fall-dialog',name==='fallen');
   const dismissible=['pause','help','records','settings','post','depart-confirm','replace'].includes(name);
   let content='';
   if(name==='help')content=guideHTML();
@@ -299,7 +315,7 @@ function showDialog(name) {
   else if(name==='post')content=postHTML(meta,slots.tower,selectedTower,startRoom);
   else if(name==='settings')content=settingsHTML(meta);
   else if(name==='depart-confirm')content=head('新しい遠征','loop')+'<p>進行中の本編の中断記録を置き換える。時晶・近道・刻印は引き継ぐ。</p>'+buttons(button('back','戻る'),button('depart-fresh','出発する',true));
-  else if(name==='fallen')content=head('詰所への帰還','hourglass')+'<p>時晶と解放した近道を持ち帰った。'+(battle.final?'残刻の主はこの形態から再挑戦できる。':'倒れた部屋には、最後に振った剣まで記録された。同じ部屋を訪ねると残響が一緒に戦う。')+'</p>'+buttons(button('post','詰所へ',true));
+  else if(name==='fallen')content=fallHTML(battle,slots.tower);
   else if(name==='pause')content=pauseHTML();
   else if(name==='choice')content=relicHTML();
   else if(name==='interlude')content=interludeHTML();
@@ -307,9 +323,13 @@ function showDialog(name) {
   else if(name==='replace')content=head('新しい探索','loop')+'<p>今の探索を終え、第1層から新しい配置で始める。集めた時晶と永久刻印は引き継がれる。</p>'+buttons(button('close','戻る'),button('again','新しく始める',true));
   if(name==='end'&&run?.tower==='heart'&&run.route!=='score')audio.beginFloor('credits');
   dialog.innerHTML=(dismissible?closeButton:'')+content;
-  layer.hidden=false;paintIcons(dialog);dialog.focus({preventScroll:true});
+  layer.hidden=false;paintIcons(dialog);
+  if(name==='fallen'){
+    memoryReplay=new MemoryReplay(dialog,battle,renderer,performance.now());
+    dialog.querySelector('[data-action="retry-here"]').focus({preventScroll:true});
+  }else dialog.focus({preventScroll:true});
 }
-function hideDialog() {modal='';layer.hidden=true;dialog.innerHTML='';frameDebt=0;prevTime=performance.now();}
+function hideDialog() {modal='';memoryReplay=null;layer.hidden=true;dialog.innerHTML='';frameDebt=0;prevTime=performance.now();}
 let helpFromPause=false;
 function closeDialog() {
   if(!modal || ['choice','interlude','end','fallen'].includes(modal))return;
@@ -324,6 +344,7 @@ function closeDialog() {
   else if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
 }
 function requireResult(){
+  if(modal==='fallen')return true;
   if(view==='battle' && run.phase!=='battle'){choiceAt=0;showDialog(run.phase==='won'?'end':run.phase);return true;}
   return false;
 }
@@ -344,6 +365,12 @@ dialog.addEventListener('click',e=>{
     }return;
   }
   switch(el.dataset.action){
+    case 'memory-play': memoryReplay?.toggle(performance.now());break;
+    case 'retry-here': retryHere();break;
+    case 'fall-post':
+      if(modal!=='fallen')break;
+      if(!battle.final){leaveEcho(meta,battle,slots.tower.tapes);slots.tower=null;}
+      persist();openPost();break;
     case 'close': closeDialog();break;
     case 'help': helpFromPause=true;showDialog('help');break;
     case 'home': if(run?.phase!=='won')checkpoint();if(run?.route==='tower')openPost();else showTitle();byId('start').focus();break;
@@ -394,7 +421,7 @@ window.addEventListener('keydown',e=>{
     if(e.code==='Escape'){e.preventDefault();closeDialog();return;}
     if(modal==='choice'&&!e.repeat && /^Digit[123]$/.test(e.code)){chooseRelic(choicesFor(run)[Number(e.code.at(-1))-1]);return;}
     if(e.code==='Tab'){
-      const focusable=[...dialog.querySelectorAll('button:not(:disabled),select:not(:disabled),summary,a[href]')].filter(el=>el.getClientRects().length), index=focusable.indexOf(document.activeElement);
+      const focusable=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]')].filter(el=>el.getClientRects().length), index=focusable.indexOf(document.activeElement);
       if(focusable.length && (e.shiftKey?index<=0:index<0||index===focusable.length-1)){
         e.preventDefault();focusable[e.shiftKey?focusable.length-1:0].focus();
       }
@@ -464,6 +491,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();}
 window.addEventListener('pagehide',()=>{if(view==='battle'&&run?.phase!=='won')checkpoint();});
 function frame(now) {
   const elapsed=Math.min(.12,Math.max(0,(now-prevTime)/1000));prevTime=now;
+  if(memoryReplay&&!document.hidden)memoryReplay.update(now);
   if(view==='battle' && !modal && !document.hidden) {
     frameDebt+=elapsed;
     while(frameDebt>=1/HZ && run.phase==='battle'){

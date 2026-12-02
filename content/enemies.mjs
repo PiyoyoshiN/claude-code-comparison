@@ -28,6 +28,7 @@ for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['
   Object.assign(TYPES[id],{attacks,sprite:id,major:id==='boss'||id==='mirror'});
 }
 TYPES.boss.name='零時の番鐘';TYPES.mirror.name='忘刻の鏡守';
+TYPES.mite.name='錆虫';TYPES.guard.name='鐘楼の衛兵';TYPES.seer.name='灯火の術師';TYPES.ram.name='鉄角';
 
 export function scaleEnemy(spawn,run) {
   const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(spawn.elite?.22:0)+(run.inverse?.35:0);

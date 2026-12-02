@@ -1,6 +1,7 @@
 import { W, H, TAU, FRAME, REWIND_TICKS, clamp } from './engine.mjs';
 import { BELL_RADIUS, pendulumAt } from './score.mjs';
 import {drawMechanisms} from './ui/mechanisms.mjs';
+import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 
 const gold='#ffc66b', light='#fff0c8', mint='#77efdb', pale='#d7fff3', danger='#ff795e';
 const heroRows = [
@@ -300,11 +301,21 @@ function crescent(c,x,y,a,r,extent,width,color) {
     points.push([x+Math.cos(k)*inner,y+Math.sin(k)*inner*.91]);}
   poly(c,points,color);
 }
-function effects(c,f) {
+function effects(c,f,reduced=false) {
   const k=1-f.left/f.duration, x=f.x,y=f.y,echo=f.echo;
   const ink=echo?mint:gold,hi=echo?pale:light;
   c.save(); c.globalAlpha=clamp((1-k)*1.5,0,1);
-  if(f.type==='slash' || f.type==='enemySlash') {
+  if(f.type==='crosscut'){
+    const sweep=reduced ? .8 : 1-(1-k)**3,span=11+(CROSS_REACH-11)*sweep;
+    oval(c,x,y,span,span*.56,'#9cebd478',false,.9);
+    c.translate(x,y-5);c.rotate(f.angle);
+    for(const side of [-1,1]){
+      c.save();c.rotate(side*.62);
+      poly(c,[[-span,-1],[-span*.18,-2.3],[span*.57,-2.5],[span+3,0],[span*.12,1.6],[-span*.72,1]],side<0?mint:gold);
+      line(c,-span*.60,0,span*.86,-.5,side<0?pale:light,1);c.restore();
+    }
+    diamond(c,0,0,Math.max(1,5*(1-k)),light);
+  }else if(f.type==='slash' || f.type==='enemySlash') {
     const enemy=f.type==='enemySlash',a=f.angle-.6+k*.9,r=(f.heavy?28:21)+k*5;
     crescent(c,x,y,a,r,1.06+k*.37,enemy?4:f.heavy?5:3.5,enemy?danger:ink);
     crescent(c,x,y,a+.08,r+1,1.03,.95,enemy?'#ffd8ae':hi);
@@ -471,6 +482,13 @@ export class Renderer {
     if(!this.reduced && b.shake>.2 && !rew)c.translate(Math.round(Math.sin(t*19)*b.shake*.6),Math.round(Math.cos(t*12)*b.shake*.4));
     this.background(b);
     drawMechanisms(c,b);
+    const partner=rew?null:nearbyPartner(b);
+    if(partner){
+      const q=partner.pose,a=Math.atan2(player.y-q.y,player.x-q.x);
+      c.save();c.translate(q.x,q.y);c.scale(1,.61);
+      for(const side of [-1,1]){c.beginPath();c.arc(0,0,13,a+(side<0?-.57:Math.PI-.57),a+(side<0?.57:Math.PI+.57));c.strokeStyle=side<0?gold:mint;c.lineWidth=1.7;c.stroke();}
+      c.restore();
+    }
     const accent=b.room.accent;
     if(!this.reduced){
       c.save();c.globalAlpha=.20;
@@ -546,11 +564,43 @@ export class Renderer {
       line(c,x-Math.cos(q.angle)*6,y-Math.sin(q.angle)*6,x,y,'#e7554866',2.4);
       diamond(c,x,y,q.size+1,danger);diamond(c,x,y,q.size*.5,'#fff2b3');
     }
-    for(const f of b.effects)effects(c,f);
+    for(const f of b.effects)effects(c,f,this.reduced);
     c.restore();
     if(!rew)this.edgeMarkers(b);
     if(b.hitFlash>0 && !rew){c.fillStyle='rgba(173,53,45,'+(b.hitFlash/13*(this.reduced?.08:.16))+')';c.fillRect(0,0,W,H);}
     if(rew) this.reverse(b,player,k);
+  }
+  drawMemory(canvas,b,tick,view){
+    const c=canvas.getContext('2d',{alpha:false}),p=b.tape.at(tick);
+    const frame=b.moments.findLast(s=>s.tick<=tick)||b.moments[0];
+    c.setTransform(1,0,0,1,0,0);c.fillStyle='#101b1c';c.fillRect(0,0,canvas.width,canvas.height);
+    if(!p||!frame)return;
+    const scale=canvas.width/view.w;
+    c.save();c.scale(scale,scale);c.translate(-view.left,-view.top);c.imageSmoothingEnabled=false;
+    if(this.scenery)c.drawImage(this.scenery,0,0,W,H);
+    c.fillStyle='#09212477';c.fillRect(0,0,W,H);
+    for(const e of frame.enemies)if(e.mode==='tell')warning(c,e,tick);
+    const trail=Math.max(0,tick-55);c.beginPath();
+    for(let i=trail;i<=tick;i+=2){const q=b.tape.at(i);if(i===trail)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
+    c.lineTo(p.x,p.y);c.strokeStyle='#ffd084ae';c.lineWidth=1;c.stroke();
+    const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,tick,b.room.accent)}));
+    for(const e of frame.enemies)stack.push({y:e.y,draw:()=>creature(c,e,tick,b.run.form)});
+    for(const g of frame.echoes)stack.push({y:g.y-.2,draw:()=>{
+      if(g.stolen)c.drawImage(sprites.shade,g.x-8,g.y-21);else fighter(c,g,tick,true,.78);
+    }});
+    stack.push({y:p.y+.1,draw:()=>fighter(c,p,tick,false,1)});
+    stack.sort((a,z)=>a.y-z.y);for(const item of stack)item.draw();
+    for(const bolt of frame.bolts){line(c,bolt.x-Math.cos(bolt.angle)*5,bolt.y-4-Math.sin(bolt.angle)*5,bolt.x,bolt.y-4,danger,1.3);diamond(c,bolt.x,bolt.y-4,bolt.size,danger);}
+    for(let i=Math.max(0,tick-7);i<=tick;i++){
+      const q=b.tape.at(i);if(q.flags&FRAME.swing)effects(c,{type:'slash',x:q.x,y:q.y-5,angle:q.angle,heavy:!!(q.flags&FRAME.heavy),duration:9,left:9-(tick-i)},true);
+    }
+    if(tick>=b.tape.length-3){
+      const source=b.finalHit;
+      if(source){c.setLineDash([3,3]);line(c,source.x,source.y-5,p.x,p.y-5,'#ffab8ec9',1);c.setLineDash([]);}
+      for(const side of [-1,1]){line(c,p.x+side*8,p.y-6,p.x+side*13,p.y-6,light,1);line(c,p.x,p.y-6+side*8,p.x,p.y-6+side*12,danger,1);}
+      oval(c,p.x,p.y-6,8,8,'#ffa68a',false,1);
+    }
+    c.restore();
   }
   reverse(b,p,k) {
     const c=this.c,ease=Math.sin(Math.PI*k);

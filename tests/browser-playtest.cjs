@@ -27,7 +27,7 @@ async function finalRehearsal(sound){
   solveRoom(b);assert.ok(b.final.done&&b.final.voices===5);
   return {saved,frames};
 }
-async function testCampaign({rpc,evaluate,until,click,advance,action,value,state,snap,interfaceOnly}){
+async function testCampaign({rpc,evaluate,until,click,press,advance,action,value,state,snap,interfaceOnly}){
   await click('pause');await action('home');
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
   await rpc('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false});
@@ -39,10 +39,45 @@ async function testCampaign({rpc,evaluate,until,click,advance,action,value,state
   await restore(JSON.stringify({version:2,meta:{sound:false}}));
   await click('start');await action('settings');await action('assist');assert.equal(await evaluate("document.querySelector('[data-action=assist]').getAttribute('aria-pressed')"),'true');
   await action('assist');await action('back');await action('depart');
-  for(let n=0;n<40&&await value('dialog')==='';n++)await advance(100);
-  assert.equal(await value('dialog-title'),'詰所への帰還');
-  await action('post');await action('depart');assert.equal(await value('echo-count'),'01');
+  const moveKey=(k,down)=>press(down?'keyDown':'keyUp','Key'+k,k.toLowerCase(),k.charCodeAt(0));
+  async function waitForFall(){
+    for(let n=0;n<60&&await value('dialog')==='';n++)await advance(100);
+    assert.equal(await value('dialog-title'),'最期の記録');
+  }
+  await moveKey('D',true);await advance(18);await moveKey('D',false);
+  await moveKey('A',true);await advance(18);await moveKey('A',false);await waitForFall();
+  const firstDeath=await state();assert.equal(firstDeath.slot.tapes.length,1);
+  await evaluate("(()=>{const r=document.getElementById('memory-time');r.value=r.max;r.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  assert.equal(await value('memory-clock'),'被弾');
+  assert.ok(await evaluate("document.querySelector('.memory figcaption b').textContent!=='最後の被弾'"));
+  await action('memory-play');await advance(12);assert.ok((await value('memory-clock')).includes('秒'));
+  await snap('memory-desktop');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await snap('memory-mobile');
+  const retry=await evaluate("(()=>{const r=document.querySelector('[data-action=retry-here]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.bottom<=innerHeight&&r.left>=0&&document.documentElement.scrollWidth===innerWidth}})()");
+  assert.ok(retry.visible);
+  await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:retry.x,y:retry.y,id:1}]});
+  await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await until("document.getElementById('modal-layer').hidden");
+  assert.equal(await value('echo-count'),'01');assert.equal((await state()).slot.run.seed,firstDeath.slot.run.seed);
+  await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await rpc('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false});
+  await advance(42);
+  await moveKey('A',true);await advance(18);await moveKey('A',false);
+  await moveKey('D',true);await moveKey('K',true);await advance(8);await moveKey('K',false);await moveKey('D',false);
+  assert.ok((await value('notice')).includes('交差斬り'));await snap('crosscut');
+  await click('pause');assert.equal((await state()).slot.run.crosscuts,1);await action('close');
+  await waitForFall();const secondDeath=await state();assert.equal(secondDeath.slot.tapes.length,2);
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await rpc('Page.reload');await until("document.querySelector('#start canvas')?.width===24");await click('start');await action('resume');
+  assert.equal(await value('echo-count'),'02');assert.equal((await state()).slot.run.seed,firstDeath.slot.run.seed);
+  await waitForFall();await advance(45);assert.equal(await value('memory-clock'),'被弾');
+  await action('memory-play');await advance(12);assert.ok((await value('memory-clock')).includes('秒'));
+  await action('fall-post');assert.equal((await state()).slot,null);
+  await action('depart');assert.equal(await value('echo-count'),'03');
   await click('pause');await action('home');await action('close');
+  await rpc('Emulation.setEmulatedMedia',{features:[]});
   const ending=await finalRehearsal(!interfaceOnly);await restore(ending.saved);
   await click('start');await action('resume');await advance(0);
   assert.equal(await value('echo-count'),'05');
@@ -86,7 +121,7 @@ async function testCampaign({rpc,evaluate,until,click,advance,action,value,state
     })()`);
     assert.equal(tracks.length,10);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
   }
-  console.log('PASS campaign: hub, assists, death trace at next departure, resumed final form, five live performers, 60 seconds, final bell via controls, credits and inverse unlock.');
+  console.log('PASS campaign: scrubbed death replay, touch retry, crosscut via keyboard, checkpoint reload, reduced motion, three death traces, hub, five performers, final bell, credits and inverse unlock.');
 }
 
 module.exports=async({rpc,evaluate,until,url,click,press})=>{

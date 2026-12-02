@@ -47,11 +47,12 @@ export const finale=mechanism(b=>{
     const p=g.shade;if(!p)continue;
     if(f.held&&near(p,f.trap,22)&&(p.flags&FRAME.swing)){
       f.trapped++;g.erased=true;g.shade=null;b.event('unsealed',{label:'黒い残響を光の罠に封印'});b.effect('resonance',f.trap.x,f.trap.y,35,{radius:80});
-    }else if((p.flags&FRAME.swing)&&dist(p,b.player)<24)b.hurt(1);
+    }else if((p.flags&FRAME.swing)&&dist(p,b.player)<24)b.hurt(1,{kind:'shade',attack:'copy',x:p.x,y:p.y});
   }
 },b=>b.final.form===2?b.final.done:true);
 
 export function updateEcho(b,g){
+  g.previousPose=g.pose;
   if(g.erased){g.pose=null;return;}
   if(b.final?.form===2 && b.age>=60*HZ){
     const f=b.final, angle=-Math.PI/2+TAU*g.i/b.echoes.length;
@@ -68,10 +69,17 @@ export function updateEcho(b,g){
   const end=Math.floor(g.cursor);
   if(!looping&&start>=count){g.pose=null;return;}
   let p=g.tape.at(looping?start%count:start);
+  let displayed=start;
   // Water changes the tape clock. Dispatch every crossed action exactly once, including double speed.
   for(let q=start;q<end&&(looping||q<count);q++){
+    displayed=q;
     p=g.tape.at(looping?q%count:q);
     if(!g.stolen){g.pose=p;b.act(p,true,g.i);}
+  }
+  if(looping){
+    const cycle=Math.floor(displayed/count);
+    if(g.cycle!==cycle)g.previousPose=null;
+    g.cycle=cycle;
   }
   if(g.stolen){g.shade=end===start?{...p,flags:0}:p;g.pose=null;}
   else g.pose=p;

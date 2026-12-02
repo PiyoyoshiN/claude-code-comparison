@@ -170,6 +170,11 @@ export class BelfryAudio {
       case 'swing': this.tone(310,74,.085,'sawtooth',.045);break;
       case 'heavy': this.tone(390,59,.14,'sawtooth',.06);this.tone(690,236,.13,'triangle',.06);break;
       case 'dash': this.tone(110,510,.14,'triangle',.09);break;
+      case 'crosscut':
+        this.tone(330,660,.12,'triangle',.11,0,-.33);
+        this.tone(495,990,.12,'triangle',.11,.025,.33);
+        this.tone(990,987,.45,'sine',.11,.045);
+        break;
       case 'hit': case 'kill': {
         const t=this.context?.currentTime||0;
         if(t<this.gate)return;this.gate=t+.035;

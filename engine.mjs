@@ -5,13 +5,15 @@ import {scaleEnemy} from './content/enemies.mjs';
 import {roomSystems,shielded,updateEcho} from './mechanics/index.mjs';
 import {echoHunter,copyEnemy} from './mechanics/eater.mjs';
 import {TRACE_LENGTH,TRACE_WARNING} from './score.mjs';
+import {captureMoment} from './mechanics/last-moments.mjs';
 export {W,H,HZ,TAU,FRAME,REWIND_TICKS,clamp} from './content/math.mjs';
 export {floorPlan,roomsFor,FLOORS} from './content/rooms.mjs';
 export {statsFor,choicesFor,RELICS,LEGACY} from './content/relics.mjs';
 
 export function newRun(seed, marks = {}, route = 'tower') {
   return { seed: seed >>> 0, route, floor: 0, phase: 'battle', relics: {}, marks: { ...marks },
-    tower:'tower', step:0, form:0, difficulty:0, archive:[], roomTicks:0, roomRewinds:0, assist:false, inverse:false, rewinds: 0, kills: 0, echoKills: 0, ticks: 0, earned: 0 };
+    tower:'tower', step:0, form:0, difficulty:0, archive:[], roomTicks:0, roomRewinds:0, roomDeaths:0, loggedRoomTicks:0, loggedRoomRewinds:0,
+    assist:false, inverse:false, rewinds: 0, kills: 0, echoKills: 0, crosscuts:0, ticks: 0, earned: 0 };
 }
 // Four 16-bit words per simulation step. Ghosts read the actual resulting pose,
 // including collision and knockback, along with the actions that really fired.
@@ -84,6 +86,7 @@ export class Battle {
     this.enemies=this.plan.spawns.map(spawn=>scaleEnemy(spawn,this.run));
     for(const system of this.systems)system.setup(this);
     this.bolts = []; this.waves = []; this.effects = [];
+    this.moments=[];this.finalHit=null;
     this.killsThisLife = 0; this.shake = 0; this.hitFlash = 0;
   }
   get remaining() { return this.enemies.reduce((n, e) => n + Number(e.alive), 0); }
@@ -197,10 +200,11 @@ export class Battle {
       this.event('hit',{echo});
     }
   }
-  hurt(damage) {
+  hurt(damage,source) {
     const p = this.player;
     if (p.inv || p.hp <= 0) return;
     p.hp = Math.max(0,p.hp-damage*(this.run.assist ? .5 : 1)); p.inv=this.stats.grace+(this.run.relics.veil&&this.echoes.length?15:0); this.hitFlash=13; this.shake=4;
+    if(!p.hp&&source)this.finalHit={id:source.id,kind:source.kind,attack:source.attack,x:source.x,y:source.y};
     this.effect('hurt',p.x,p.y-6,15); this.event('hurt');
   }
   targetFor(e) {
@@ -235,7 +239,7 @@ export class Battle {
     this.move(e,vx/norm*speed,vy/norm*speed,e.r);
   }
   fire(e, angle, speed, size=2.3) {
-    this.bolts.push({ x:e.x, y:e.y, angle, speed, size, left:210, dead:false });
+    this.bolts.push({ x:e.x, y:e.y, angle, speed, size, left:210, dead:false,source:{id:e.id,kind:e.kind,attack:e.attack,x:e.x,y:e.y} });
   }
   beginTell(e, target) {
     e.angle = angleTo(e,target); e.mode='tell'; e.hitPlayer=false;
@@ -290,7 +294,7 @@ export class Battle {
       this.move(e, Math.cos(e.angle)*speed,Math.sin(e.angle)*speed,e.r);
       const p=this.player, reach=e.attack==='cleave'?26:e.r+6;
       if (!e.hitPlayer && dist(e,p)<reach+3 && (e.attack!=='cleave' || Math.cos(angleTo(e,p)-e.angle)>-.2)) {
-        this.hurt(e.kind==='boss'?2:1); e.hitPlayer=true;
+        this.hurt(e.kind==='boss'?2:1,e); e.hitPlayer=true;
       }
       if (--e.timer<=0) { e.mode='recover'; e.timer=e.recover; }
       return;
@@ -319,9 +323,10 @@ export class Battle {
     }
     this.waves=this.waves.filter(w=>!w.dead);
     for (const b of this.bolts) {
+      if(b.dead)continue;
       b.x+=Math.cos(b.angle)*b.speed/HZ; b.y+=Math.sin(b.angle)*b.speed/HZ;
       if (--b.left<=0 || this.blocked(b.x,b.y)) b.dead=true;
-      else if (dist(this.player,b)<5+b.size) { this.hurt(1); b.dead=true; }
+      else if (dist(this.player,b)<5+b.size) { this.hurt(1,b.source); b.dead=true; }
     }
     this.bolts=this.bolts.filter(b=>!b.dead);
   }
@@ -350,7 +355,7 @@ export class Battle {
     this.act(this.player,false);
     for(const system of this.systems)system.onTick(this);
     for (const e of this.enemies) this.enemyStep(e);
-    this.projectiles(); this.age++;
+    this.projectiles();captureMoment(this);this.age++;
     if(!this.remaining && this.systems.every(s=>s.isCleared(this))) {
       if(this.room.step+1<this.room.steps)this.phase='advance';
       else {this.phase='clear';this.event('clear');}

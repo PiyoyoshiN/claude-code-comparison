@@ -218,5 +218,14 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
 .credits-roll p{margin:22px auto;line-height:1.8}.credits-roll strong{color:#e6d9bd}
 .dispatch{min-height:100px;background:linear-gradient(90deg,#182820f5 8%,#1b2822c4 55%,#14211c40),var(--scenery) right 24% / cover}
 .dispatch .map-pip{background-color:#142219d9}
+.dialog.fall-dialog{width:min(610px,100%);padding:clamp(17px,2.5vw,30px);border-top-color:#f1b777;background:linear-gradient(155deg,#26312c,#142422 66%)}
+.fall-dialog .dialog-heading{margin-bottom:13px}.memory{position:relative;margin:0;border:1px solid #697265;background:#152323;overflow:hidden}
+.memory canvas{display:block;width:100%;height:auto;aspect-ratio:9 / 4}.memory figcaption{position:absolute;top:8px;left:8px;display:flex;align-items:center;gap:7px;padding:3px 7px;background:#101b1ee6;color:#f6e9cf;font-size:12px}
+.memory figcaption span{color:#edb495;font-size:10px}.memory-controls{display:grid;grid-template-columns:35px minmax(0,1fr) 52px;align-items:center;gap:10px;padding:5px 8px;background:#101f1e;border:1px solid #52645b;border-top:0;color:#f4d5a4}
+.memory-controls button{min-height:34px;border:1px solid #53685e;background:#23362f;color:#ebdfc5}.memory-controls input{width:100%;height:28px;accent-color:#96ddc9;cursor:pointer}
+.memory-controls output{text-align:right;font-size:12px;font-variant-numeric:tabular-nums}.dialog .retry-note{margin:12px 0 0}.retry-note strong{display:block;color:#9ce5cf;font-size:13px}
+.fall-dialog .dialog-actions{margin-top:14px}.fall-dialog .primary:focus-visible{outline:2px solid #9ce5cf;outline-offset:3px}
+.stats:has(>div:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:480px){.fall-dialog .dialog-actions{display:grid;grid-template-columns:1.22fr 1fr;gap:7px}.fall-dialog .dialog-actions button{padding:10px 5px}.memory figcaption{top:5px;left:5px}.stats:has(>div:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @keyframes staff-roll{0%,7%{transform:translateY(4%)}100%{transform:translateY(calc(-100% + clamp(160px,35vh,320px)))}}
 @media(prefers-reduced-motion:reduce){.credits{overflow:auto;mask-image:none}.credits .credits-roll{animation:none;padding:0}}

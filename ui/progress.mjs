@@ -21,7 +21,9 @@ function readSlot(saved,route){
     step:integer(r.step,rooms[r.floor].circuits?.length||0),
     archive:(Array.isArray(r.archive)?r.archive:[]).filter(x=>typeof x?.data==='string'&&['S','A','B'].includes(x.rank)).slice(0,5),
     difficulty:integer(r.difficulty,2),lastRank:['S','A','B'].includes(r.lastRank)?r.lastRank:null});
-  for(const k of ['rewinds','kills','echoKills','ticks','earned','roomTicks','roomRewinds','roomDeaths'])run[k]=integer(r[k]);
+  for(const k of ['rewinds','kills','echoKills','crosscuts','ticks','earned','roomTicks','roomRewinds','roomDeaths'])run[k]=integer(r[k]);
+  run.loggedRoomTicks=integer(r.loggedRoomTicks,run.roomTicks);
+  run.loggedRoomRewinds=integer(r.loggedRoomRewinds,run.roomRewinds);
   return {run,tapes:saved.tapes.filter(t=>typeof t==='string').slice(-capFor(run))};
 }
 export function readSave(raw){
@@ -65,9 +67,21 @@ export function fallenTapes(meta,run){
   for(const data of meta.memorial.tapes.slice(-capFor(run))){try{tapes.push(Tape.decode(data));}catch{/* Ignore only the unreadable trace. */}}
   return tapes;
 }
-export function leaveEcho(meta,b){
+function retryTapes(b){
+  if(b.lockRewind)return [];
+  return [...b.tapes,b.tape].filter(t=>t.length).slice(-capFor(b.run)).map(t=>t.encode());
+}
+export function leaveEcho(meta,b,recordings=retryTapes(b)){
   if(b.run.route==='score'||b.final)return;
-  meta.memorial={room:b.room.id,tapes:[...b.tapes,b.tape].filter(t=>t.length).slice(-capFor(b.run)).map(t=>t.encode())};
+  meta.memorial={room:b.room.id,tapes:recordings};
+}
+export function retryCheckpoint(meta,b){
+  const r=b.run;
+  if(!b.lockRewind){r.rewinds++;r.roomRewinds++;meta.loops++;}
+  r.roomDeaths++;
+  measure(meta,b,false);
+  if(meta.memorial?.room===b.room.id)meta.memorial=null;
+  return {run:{...r,phase:'battle'},tapes:retryTapes(b)};
 }
 export function visit(meta,run){
   if(run.route==='score'){meta.scoreBest=Math.max(meta.scoreBest,run.floor+1);return;}
@@ -103,8 +117,8 @@ function archiveTape(b,rank){
 export function measure(meta,b,won){
   const r=b.run,id=b.room.id,rank=rankRoom(b);
   const m=meta.metrics[id]??={attempts:0,wins:0,ticks:0,deaths:0,echoes:0,fastest:0,assisted:0};
-  m.attempts++;m.ticks+=r.roomTicks;m.echoes+=r.roomRewinds||0;if(r.assist)m.assisted++;
-  if(!won){m.deaths++;return;}
+  m.attempts++;m.ticks+=Math.max(0,r.roomTicks-r.loggedRoomTicks);m.echoes+=Math.max(0,r.roomRewinds-r.loggedRoomRewinds);if(r.assist)m.assisted++;
+  if(!won){m.deaths++;r.loggedRoomTicks=r.roomTicks;r.loggedRoomRewinds=r.roomRewinds;return;}
   m.wins++;m.fastest=m.fastest?Math.min(m.fastest,r.roomTicks):r.roomTicks;
   if(meta.memorial?.room===id)meta.memorial=null;
   const table=r.inverse?meta.inverseRanks:meta.ranks;
