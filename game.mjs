@@ -428,7 +428,7 @@ window.addEventListener('keydown',e=>{
     }return;
   }
   if(view==='title'){
-    if(e.code==='Enter'&&!e.repeat && !e.target.closest?.('button')){e.preventDefault();openPost();}return;
+    if(e.code==='Enter'&&!e.repeat && !e.target.closest?.('button,a')){e.preventDefault();openPost();}return;
   }
   if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();if(!e.repeat)pauseGame();return;}
   if(!keys.has(e.code)||!usable())return;

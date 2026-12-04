@@ -1,0 +1,234 @@
+import {Battle} from '../engine.mjs';
+import {floorPlan,roomFor} from '../content/rooms.mjs';
+import {angleTo,dist,FRAME,HZ,W,H} from '../content/math.mjs';
+import {crosscut} from '../mechanics/crosscut.mjs';
+import {lifeStats,ROLES} from './campaign.mjs';
+
+const targetable=e=>e.alive&&e.mode!=='portal';
+const skillRadius={blade:44,ward:29,chime:78};
+const guardianPatterns={
+  boss:['rush','fan','ring'],axle:['rush','rush','ring'],observer:['beam','fan','beam'],
+  priestess:['spiral','bubble','ring'],lord:['beam','spiral','rush','ring']
+};
+function firstPillar(from,to,props) {
+  const dx=to.x-from.x,dy=to.y-from.y,length=dx*dx+dy*dy;
+  if(length<1)return null;
+  let first=null,earliest=1;
+  for(const o of props){
+    const at=((o.x-from.x)*dx+(o.y-from.y)*dy)/length;
+    if(at<=0||at>=earliest)continue;
+    if(Math.hypot(from.x+at*dx-o.x,from.y+at*dy-o.y)<o.r+6){first=o;earliest=at;}
+  }
+  return first;
+}
+function newAlly(build,i) {
+  const angle=i*2.39996+.7,radius=17+5*(i%3);
+  const actor={x:W/2+Math.cos(angle)*radius,y:H-48+Math.sin(angle)*radius,angle:-Math.PI/2,
+    role:build.role,slot:i,r:5,hp:build.stats.hp,maxHp:build.stats.hp,flags:0,inv:22,cd:i%6,combo:0,
+    skillCd:0,ward:0,dashCd:0,dashLeft:0,dashAngle:0};
+  return {build,i,actor,pose:actor,previousPose:null};
+}
+export class CompanyBattle extends Battle {
+  constructor(run) {
+    const room={...roomFor(run),mechanics:[],step:0,steps:1};
+    const plan={...floorPlan(run),plates:[]};
+    super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
+    this.lockRewind=true;
+    Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
+    this.echoes=run.company.map(newAlly);
+    for(const e of this.enemies){
+      if(e.kind==='shade')e.attacks=['rush','cleave'];
+      if(e.kind==='eater'||e.kind==='greater')e.near=26;
+    }
+  }
+  control(input) {
+    super.control(input);
+    const p=this.player;p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
+    if(input.skill)this.useSkill(p,this.stats,false);
+  }
+  // In this campaign a shadow is a live combatant. Hostile shades and eaters
+  // use their normal attack cycles instead of reading or erasing recordings.
+  specialEnemy() {return false;}
+  guarded(e,angle) {
+    return e.kind==='smith'&&e.mode==='hunt'&&Math.cos(angle-e.angle)<-.1;
+  }
+  enemyStep(e) {
+    if(e.alive&&e.major&&!e.enraged&&e.hp<=e.maxHp/2){
+      e.enraged=true;e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;
+      this.effect('alarm',e.x,e.y,25,{radius:38});this.event('enrage');
+    }
+    super.enemyStep(e);
+  }
+  closestThreat(actor) {
+    let chosen=null,best=Infinity;
+    for(const e of this.enemies){
+      if(!targetable(e))continue;
+      let score=dist(actor,e);
+      if(actor.role==='blade')score+=Math.min(22,e.hp)*.65;
+      if(actor.role==='ward')score=score*.4+dist(this.player,e)*.6;
+      if(score<best){chosen=e;best=score;}
+    }
+    return chosen;
+  }
+  targetFor(e) {
+    let target=this.player,best=dist(this.player,e)-(this.player.role==='ward'?12:0);
+    for(const g of this.echoes){
+      if(!g.pose)continue;
+      const d=dist(g.pose,e)-(g.build.role==='ward'?24:0);
+      if(d<best){target=g.pose;best=d;}
+    }
+    return target;
+  }
+  *party() {
+    yield this.player;
+    for(const g of this.echoes)if(g.pose)yield g.pose;
+  }
+  protectedAt(point) {
+    for(const member of this.party()){
+      if(member.ward>0&&dist(member,point)<=skillRadius.ward)return true;
+    }
+    return false;
+  }
+  damageActor(actor,damage,source) {
+    if(this.protectedAt(actor)){this.effect('ward',actor.x,actor.y-9,10);return;}
+    if(actor===this.player){this.hurt(damage,source);return;}
+    if(actor.inv||actor.hp<=0)return;
+    const ghost=this.echoes[actor.slot];
+    actor.hp=Math.max(0,actor.hp-damage);actor.inv=ghost.build.stats.grace;
+    this.effect('hit',actor.x,actor.y-6,12,{echo:true});
+    if(!actor.hp){
+      ghost.pose=null;this.effect('break',actor.x,actor.y-5,25,{echo:true});
+      this.event('allyDown',{role:actor.role});
+    }
+  }
+  meleeContact(e) {
+    const reach=e.attack==='cleave'?29:e.r+9;
+    let victim=null,best=Infinity;
+    for(const actor of this.party()){
+      const d=dist(e,actor);
+      if(d>=reach||d>=best||(e.attack==='cleave'&&Math.cos(angleTo(e,actor)-e.angle)<=-.2))continue;
+      victim=actor;best=d;
+    }
+    if(!victim)return false;
+    this.damageActor(victim,e.major?2:1,e);return true;
+  }
+  boltContact(bolt) {
+    if(this.protectedAt(bolt)){
+      this.effect('hit',bolt.x,bolt.y-4,8,{echo:true});return true;
+    }
+    for(const actor of this.party()){
+      if(dist(actor,bolt)<5+bolt.size){this.damageActor(actor,1,bolt.source);return true;}
+    }
+    return false;
+  }
+  useSkill(actor,stats,echo) {
+    if(actor.skillCd||actor.hp<=0)return false;
+    const role=actor.role,radius=skillRadius[role];
+    if(role==='chime'){
+      let healed=0;
+      for(const member of this.party()){
+        if(member.hp>=member.maxHp||dist(actor,member)>radius)continue;
+        member.hp=Math.min(member.maxHp,member.hp+2);healed++;
+        this.effect('heal',member.x,member.y,20,{echo:true});
+      }
+      if(!healed)return false;
+    }else if(role==='ward'){
+      actor.ward=2*HZ;
+    }else{
+      for(const enemy of this.enemies){
+        if(targetable(enemy)&&dist(actor,enemy)<=radius+enemy.r){
+          this.strike(enemy,stats.power+stats.heavy,echo,angleTo(actor,enemy));
+        }
+      }
+      for(const bolt of this.bolts)if(dist(actor,bolt)<=radius)bolt.dead=true;
+    }
+    this.effect(role==='blade'?'crosscut':role==='ward'?'pulse':'resonance',actor.x,actor.y,22,{angle:actor.angle,radius,echo});
+    actor.skillCd=ROLES[role].cooldown;
+    this.event('skill',{role,echo});return true;
+  }
+  moveAlly(ghost,goal) {
+    const p=ghost.actor,obstacle=firstPillar(p,goal,this.plan.props);
+    let waypoint=goal;
+    if(obstacle){
+      const a=angleTo(p,goal)+Math.PI/2,r=obstacle.r+13;
+      const choices=[-1,1].map(side=>({x:obstacle.x+side*r*Math.cos(a),y:obstacle.y+side*r*Math.sin(a),side}));
+      const cost=q=>dist(p,q)+dist(q,goal)-(q.side===ghost.side&&ghost.pillar===obstacle?5:0);
+      waypoint=cost(choices[0])<cost(choices[1])?choices[0]:choices[1];
+      ghost.pillar=obstacle;ghost.side=waypoint.side;
+    }
+    const d=dist(p,waypoint);
+    let dx=(waypoint.x-p.x)/Math.max(1,d),dy=(waypoint.y-p.y)/Math.max(1,d);
+    for(const other of this.party()){
+      if(other===p)continue;
+      const gap=dist(p,other);
+      if(gap>0&&gap<10){dx+=(p.x-other.x)/gap*(10-gap)*.1;dy+=(p.y-other.y)/gap*(10-gap)*.1;}
+    }
+    const speed=ghost.build.stats.speed/Math.max(1,Math.hypot(dx,dy));
+    this.move(p,dx*speed,dy*speed,5);p.flags|=FRAME.walking;
+  }
+  supportAnchor(p) {
+    let anchor=this.player,lowest=1;
+    for(const ally of this.party()){
+      const fraction=ally.hp/ally.maxHp;
+      if(fraction<lowest){anchor=ally;lowest=fraction;}
+    }
+    return anchor===p?this.player:anchor;
+  }
+  evade(ghost,foe) {
+    const p=ghost.actor,s=ghost.build.stats;
+    p.dashCd=Math.max(0,p.dashCd-1);
+    if(!p.dashLeft&&!p.dashCd&&!p.ward){
+      const danger=this.bolts.find(b=>{
+        const dx=p.x-b.x,dy=p.y-b.y,c=Math.cos(b.angle),sn=Math.sin(b.angle);
+        const ahead=dx*c+dy*sn;
+        return !b.dead&&ahead>2&&ahead<28&&Math.abs(dy*c-dx*sn)<6+b.size;
+      });
+      const lunge=foe?.mode==='tell'&&foe.timer<=7&&dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65;
+      if(!danger&&!lunge)return false;
+      if(p.role==='ward'&&!p.skillCd){this.useSkill(p,s,true);return false;}
+      let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);
+      if(this.blocked(p.x+23*Math.cos(a),p.y+23*Math.sin(a),5))a+=Math.PI;
+      p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd;p.inv=Math.max(p.inv,12);
+      this.effect('dash',p.x,p.y,10,{angle:a,echo:true});
+    }
+    if(!p.dashLeft)return false;
+    p.dashLeft--;p.flags=FRAME.dashing;p.angle=p.dashAngle;
+    this.move(p,246*Math.cos(p.angle),246*Math.sin(p.angle),5);return true;
+  }
+  updateEchoes() {
+    for(const g of this.echoes){
+      if(!g.pose)continue;
+      const p=g.actor,s=g.build.stats;
+      g.previousPose={x:p.x,y:p.y};p.flags=0;
+      p.inv=Math.max(0,p.inv-1);p.cd=Math.max(0,p.cd-1);
+      p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
+      const foe=this.closestThreat(p);
+      if(this.evade(g,foe))continue;
+      const anchor=p.role==='chime'?this.supportAnchor(p):this.player;
+      const a=g.i*2.39996+(p.role==='ward'?-.8:.8);
+      let goal={x:anchor.x+20*Math.cos(a),y:anchor.y+17*Math.sin(a)};
+      if(foe){
+        const distance=dist(p,foe),direction=angleTo(p,foe);
+        const desired=p.role==='blade'?19:p.role==='ward'?25:Math.min(85,s.reach*.66);
+        if(p.role==='chime'&&dist(p,anchor)>60)goal=anchor;
+        else if(p.role==='ward'){
+          const toward=angleTo(foe,this.player),offset=Math.min(21,dist(foe,this.player)*.5);
+          goal={x:foe.x+offset*Math.cos(toward),y:foe.y+offset*Math.sin(toward)};
+        }else if(distance>desired+6||firstPillar(p,foe,this.plan.props))goal=foe;
+        else if(p.role==='chime'&&distance<44)goal={x:p.x-20*Math.cos(direction),y:p.y-20*Math.sin(direction)};
+        else goal=p;
+        if(dist(p,goal)>4)this.moveAlly(g,goal);
+        p.angle=angleTo(p,foe);
+        if(!p.cd&&dist(p,foe)<=s.reach+foe.r&&!firstPillar(p,foe,this.plan.props)){
+          p.flags|=FRAME.swing;if(++p.combo%3===0)p.flags|=FRAME.heavy;
+          p.cd=s.cooldown;this.act(p,true,g.i,s,g.build.relics);
+        }
+        if(p.role==='chime'||distance<skillRadius[p.role]+foe.r||p.role==='ward'&&this.bolts.some(b=>dist(p,b)<40)){
+          this.useSkill(p,s,true);
+        }
+      }else if(dist(p,goal)>7){
+        p.angle=angleTo(p,goal);this.moveAlly(g,goal);
+      }
+    }
+  }
+}

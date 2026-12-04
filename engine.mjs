@@ -61,12 +61,12 @@ const bounds = { l: 17, r: W-17, t: 32, b: H-13 };
 const idleInput = { x: 0, y: 0 };
 
 export class Battle {
-  constructor(run, tapes = [], guests = []) {
+  constructor(run, tapes = [], guests = [], setup = {}) {
     this.run = run;
-    this.stats = statsFor(run);
-    this.plan = floorPlan(run);
-    this.room=roomFor(run);
-    this.systems=roomSystems(this.room);
+    this.stats = setup.stats ?? statsFor(run);
+    this.plan = setup.plan ?? floorPlan(run);
+    this.room = setup.room ?? roomFor(run);
+    this.systems = setup.systems ?? roomSystems(this.room);
     this.guests=guests.filter(t=>t?.length).slice(0,5);
     this.phraseCache = new WeakMap();
     this.tapes=tapes.slice(-capFor(run));
@@ -148,19 +148,19 @@ export class Battle {
     p.flags = flags;
     this.tape.add(p.x, p.y, p.angle, flags);
   }
-  act(pose, echo, performer=-1) {
+  act(pose, echo, performer=-1, stats=this.stats, relics=this.run.relics) {
     const flags = pose.flags;
     if (flags & FRAME.dashStart) {
       this.effect('dash', pose.x,pose.y, 10, { angle: pose.angle, echo });
       if (!echo) this.event('dash');
-      if (this.stats.spark) {
+      if (stats.spark) {
         this.effect('pulse', pose.x, pose.y, 16, { radius: 31, echo });
-        for (const e of this.enemies) if (e.alive && e.mode !== 'portal' && dist(pose,e) < 31+e.r) this.strike(e, this.stats.power, echo, angleTo(pose,e));
+        for (const e of this.enemies) if (e.alive && e.mode !== 'portal' && dist(pose,e) < 31+e.r) this.strike(e, stats.power, echo, angleTo(pose,e));
       }
     }
     for(const system of this.systems)system.onAct(this,pose,echo,performer);
     if (!(flags & FRAME.swing)) return;
-    const heavy=!!(flags&FRAME.heavy),damage=this.stats.power+(heavy?this.stats.heavy:0)+(echo?this.stats.echoPower+(heavy?this.stats.echoHeavy:0):0);
+    const heavy=!!(flags&FRAME.heavy),damage=stats.power+(heavy?stats.heavy:0)+(echo?stats.echoPower+(heavy?stats.echoHeavy:0):0);
     this.effect('slash', pose.x, pose.y-5, 11, { angle: pose.angle, heavy, echo });
     if (!echo) this.event(heavy ? 'heavy' : 'swing');
     const touched = new Set();
@@ -169,15 +169,18 @@ export class Battle {
       if (Math.cos(angleTo(pose,e)-pose.angle) < -.15) continue;
       touched.add(e.id); this.strike(e, damage, echo, pose.angle);
     }
-    const offsets = heavy && this.stats.split ? [-.32, 0, .32] : [0];
+    const offsets = heavy && stats.split ? [-.32, 0, .32] : [0];
     for (const offset of offsets) {
       const angle = pose.angle + offset;
-      this.waves.push({ x: pose.x, y: pose.y, angle, distance: 0, range: this.stats.reach*(echo?this.stats.echoReach:1)*(heavy?1.24+(this.run.relics.dial?.20:0):1),
+      this.waves.push({ x: pose.x, y: pose.y, angle, distance: 0, range: stats.reach*(echo?stats.echoReach:1)*(heavy?1.24+(relics.dial?.20:0):1),
         heavy, damage, echo, touched, dead: false });
     }
   }
+  guarded(e, angle) {
+    return shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1);
+  }
   strike(e, damage, echo, angle) {
-    if(shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1)) {
+    if(this.guarded(e,angle)) {
       if(!e.hit)this.effect('ward',e.x,e.y-12,12);
       e.hit=5;return;
     }
@@ -279,6 +282,18 @@ export class Battle {
     } else this.fire(e,e.angle,85+this.run.floor*4);
     this.event('enemyShot');
   }
+  specialEnemy(e) { return echoHunter(this,e) || copyEnemy(this,e); }
+  meleeContact(e) {
+    const p=this.player, reach=e.attack==='cleave'?26:e.r+6;
+    if (dist(e,p)>=reach+3 || (e.attack==='cleave' && Math.cos(angleTo(e,p)-e.angle)<=-.2)) return false;
+    this.hurt(e.kind==='boss'?2:1,e);
+    return true;
+  }
+  boltContact(b) {
+    if (dist(this.player,b)>=5+b.size) return false;
+    this.hurt(1,b.source);
+    return true;
+  }
   enemyStep(e) {
     if (!e.alive || this.age < e.at) return;
     if (e.hit) e.hit--;
@@ -287,15 +302,12 @@ export class Battle {
       if (this.age-e.at < 35) return;
       e.mode='hunt'; this.effect('entry',e.x,e.y,14);
     }
-    if(echoHunter(this,e)||copyEnemy(this,e))return;
+    if(this.specialEnemy(e))return;
     if (e.mode==='tell') { if (--e.timer<=0) this.release(e); return; }
     if (e.mode==='lunge') {
       const speed=e.attack==='rush' ? (e.kind==='boss'?180:202) : 78;
       this.move(e, Math.cos(e.angle)*speed,Math.sin(e.angle)*speed,e.r);
-      const p=this.player, reach=e.attack==='cleave'?26:e.r+6;
-      if (!e.hitPlayer && dist(e,p)<reach+3 && (e.attack!=='cleave' || Math.cos(angleTo(e,p)-e.angle)>-.2)) {
-        this.hurt(e.kind==='boss'?2:1,e); e.hitPlayer=true;
-      }
+      if (!e.hitPlayer) e.hitPlayer=this.meleeContact(e);
       if (--e.timer<=0) { e.mode='recover'; e.timer=e.recover; }
       return;
     }
@@ -326,7 +338,7 @@ export class Battle {
       if(b.dead)continue;
       b.x+=Math.cos(b.angle)*b.speed/HZ; b.y+=Math.sin(b.angle)*b.speed/HZ;
       if (--b.left<=0 || this.blocked(b.x,b.y)) b.dead=true;
-      else if (dist(this.player,b)<5+b.size) { this.hurt(1,b.source); b.dead=true; }
+      else if (this.boltContact(b)) b.dead=true;
     }
     this.bolts=this.bolts.filter(b=>!b.dead);
   }
@@ -334,6 +346,9 @@ export class Battle {
     if (this.phase!=='active' || !this.tape.length || this.lockRewind) return;
     this.phase='rewind'; this.rewindClock=0; this.run.rewinds++;this.run.roomRewinds++;
     this.event('rewind');
+  }
+  updateEchoes() {
+    for(const g of this.echoes)updateEcho(this,g);
   }
   tick(input=idleInput) {
     this.events.length=0;
@@ -351,7 +366,7 @@ export class Battle {
     this.run.ticks++;this.run.roomTicks++; this.shake*=.78; this.hitFlash=Math.max(0,this.hitFlash-1);
     this.effects=this.effects.filter(f=>--f.left>0);
     this.control(input);
-    for(const g of this.echoes)updateEcho(this,g);
+    this.updateEchoes();
     this.act(this.player,false);
     for(const system of this.systems)system.onTick(this);
     for (const e of this.enemies) this.enemyStep(e);

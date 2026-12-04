@@ -43,6 +43,9 @@ h1 span{color:#ffd089}
 .new-run:hover{color:var(--gold)}
 .score-entry{display:flex;width:max-content;max-width:100%;align-items:center;gap:12px;min-height:46px;margin-top:16px;padding:6px 13px 6px 9px;border:1px solid #73a69b8c;border-left:2px solid #91cdba;background:linear-gradient(110deg,#102a28f2,#132621db);color:#e3f4e6;text-align:left}
 .score-entry:hover,.score-entry:focus-visible{background:#25453d;border-color:#a9e2d2}
+.title-routes{display:flex;flex-wrap:wrap;gap:6px 9px;margin-top:12px}
+.title-routes .score-entry{margin-top:0}.inherit-entry{text-decoration:none}
+@media(max-width:560px){.title-routes{gap:5px}.title-routes .score-entry{min-height:32px;padding:3px 6px;gap:5px}.title-routes .score-entry-title{gap:4px}.title-routes .score-entry-title strong{font-size:13px}.title-routes .score-emblem{width:20px;height:20px}.title-routes .score-emblem canvas{width:15px;height:15px}.title-routes .score-state{font-size:10px;padding-left:4px}}
 .score-emblem{display:grid;place-items:center;width:28px;height:28px;background:linear-gradient(135deg,#37534b,#203931);border:1px solid #668a77}
 .score-emblem canvas{width:20px;height:20px;image-rendering:pixelated}.score-entry-title{display:flex;gap:9px;align-items:baseline}
 .score-entry-title small,.score-state{color:#b2ccbf;font-size:12px}.score-entry-title strong{font-size:16px;font-weight:720;letter-spacing:.12em}

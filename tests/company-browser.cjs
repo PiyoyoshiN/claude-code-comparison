@@ -1,0 +1,44 @@
+const assert=require('node:assert/strict');
+
+module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,advance,action,value,snap}){
+  const key='afterbell.inheritance.v1';
+  const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
+  const pick=role=>evaluate('document.querySelector("[data-role='+role+']").click()');
+  const isReady="document.querySelector('#route canvas')?.width===24";
+  const desktop={width:1280,height:820,deviceScaleFactor:1,mobile:false};
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await rpc('Page.navigate',{url});await until("document.querySelector('#score-start canvas')?.width===24");
+  const classic=await evaluate("localStorage.getItem('afterbell.belfry.save.v1')");
+  await evaluate("document.querySelector('.inherit-entry').click()");await until(isReady);
+  await snap('inheritance-title');await click('sound');
+  await click('trial');await advance(90);assert.equal(await value('allies'),'2 / 2人');
+  await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),3);
+  await action('back');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  const points=await evaluate(`['stick','touch-skill','touch-attack'].map((id,i)=>{
+    const r=document.getElementById(id).getBoundingClientRect();return {x:r.x+r.width*.57,y:r.y+r.height*.43,id:i+1};
+  })`);
+  await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});await advance(12);
+  assert.ok((await value('skill-time')).includes('秒'));await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+  await snap('inheritance-mobile');await click('pause');await action('home');
+  assert.equal(await stored(),undefined);
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await click('depart');await pick('chime');
+  for(let i=0;i<40&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(100);
+  assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');
+  let r=await stored();assert.equal(r.phase,'inherit');assert.equal(r.company.length,1);
+  assert.equal(r.company[0].stats.reach,125);await snap('inheritance-joined');
+  await rpc('Page.reload');await until(isReady);await click('depart');
+  assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');await pick('ward');
+  assert.equal(await value('allies'),'1 / 1人');assert.equal((await stored()).company.length,1);
+  await advance(110);await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),2);
+  await action('back');await click('pause');await action('home');await click('trial');
+  for(let n=0;n<15&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(75);
+  assert.equal(await value('dialog-heading'),'三人で戦場を抜けた');r=await stored();
+  assert.equal(r.role,'ward');assert.equal(r.company.length,1);
+  assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
+  console.log('PASS inheritance: title entry, trial, touch skill, party AI clear, real death, inherited stats, reload, new role, roster and isolated saves.');
+};

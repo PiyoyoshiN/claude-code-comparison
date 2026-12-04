@@ -32,7 +32,7 @@ function navigate(b,goal){
   }
   return nodes[first[1]]||goal;
 }
-function movement(b,goal){
+export function movement(b,goal){
   if(!goal||dist(b.player,goal)<3)return {x:0,y:0};
   const to=navigate(b,goal),angle=Math.round(angleTo(b.player,to)/(Math.PI/4))*Math.PI/4;
   return {x:Math.round(Math.cos(angle)),y:Math.round(Math.sin(angle))};

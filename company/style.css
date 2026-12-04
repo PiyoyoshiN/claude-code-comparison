@@ -1,0 +1,86 @@
+.company-page{display:block;background:radial-gradient(ellipse at 55% 0,#203530 0,transparent 68%),#0a1111;color:#f3ebd7}
+.company-shell{width:min(1120px,calc(100% - 60px));margin:0 auto 24px}
+.company-bar,.company-bar nav,.wordmark,.field-title,.field-tools,.company-rail,.cover-actions,.squad-label,.skill-status,.panel-actions{display:flex;align-items:center}
+.company-bar{height:68px;justify-content:space-between}
+.wordmark{font:700 25px/1 var(--display);letter-spacing:.14em;gap:9px;color:#f5e4c1}
+.wordmark canvas{width:26px;height:26px;image-rendering:pixelated}
+.company-bar nav{gap:9px}.company-bar nav a,.company-bar nav button,.field-tools button{font:600 13px/1.3 var(--text);color:#cedbd0;padding:9px 11px;text-decoration:none}
+.company-bar nav button:hover,.company-bar nav a:hover,.field-tools button:hover{background:#263934;color:#fff2d1}
+.company-bar #sound{border-left:1px solid #42554d}.company-bar #sound canvas{width:19px;height:19px;display:block}
+#landing,#field{border:1px solid #526357;box-shadow:0 20px 60px #050a0940}
+.company-cover{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(360px,59vh,605px);padding:45px 6%;background:#1c2927 url('../assets/belfry.jpg') center 56%/cover}
+.company-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071714ed,#081b17bd 25%,#101e1833 54%,transparent 74%),linear-gradient(0deg,#06171266,transparent 30%)}
+.cover-type{max-width:55%}.edition-line,.dialog-kicker,#region{font:650 12px/1.5 var(--text);letter-spacing:.15em;color:#d8c498}
+.edition-line{display:flex;align-items:center;gap:11px;margin:0 0 20px}.edition-line i{width:28px;height:1px;background:#d7b97c}
+.company-cover h1{margin:0;font:750 clamp(40px,6.4vw,88px)/1.17 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.015em;color:#fff0ce;white-space:nowrap;text-shadow:0 3px 19px #111a18}
+.company-cover h1 span{font-size:.67em;color:#e5c68c;vertical-align:.04em;margin:0 .025em}
+.cover-copy{font-size:clamp(14px,1.5vw,18px);line-height:1.9;color:#e0e7d8;margin:21px 0 28px;letter-spacing:.04em}
+.cover-actions,.panel-actions{flex-wrap:wrap;gap:10px}
+.gold-action,.glass-action,.plain-action{min-height:43px;padding:10px 19px;font-size:14px;font-weight:700;letter-spacing:.03em}
+.gold-action{background:#f5c879;color:#2b2517;border:1px solid #ffe3a6}.gold-action b{padding-left:12px;font-size:18px}.gold-action:hover{background:#ffe2a0}
+.glass-action{border:1px solid #8aafa090;color:#e3f0e3;background:#102923c9}.glass-action:hover{border-color:#a4d8c4;background:#24443b}
+.plain-action{color:#b6cdc1;text-decoration:underline;text-underline-offset:4px}
+#saved-note{color:#cee4d4;font-size:12px;margin:14px 0 0}
+.route-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#14201d;border-top:1px solid #536557}
+.route-stop{display:flex;gap:11px;align-items:center;min-width:0;padding:14px 15px;border-left:1px solid #384940}
+.route-stop:first-child{border:0}.route-stop canvas{width:25px;height:25px;image-rendering:pixelated}.route-stop small,.route-stop strong{display:block}
+.route-stop small{font:700 11px/1.3 var(--display);color:#9cafa1;letter-spacing:.12em}.route-stop strong{margin-top:2px;font-size:14px;color:#e5e3d2}
+.field-title{justify-content:space-between;padding:9px 16px;background:#16241f;border-bottom:1px solid #47594d}
+.field-title h2{margin:1px 0 0;font:700 18px/1.4 var(--text);letter-spacing:.06em}
+#region{font-size:10px;color:#a6c5b6;letter-spacing:.09em}.field-tools{gap:6px}.field-tools button{border:1px solid #4a6255}
+.company-stage{height:min(calc(100svh - 200px),calc((100vw - 60px)*.5625),630px);min-height:200px;aspect-ratio:auto}
+.company-stage #arena{width:100%;height:100%;position:absolute;inset:0;touch-action:none}
+.company-hud{position:absolute;inset:0 0 auto;display:flex;align-items:start;justify-content:space-between;padding:8px 14px 15px;pointer-events:none;background:linear-gradient(#07110fee,transparent)}
+.company-hud>div:first-child{background:#101d18d9;border:1px solid #8277558f;padding:4px 7px;min-width:128px;font-size:11px;line-height:1.5}
+#hp{float:right;color:#ffdc98;margin-left:12px}.meter{height:4px;background:#403f34;overflow:hidden}.meter i{display:block;width:100%;height:100%;transform-origin:left;background:#edc177}
+.foe-box{display:flex;align-items:center;gap:7px;text-shadow:0 1px 4px #101610}.foe-box small{font-size:11px}.foe-box strong{font:700 25px/1 var(--display);color:#ffe9bc}
+#boss{position:absolute;top:8px;left:38%;width:24%;text-align:center;pointer-events:none;font-size:11px;text-shadow:0 1px 3px #000}#boss .meter{margin:3px 0}#boss i{background:#ec9574}
+.signal{position:absolute;bottom:4%;left:50%;max-width:92%;width:max-content;margin:0;transform:translateX(-50%);background:#0f201ded;color:#e7e8cf;border:1px solid #6e8a72;padding:6px 13px;font-size:13px;text-align:center;pointer-events:none}
+.company-rail{justify-content:space-between;gap:15px;padding:10px 16px;background:#17251f;border-top:1px solid #526557;font-size:12px}
+.squad-label,.skill-status{gap:8px}.squad-label canvas{width:19px;height:19px;image-rendering:pixelated}.squad-label b{color:#a4e4ce}
+.skill-status b{font-size:11px;color:#a9cfc0}.key-hints{color:#b7c5b8;white-space:nowrap}
+.company-touch{display:none}
+#storage-note{font-size:12px;color:#ffce98}
+#company-dialog{position:fixed;inset:0;width:min(590px,calc(100% - 28px));max-height:90dvh;padding:0;border:1px solid #7c8268;color:#efeede;background:#15241f;box-shadow:0 22px 80px #030807aa;overscroll-behavior:contain}
+#company-dialog::backdrop{background:#030d0cc7}
+#panel{padding:clamp(19px,3.5vw,31px);background:linear-gradient(145deg,#25382d,#14241f 56%);border-top:3px solid #b9a26a}
+.dialog-kicker{margin:0 0 7px;color:#a8ccba;font-size:11px}
+#dialog-heading{margin:0 0 12px;color:#fff0d0;font:700 clamp(23px,3vw,34px)/1.32 "Yu Mincho",serif;letter-spacing:.025em}
+.panel-copy{margin:0 0 15px;font-size:14px;line-height:1.75;color:#cdd9cb}
+.choices{display:grid;gap:7px}.choice-btn,.roster-row{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid #425b4d;border-left:3px solid var(--ink,#95cdb8);padding:10px 13px;background:#11241f;color:#e6ebda}
+.choice-btn:hover,.choice-btn:focus-visible{background:#2a4034;border-color:var(--ink,#a1c9b5)}
+.choice-btn canvas,.roster-row canvas{width:28px;height:28px;flex:none;image-rendering:pixelated}
+.choice-btn strong,.roster-row strong{display:block;color:var(--ink,#f2d098);font-size:16px;letter-spacing:.05em}
+.choice-btn small,.roster-row small{display:block;font:500 12px/1.55 var(--text);color:#c4d2c5}.choice-btn b{font-size:11px;font-weight:600;color:#d6decf;margin-left:8px}
+.choice-btn::after{content:'›';margin-left:auto;align-self:center;color:#b3c4af;font:22px var(--display)}
+.panel-actions{margin-top:15px}.build-line,.inherit-note{margin:10px 0 16px;color:#e9cca0;font-size:13px;line-height:1.65}
+.roster-list{display:grid;gap:6px;max-height:47dvh;overflow:auto}.roster-row{padding:8px 10px}.roster-row em{display:block;margin-top:3px;color:#d8cba5;font:500 11px/1.5 var(--text)}
+.help-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 15px;font-size:13px;line-height:1.5}.help-grid dt{color:#f0cb87}.help-grid dd{margin:0;color:#d2ded1}
+@media(max-width:740px){
+ .company-shell{width:calc(100% - 24px)}.company-bar{height:52px}.wordmark{font-size:20px}.company-bar nav{gap:0}.company-bar nav a,.company-bar nav button{padding:8px;font-size:12px}
+ .company-cover{min-height:365px;padding:30px 5%;background-position:58% center}.cover-type{max-width:68%}.cover-copy{font-size:14px}.company-cover h1{font-size:clamp(40px,8vw,57px)}
+ .route-stop{gap:5px;padding:9px 4px;flex-direction:column;text-align:center}.route-stop canvas{width:20px;height:20px}.route-stop strong{font-size:11px}
+ .company-stage{height:clamp(245px,58vw,410px)}.key-hints{display:none}.company-rail{padding:8px 12px}.company-hud{padding:5px 7px}
+}
+@media(max-width:500px){
+ .company-cover{min-height:clamp(350px,61svh,485px);align-items:end;padding:25px 6%;background-position:67% center}
+ .company-cover::before{background:linear-gradient(0deg,#091b16f7 0%,#0a1b16a8 42%,transparent 78%)}
+ .cover-type{max-width:100%}.edition-line{margin-bottom:10px;font-size:10px}.cover-copy{margin:10px 0 16px}.cover-actions{gap:7px}.gold-action,.glass-action{min-height:41px;padding:9px 13px}
+ .field-title{padding:6px 9px}.field-title h2{font-size:15px}.field-tools button{padding:8px;font-size:12px}
+ .company-stage{height:clamp(250px,calc(100svh - 270px),104vw)}#boss{left:43%;width:26%;font-size:9px}.signal{font-size:11px}.choice-btn{padding:8px 10px}
+}
+@media(pointer:coarse),(max-width:740px){
+ .company-touch{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;background:#111e19;touch-action:none;user-select:none}
+ .joy,.touch-buttons button{touch-action:none;user-select:none;-webkit-user-select:none}
+ .joy{position:relative;width:72px;height:72px;border:1px solid #4f6d5d;border-radius:50%;background:radial-gradient(circle,#2e4b3f,#1b2c24)}
+ .joy i{position:absolute;left:50%;top:50%;margin:-14px;width:28px;height:28px;border-radius:50%;border:1px solid #88a996;background:#486955;pointer-events:none}
+ .touch-buttons{display:flex;gap:7px;align-items:center}.touch-buttons button{border:1px solid #648776;border-radius:50%;width:48px;height:48px;background:#203a30;font-size:12px}
+ .touch-buttons #touch-attack{width:59px;height:59px;background:#e8c078;color:#32291a;border-color:#ffe0a7;font-weight:750}
+ .touch-buttons button.held{filter:brightness(1.35)}.skill-status kbd{display:none}
+}
+@media(max-height:520px) and (orientation:landscape) and (pointer:coarse){
+ .company-page.in-field .company-bar{display:none}.company-shell{width:min(100%,920px);margin:0 auto}.field-title{height:33px}.field-title h2,#region{display:inline;margin-right:7px}
+ .company-stage{height:calc(100svh - 76px)}.company-touch{position:absolute;bottom:46px;left:6px;right:6px;padding:0;background:none;pointer-events:none}
+ .joy,.touch-buttons{pointer-events:auto;opacity:.86}#field{position:relative}
+}
+@media(max-width:365px){.wordmark{font-size:16px}.wordmark canvas{width:19px}.company-shell{width:calc(100% - 14px)}}

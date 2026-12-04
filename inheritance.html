@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101918">
+  <meta name="description" content="倒れた自分が、生前の装備で戦う仲間になる。鐘楼から逆さ時計の心臓まで、歴代の自分と30室を踏破するアクションローグライト。">
+  <title>残響の継承 | AFTERBELL</title>
+  <link rel="icon" href="./assets/hourglass.png" type="image/png">
+  <link rel="preload" href="./assets/belfry.jpg" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./company/style.css">
+</head>
+<body class="company-page">
+<main class="company-shell">
+  <header class="company-bar">
+    <div class="wordmark"><canvas data-icon="hourglass" aria-hidden="true"></canvas> AFTERBELL</div>
+    <nav aria-label="ゲームメニュー">
+      <a href="./index.html" id="classic-link">行動再生版へ</a>
+      <button id="help">遊び方</button>
+      <button id="sound" aria-label="音声をオフにする" title="音声をオフにする"><canvas data-icon="sound" aria-hidden="true"></canvas></button>
+    </nav>
+  </header>
+  <section id="landing" aria-label="残響の継承 タイトル">
+    <div class="company-cover">
+      <div class="cover-type">
+        <p class="edition-line">残刻の鐘楼 <i></i> 共闘編</p>
+        <h1>残響<span>の</span>継承</h1>
+        <p class="cover-copy">倒れたときの剣も、身につけた技も、<br>次の自分の隣に帰ってくる。</p>
+        <div class="cover-actions">
+          <button class="gold-action" id="depart">遠征を始める <b aria-hidden="true">→</b></button>
+          <button class="glass-action" id="trial">共闘を試す</button>
+        </div>
+        <p id="saved-note" hidden></p>
+      </div>
+    </div>
+    <div class="route-strip" id="route" aria-label="遠征の順路"></div>
+  </section>
+  <section id="field" hidden aria-label="戦場">
+    <div class="field-title"><div><small id="region"></small><h2 id="room-name"></h2></div>
+      <div class="field-tools"><button id="members">隊員手帳</button><button id="pause" aria-label="一時停止">Ⅱ</button></div>
+    </div>
+    <div class="stage company-stage">
+      <canvas id="arena" tabindex="0" aria-label="戦場。WASDで移動、Jで攻撃、スペースで回避、Eで固有技。"></canvas>
+      <div class="company-hud">
+        <div><span id="player-name"></span><b id="hp"></b><div class="meter hp-meter"><i></i></div></div>
+        <div class="foe-box"><small>残敵</small><strong id="foes"></strong></div>
+      </div>
+      <div id="boss" hidden><span></span><div class="meter"><i></i></div></div>
+      <p id="signal" class="signal" role="status" hidden></p>
+    </div>
+    <div class="company-rail">
+      <div class="squad-label"><canvas data-icon="ghost" data-ink="#8ee1cc" aria-hidden="true"></canvas><span>残響</span><b id="allies"></b></div>
+      <div class="skill-status"><kbd>E</kbd><span id="skill-name"></span><b id="skill-time"></b></div>
+      <span class="key-hints"><kbd>WASD</kbd> 移動　<kbd>J</kbd> 攻撃　<kbd>SPACE</kbd> 回避</span>
+    </div>
+    <div class="company-touch">
+      <div class="joy" id="stick" aria-label="移動スティック"><i></i></div>
+      <div class="touch-buttons"><button id="touch-skill">固有技</button><button id="touch-dash">回避</button><button id="touch-attack">攻撃</button></div>
+    </div>
+  </section>
+  <p id="storage-note" role="status" hidden>ブラウザに保存できません。現在の遠征はこの画面で続けられます。</p>
+  <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
+</main>
+<dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
+<script type="module" src="./company/game.mjs"></script>
+</body>
+</html>

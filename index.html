@@ -35,7 +35,10 @@
           <button id="start" class="start-button"><canvas data-icon="play" aria-hidden="true"></canvas><span id="start-label">鐘守の詰所へ</span><kbd>ENTER</kbd></button>
           <p class="resume-note" id="resume-note" hidden></p>
           <button class="new-run" id="new-run" hidden>新しい探索を始める</button>
-          <button class="score-entry" id="score-start"><span class="score-emblem"><canvas data-icon="score" data-ink="#9ce1d5" aria-hidden="true"></canvas></span><span class="score-entry-title"><small>外伝</small><strong>残響の譜</strong></span><span class="score-state" id="score-state">全3楽章</span></button>
+          <div class="title-routes">
+            <a class="score-entry inherit-entry" href="./inheritance.html"><span class="score-emblem"><canvas data-icon="ghost" data-ink="#9ce1d5" aria-hidden="true"></canvas></span><span class="score-entry-title"><small>自律共闘</small><strong>残響の継承</strong></span></a>
+            <button class="score-entry" id="score-start"><span class="score-emblem"><canvas data-icon="score" data-ink="#9ce1d5" aria-hidden="true"></canvas></span><span class="score-entry-title"><small>外伝</small><strong>残響の譜</strong></span><span class="score-state" id="score-state">全3楽章</span></button>
+          </div>
         </div>
       </div>
       <canvas id="arena" tabindex="0" aria-label="戦場。移動はWASDか矢印、J長押しで斬撃、スペースで回避。Escで一時停止。" hidden></canvas>
