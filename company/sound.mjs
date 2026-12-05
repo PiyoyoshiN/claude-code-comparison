@@ -1,0 +1,40 @@
+import {BelfryAudio} from '../audio.mjs';
+import {GUARDIAN_JOBS} from './roles.mjs';
+
+const cues=new Set(['answer','footsteps',...GUARDIAN_JOBS.map(job=>job.role)]);
+export class CompanyAudio extends BelfryAudio {
+  constructor(enabled){
+    super(enabled);
+    this.samples=new Map();
+    this.lastPlayed=new Map();
+  }
+  prepare(names){
+    if(!this.enabled||!this.context)return;
+    for(const name of names){
+      if(!cues.has(name)||this.samples.has(name))continue;
+      const url=new URL('../assets/company/'+name+'.mp3',import.meta.url);
+      const request=fetch(url).then(async response=>{
+        if(!response.ok)throw Error('Missing '+name);
+        return this.context.decodeAudioData(await response.arrayBuffer());
+      }).catch(()=>null);
+      this.samples.set(name,request);
+    }
+  }
+  cue(name,fallback,echo=false){
+    if(!this.enabled||!this.context)return;
+    if(!cues.has(name)){this.play(fallback,echo);return;}
+    this.prepare([name]);
+    const now=performance.now(),previous=this.lastPlayed.get(name)??-Infinity;
+    if(now-previous<135)return;
+    this.lastPlayed.set(name,now);
+    this.samples.get(name).then(buffer=>{
+      if(!this.enabled||this.context.state!=='running'||this.lastPlayed.get(name)!==now||performance.now()-now>650)return;
+      if(!buffer){this.play(fallback,echo);return;}
+      const source=this.context.createBufferSource(),gain=this.context.createGain();
+      source.buffer=buffer;gain.gain.value=echo?.39:.58;
+      source.connect(gain);gain.connect(this.master);
+      source.onended=()=>{source.disconnect();gain.disconnect();};
+      source.start();
+    });
+  }
+}

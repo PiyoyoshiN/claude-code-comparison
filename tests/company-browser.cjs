@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 
-module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,advance,action,value,snap}){
+module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,advance,action,value,snap,interfaceOnly}){
   const key='afterbell.inheritance.v1';
   const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
   const pick=role=>evaluate('document.querySelector("[data-role='+role+']").click()');
@@ -11,7 +11,36 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Page.navigate',{url});await until("document.querySelector('#score-start canvas')?.width===24");
   const classic=await evaluate("localStorage.getItem('afterbell.belfry.save.v1')");
   await evaluate("document.querySelector('.inherit-entry').click()");await until(isReady);
-  await snap('inheritance-title');await click('sound');
+  await snap('inheritance-title');
+  await click('codex');assert.equal(await evaluate("document.querySelectorAll('[data-preview]').length"),8);
+  await until("Array.from(document.querySelectorAll('.codex-card img')).every(img=>img.naturalWidth>=170)");
+  await snap('inheritance-codex');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
+  await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await evaluate("document.querySelector('[data-preview=archer]').click()");
+  assert.ok((await value('player-name')).includes('星弓士'));
+  assert.equal(await value('skill-name'),'流星三連');
+  await advance(1);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));advance(7);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}));");
+  assert.ok((await value('touch-skill')).includes('秒'));
+  if(!interfaceOnly){
+    await until("audioStarts.some(a=>a.end===0)");
+    const durations=await evaluate(`(async()=>{
+      const names=['answer','footsteps','weaver','smith','archer','tide','conductor'];
+      const decoder=new OfflineAudioContext(1,1000,16000);
+      return Promise.all(names.map(async id=>{
+        const response=await fetch('./assets/company/'+id+'.mp3');
+        const buffer=await decoder.decodeAudioData(await response.arrayBuffer());
+        const data=buffer.getChannelData(0);
+        if(!data.some(sample=>Math.abs(sample)>.02))throw Error(id+' is silent');
+        return buffer.duration;
+      }));
+    })()`);
+    assert.ok(durations.every(seconds=>seconds>.4&&seconds<10));
+  }
+  await click('pause');await action('home');assert.equal(await stored(),undefined);
+  await click('sound');
   await click('trial');await advance(90);assert.equal(await value('allies'),'2 / 2人');
   await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),3);
   await action('back');
@@ -39,6 +68,33 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let n=0;n<15&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(75);
   assert.equal(await value('dialog-heading'),'三人で戦場を抜けた');r=await stored();
   assert.equal(r.role,'ward');assert.equal(r.company.length,1);
+  const setSave=async run=>{
+    await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
+    await rpc('Page.reload');await until(isReady);await click('depart');
+  };
+  const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,tempo:1,heart:1};guardian.hp=lifeStats(guardian).hp;
+  guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,tempo:1}}]
+    .map(build=>recordLife({...guardian,...build}));
+  await setSave(guardian);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");await advance(50);
+  await until("!document.getElementById('boss').hidden&&document.getElementById('boss-face').naturalWidth>200");
+  assert.equal(await value('boss-name'),'零時の番鐘');await snap('inheritance-guardian');
+  for(let i=0;i<12&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(80);
+  assert.equal(await value('dialog-heading'),'番人を越えた');assert.equal((await stored()).mastery,1);
+  await snap('inheritance-unlock');await action('adopt');
+  assert.equal((await stored()).role,'weaver');assert.deepEqual((await stored()).relics,guardian.relics);
+  await rpc('Page.reload');await until(isReady);await click('depart');
+  assert.equal(await evaluate("document.querySelector('.unlock-banner em').textContent"),'装備中');
+  await evaluate("document.querySelector('[data-item]').click()");assert.equal(await value('skill-name'),'針止め');
+  const finale={...(await stored()),position:29,phase:'battle',mastery:4};
+  await setSave(finale);await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
+  for(let i=0;i<18&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(70);
+  assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
+  await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
+  await snap('inheritance-return');await action('home');await click('depart');
+  assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
+  await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
-  console.log('PASS inheritance: title entry, trial, touch skill, party AI clear, real death, inherited stats, reload, new role, roster and isolated saves.');
+  console.log('PASS inheritance: eight class portraits, preview skills, sound effects, touch, autonomous allies, legacy saves, guardian combat, transfer and next expedition.');
 };

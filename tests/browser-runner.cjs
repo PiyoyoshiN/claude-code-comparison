@@ -9,7 +9,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function withBrowser(test) {
   const root = process.cwd();
-  const contentTypes = { '.html':'text/html; charset=utf-8', '.mjs':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.ttf':'font/ttf', '.mp3':'audio/mpeg' };
+  const contentTypes = { '.html':'text/html; charset=utf-8', '.mjs':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.ttf':'font/ttf', '.mp3':'audio/mpeg' };
   const server = http.createServer(async (req,res) => {
     try {
       const route = new URL(req.url,'http://127.0.0.1').pathname;

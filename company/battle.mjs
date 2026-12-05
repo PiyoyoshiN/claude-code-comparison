@@ -2,10 +2,11 @@ import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
 import {angleTo,dist,FRAME,HZ,W,H} from '../content/math.mjs';
 import {crosscut} from '../mechanics/crosscut.mjs';
-import {lifeStats,ROLES} from './campaign.mjs';
+import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
+import {castSkill} from './skills.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
-const skillRadius={blade:44,ward:29,chime:78};
+const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
 const guardianPatterns={
   boss:['rush','fan','ring'],axle:['rush','rush','ring'],observer:['beam','fan','beam'],
   priestess:['spiral','bubble','ring'],lord:['beam','spiral','rush','ring']
@@ -35,13 +36,17 @@ export class CompanyBattle extends Battle {
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
     this.lockRewind=true;
     Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
-    this.echoes=run.company.map(newAlly);
+    this.echoes=fieldCompany(run).map(newAlly);
     for(const e of this.enemies){
       if(e.kind==='shade')e.attacks=['rush','cleave'];
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
     }
   }
   control(input) {
+    if(input.skill&&!Number.isFinite(input.aim)&&['archer','tide'].includes(this.player.role)){
+      const target=this.closestEnemy(this.player);
+      if(target)input={...input,aim:angleTo(this.player,target)};
+    }
     super.control(input);
     const p=this.player;p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
     if(input.skill)this.useSkill(p,this.stats,false);
@@ -85,7 +90,7 @@ export class CompanyBattle extends Battle {
   }
   protectedAt(point) {
     for(const member of this.party()){
-      if(member.ward>0&&dist(member,point)<=skillRadius.ward)return true;
+      if(member.ward>0&&dist(member,point)<=ROLES.ward.range)return true;
     }
     return false;
   }
@@ -123,26 +128,8 @@ export class CompanyBattle extends Battle {
   }
   useSkill(actor,stats,echo) {
     if(actor.skillCd||actor.hp<=0)return false;
-    const role=actor.role,radius=skillRadius[role];
-    if(role==='chime'){
-      let healed=0;
-      for(const member of this.party()){
-        if(member.hp>=member.maxHp||dist(actor,member)>radius)continue;
-        member.hp=Math.min(member.maxHp,member.hp+2);healed++;
-        this.effect('heal',member.x,member.y,20,{echo:true});
-      }
-      if(!healed)return false;
-    }else if(role==='ward'){
-      actor.ward=2*HZ;
-    }else{
-      for(const enemy of this.enemies){
-        if(targetable(enemy)&&dist(actor,enemy)<=radius+enemy.r){
-          this.strike(enemy,stats.power+stats.heavy,echo,angleTo(actor,enemy));
-        }
-      }
-      for(const bolt of this.bolts)if(dist(actor,bolt)<=radius)bolt.dead=true;
-    }
-    this.effect(role==='blade'?'crosscut':role==='ward'?'pulse':'resonance',actor.x,actor.y,22,{angle:actor.angle,radius,echo});
+    const role=actor.role;
+    if(!castSkill(this,actor,stats,echo))return false;
     actor.skillCd=ROLES[role].cooldown;
     this.event('skill',{role,echo});return true;
   }
@@ -209,13 +196,13 @@ export class CompanyBattle extends Battle {
       let goal={x:anchor.x+20*Math.cos(a),y:anchor.y+17*Math.sin(a)};
       if(foe){
         const distance=dist(p,foe),direction=angleTo(p,foe);
-        const desired=p.role==='blade'?19:p.role==='ward'?25:Math.min(85,s.reach*.66);
+        const desired=Math.min(fightingDistance[p.role],s.reach*.76);
         if(p.role==='chime'&&dist(p,anchor)>60)goal=anchor;
         else if(p.role==='ward'){
           const toward=angleTo(foe,this.player),offset=Math.min(21,dist(foe,this.player)*.5);
           goal={x:foe.x+offset*Math.cos(toward),y:foe.y+offset*Math.sin(toward)};
         }else if(distance>desired+6||firstPillar(p,foe,this.plan.props))goal=foe;
-        else if(p.role==='chime'&&distance<44)goal={x:p.x-20*Math.cos(direction),y:p.y-20*Math.sin(direction)};
+        else if(desired>40&&distance<desired*.52)goal={x:p.x-20*Math.cos(direction),y:p.y-20*Math.sin(direction)};
         else goal=p;
         if(dist(p,goal)>4)this.moveAlly(g,goal);
         p.angle=angleTo(p,foe);
@@ -223,7 +210,7 @@ export class CompanyBattle extends Battle {
           p.flags|=FRAME.swing;if(++p.combo%3===0)p.flags|=FRAME.heavy;
           p.cd=s.cooldown;this.act(p,true,g.i,s,g.build.relics);
         }
-        if(p.role==='chime'||distance<skillRadius[p.role]+foe.r||p.role==='ward'&&this.bolts.some(b=>dist(p,b)<40)){
+        if(p.role==='chime'||distance<ROLES[p.role].range+foe.r||p.role==='ward'&&this.bolts.some(b=>dist(p,b)<40)){
           this.useSkill(p,s,true);
         }
       }else if(dist(p,goal)>7){

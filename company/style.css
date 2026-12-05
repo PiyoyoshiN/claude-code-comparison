@@ -8,8 +8,8 @@
 .company-bar nav button:hover,.company-bar nav a:hover,.field-tools button:hover{background:#263934;color:#fff2d1}
 .company-bar #sound{border-left:1px solid #42554d}.company-bar #sound canvas{width:19px;height:19px;display:block}
 #landing,#field{border:1px solid #526357;box-shadow:0 20px 60px #050a0940}
-.company-cover{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(360px,59vh,605px);padding:45px 6%;background:#1c2927 url('../assets/belfry.jpg') center 56%/cover}
-.company-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071714ed,#081b17bd 25%,#101e1833 54%,transparent 74%),linear-gradient(0deg,#06171266,transparent 30%)}
+.company-cover{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(360px,59vh,605px);padding:45px 6%;background:#1c2927 url('../assets/company/inheritance.webp') center 47%/cover}
+.company-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071714c7,#081b177a 28%,transparent 58%),linear-gradient(0deg,#06171266,transparent 30%)}
 .cover-type{max-width:55%}.edition-line,.dialog-kicker,#region{font:650 12px/1.5 var(--text);letter-spacing:.15em;color:#d8c498}
 .edition-line{display:flex;align-items:center;gap:11px;margin:0 0 20px}.edition-line i{width:28px;height:1px;background:#d7b97c}
 .company-cover h1{margin:0;font:750 clamp(40px,6.4vw,88px)/1.17 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.015em;color:#fff0ce;white-space:nowrap;text-shadow:0 3px 19px #111a18}
@@ -20,6 +20,8 @@
 .gold-action{background:#f5c879;color:#2b2517;border:1px solid #ffe3a6}.gold-action b{padding-left:12px;font-size:18px}.gold-action:hover{background:#ffe2a0}
 .glass-action{border:1px solid #8aafa090;color:#e3f0e3;background:#102923c9}.glass-action:hover{border-color:#a4d8c4;background:#24443b}
 .plain-action{color:#b6cdc1;text-decoration:underline;text-underline-offset:4px}
+.codex-link{display:inline-flex;gap:12px;align-items:center;margin:12px 0 0;padding:7px 2px;color:#e2d4ad;font:650 13px/1.5 var(--text);border-bottom:1px solid #bca77c8f}
+.codex-link:hover,.codex-link:focus-visible{color:#fff0c4;border-color:#f7d598}
 #saved-note{color:#cee4d4;font-size:12px;margin:14px 0 0}
 .route-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#14201d;border-top:1px solid #536557}
 .route-stop{display:flex;gap:11px;align-items:center;min-width:0;padding:14px 15px;border-left:1px solid #384940}
@@ -34,7 +36,10 @@
 .company-hud>div:first-child{background:#101d18d9;border:1px solid #8277558f;padding:4px 7px;min-width:128px;font-size:11px;line-height:1.5}
 #hp{float:right;color:#ffdc98;margin-left:12px}.meter{height:4px;background:#403f34;overflow:hidden}.meter i{display:block;width:100%;height:100%;transform-origin:left;background:#edc177}
 .foe-box{display:flex;align-items:center;gap:7px;text-shadow:0 1px 4px #101610}.foe-box small{font-size:11px}.foe-box strong{font:700 25px/1 var(--display);color:#ffe9bc}
-#boss{position:absolute;top:8px;left:38%;width:24%;text-align:center;pointer-events:none;font-size:11px;text-shadow:0 1px 3px #000}#boss .meter{margin:3px 0}#boss i{background:#ec9574}
+#boss{position:absolute;top:7px;left:37%;width:26%;display:flex;align-items:center;gap:6px;padding:3px 6px 3px 3px;background:#171c1beb;border:1px solid #a68060a8;pointer-events:none;font-size:11px}
+#boss-face{width:32px;height:29px;object-fit:cover;object-position:50% 28%}#boss>div{flex:1;min-width:0}#boss-name{display:block;line-height:1.25;text-align:left}#boss .meter{margin:3px 0}#boss i{background:#ec9574}
+#boss.appearing #boss-face{width:62px;height:51px}#boss.appearing #boss-name{color:#ffdfb0}
+@media(prefers-reduced-motion:no-preference){#boss-face{transition:width .35s,height .35s}}
 .signal{position:absolute;bottom:4%;left:50%;max-width:92%;width:max-content;margin:0;transform:translateX(-50%);background:#0f201ded;color:#e7e8cf;border:1px solid #6e8a72;padding:6px 13px;font-size:13px;text-align:center;pointer-events:none}
 .company-rail{justify-content:space-between;gap:15px;padding:10px 16px;background:#17251f;border-top:1px solid #526557;font-size:12px}
 .squad-label,.skill-status{gap:8px}.squad-label canvas{width:19px;height:19px;image-rendering:pixelated}.squad-label b{color:#a4e4ce}
@@ -56,6 +61,26 @@
 .panel-actions{margin-top:15px}.build-line,.inherit-note{margin:10px 0 16px;color:#e9cca0;font-size:13px;line-height:1.65}
 .roster-list{display:grid;gap:6px;max-height:47dvh;overflow:auto}.roster-row{padding:8px 10px}.roster-row em{display:block;margin-top:3px;color:#d8cba5;font:500 11px/1.5 var(--text)}
 .help-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 15px;font-size:13px;line-height:1.5}.help-grid dt{color:#f0cb87}.help-grid dd{margin:0;color:#d2ded1}
+.portrait{display:block;flex:none;object-fit:cover;object-position:50% 29%;background:#22332e}
+.role-choice{padding:0 12px 0 0;overflow:hidden}.role-choice .portrait{width:69px;height:78px}.role-choice>span{padding:6px 0}
+.roster-row .portrait{width:45px;height:53px}
+#company-dialog:has(.codex-grid){width:min(855px,calc(100% - 28px))}
+.codex-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.codex-card{display:flex;align-items:stretch;text-align:left;background:#101e1b;border:1px solid #40554a;padding:0;color:#d6dfd2;cursor:pointer}
+.codex-card:hover,.codex-card:focus-visible{background:#21372e;border-color:var(--ink)}
+.codex-card .portrait{width:32%;min-height:115px;align-self:stretch;aspect-ratio:3/4;object-position:center 26%}
+.codex-info{display:flex;flex:1;min-width:0;flex-direction:column;align-items:start;padding:9px 11px}
+.codex-info small,.unlock-banner small{font:550 10px/1.5 var(--text);color:#b8c4b5}.codex-info strong,.unlock-banner strong{font:700 23px/1.4 "Yu Mincho",serif;color:var(--ink)}
+.codex-info b{margin:3px 0 1px;font-size:12px;color:#e4ddbd}.codex-info span{font:500 11px/1.5 var(--text)}
+.codex-info em,.unlock-banner em{font:650 11px/1.5 var(--text);color:var(--ink);margin-top:auto;padding-top:6px}
+.unlock-banner{display:flex;gap:14px;align-items:center;margin:9px 0 17px;border-block:1px solid #64715a;background:#0e201b linear-gradient(90deg,#0e201b 40%,#0e201bd4 63%,#0e201b22) center/cover;isolation:isolate;position:relative}
+.unlock-banner::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0e201b 34%,#0e201bf2 54%,#0e201b30 96%),var(--guardian-art) right 30%/47% auto no-repeat}
+.unlock-banner>div{max-width:68%}
+.unlock-banner .portrait{width:91px;align-self:stretch;min-height:101px}.unlock-banner>div{padding:8px 8px 8px 0}
+.unlock-banner strong,.unlock-banner small,.unlock-banner em{display:block}.unlock-banner p{font-size:12px;margin:2px 0 5px}
+.unlock-banner .glass-action{min-height:33px;padding:5px 9px;font-size:12px}
+.return-scene{display:flex;flex-direction:column;justify-content:end;min-height:170px;margin:0 0 15px;padding:17px;background:linear-gradient(0deg,#0a1715e8,transparent 90%),url('../assets/company/ending.webp') center 43%/cover}
+.return-scene #dialog-heading{margin:0}
 @media(max-width:740px){
  .company-shell{width:calc(100% - 24px)}.company-bar{height:52px}.wordmark{font-size:20px}.company-bar nav{gap:0}.company-bar nav a,.company-bar nav button{padding:8px;font-size:12px}
  .company-cover{min-height:365px;padding:30px 5%;background-position:58% center}.cover-type{max-width:68%}.cover-copy{font-size:14px}.company-cover h1{font-size:clamp(40px,8vw,57px)}
@@ -84,3 +109,9 @@
  .joy,.touch-buttons{pointer-events:auto;opacity:.86}#field{position:relative}
 }
 @media(max-width:365px){.wordmark{font-size:16px}.wordmark canvas{width:19px}.company-shell{width:calc(100% - 14px)}}
+@media(max-width:590px){
+ .codex-grid{grid-template-columns:1fr}.codex-card .portrait{width:27%;min-height:99px;max-height:127px}
+ .role-choice{padding:0 7px 0 0}.role-choice .portrait{width:56px;height:76px}
+ #boss{width:31%;left:40%;gap:3px}#boss-face{width:23px;height:24px}
+ #boss.appearing #boss-face{width:35px;height:35px}.unlock-banner .portrait{width:67px}.unlock-banner>div{max-width:72%}
+}

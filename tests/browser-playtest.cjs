@@ -205,6 +205,6 @@ module.exports=async({rpc,evaluate,until,url,click,press})=>{
   const bounds=await evaluate(`(()=>{const r=document.querySelector('#score-guide').getBoundingClientRect(),s=document.querySelector('#stage').getBoundingClientRect();return {inside:r.left>=s.left && r.right<=s.right && r.bottom<=s.bottom,overflow:document.documentElement.scrollWidth>innerWidth}})()`);
   assert.ok(bounds.inside&&!bounds.overflow);
   await testCampaign({rpc,evaluate,until,url,click,press,advance,action,value,state,snap,interfaceOnly});
-  await require('./company-browser.cjs')({rpc,evaluate,until,url,click,advance,action,value,snap});
+  await require('./company-browser.cjs')({rpc,evaluate,until,url,click,advance,action,value,snap,interfaceOnly});
   console.log('PASS browser: all three movements completed through player controls, mirror defeated, existing tower save, independent reload, rewards and records, both alternate Suno cues, mobile multitouch rewind and HUD.');
 };

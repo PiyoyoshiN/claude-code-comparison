@@ -1,18 +1,19 @@
 import {Renderer,icon} from '../art.mjs';
-import {BelfryAudio} from '../audio.mjs';
+import {CompanyAudio} from './sound.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {RELICS} from '../content/relics.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
-import {SAVE_KEY,ROLES,expedition,practice,currentRoom,lifeStats,lifeLevel,settleRoom,succeedLife,loot,advanceRoom,readExpedition} from './campaign.mjs';
+import {SAVE_KEY,expedition,practice,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,adoptGuardianRole,loot,advanceRoom,readExpedition} from './campaign.mjs';
+import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const renderer=new Renderer(canvas),soundKey=SAVE_KEY+'.sound';
 let saved=null,sound=true;
 try{saved=readExpedition(JSON.parse(localStorage.getItem(SAVE_KEY)));sound=localStorage.getItem(soundKey)!=='off';}catch{/* Storage is optional. */}
-const audio=new BelfryAudio(sound);
+const audio=new CompanyAudio(sound);
 let run=null,battle=null,trial=false,screen='',previous=0,debt=0,signalUntil=0;
 const keys=new Set(),pointerButtons=new Set();
 let stickId=null,joyX=0,joyY=0,mouseId=null,mousePoint=null,attackEdge=false,dashEdge=false,skillEdge=false;
@@ -24,6 +25,7 @@ const heading=(kicker,title)=>'<p class="dialog-kicker">'+kicker+'</p><h2 id="di
 const copy=text=>'<p class="panel-copy">'+text+'</p>';
 const actions=html=>'<div class="panel-actions">'+html+'</div>';
 const roleName=build=>ROLES[build.role].name;
+const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
 const lifeName=n=>n===1?'初代':'第'+n+'代';
 const active=()=>battle&&run.phase==='battle'&&!dialog.open&&!field.hidden;
 function writeCheckpoint(){
@@ -65,8 +67,8 @@ function home(){
   const resume=saved&&saved.phase!=='won';
   el('depart').innerHTML=(resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める')+' <b aria-hidden="true">→</b>';
   el('saved-note').hidden=!saved;
-  if(saved)el('saved-note').textContent=saved.phase==='won'?'前回の遠征　全30室踏破 ・ 残響 '+saved.company.length+'人':
-    '中断記録　'+currentRoom(saved).name+' ・ 残響 '+saved.company.length+'人';
+  if(saved)el('saved-note').textContent=(saved.phase==='won'?'前回の遠征　全30室踏破':'中断記録　'+currentRoom(saved).name)+
+    ' ・ 出撃残響 '+fieldCompany(saved).length+'人 ・ 解放職 '+availableRoles(saved.mastery).length+'/8';
 }
 function statLine(s){
   return '体力 '+s.hp+'　攻撃 '+s.power+'　射程 '+Math.round(s.reach)+'　攻撃間隔 '+(s.cooldown/HZ).toFixed(2)+'秒';
@@ -76,34 +78,56 @@ function equipment(build){
   if(build.vigor)list.push('生命力 +'+build.vigor);
   return list.length?list.join('・'):'初期装備';
 }
-function roleChoices(){
-  return '<div class="choices">'+Object.entries(ROLES).map(([id,r])=>{
+function roleChoices(mastery){
+  return '<div class="choices">'+availableRoles(mastery).map(id=>{
+    const r=ROLES[id];
     const s=lifeStats({role:id,relics:{},vigor:0});
-    return '<button class="choice-btn" data-role="'+id+'" style="--ink:'+r.color+'">'+mark(r.icon,r.color)+
+    return '<button class="choice-btn role-choice" data-role="'+id+'" style="--ink:'+r.color+'">'+portrait(id)+
       '<span><strong>'+r.name+'<b>体力 '+s.hp+'　攻撃 '+s.power+'</b></strong><small>'+r.tactic+'</small><small>'+r.skill+'　'+r.ability+'</small></span></button>';
   }).join('')+'</div>';
 }
 function buildCard(build,label){
   const role=ROLES[build.role],s=build.stats||lifeStats(build);
-  return '<div class="roster-row" style="--ink:'+role.color+'">'+mark(role.icon,role.color)+'<div><strong>'+label+'　'+role.name+
+  return '<div class="roster-row" style="--ink:'+role.color+'">'+portrait(build.role)+'<div><strong>'+label+'　'+role.name+
     ' <b>Lv.'+lifeLevel(build)+'</b></strong><small>'+statLine(s)+'</small><em>'+equipment(build)+'</em></div></div>';
 }
 function chooseFirst(){
-  show('start',heading('遠征の支度','最初の武器を選ぶ')+copy('最初はひとり。倒れたら、この装備で戦う残響が同じ部屋に加わります。')+roleChoices()+actions(btn('home','タイトルへ','plain-action')));
+  show('start',heading('遠征の支度','最初の武器を選ぶ')+copy('最初はひとり。倒れた命は残響になり、各職で最も育った一人が一緒に戦います。')+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
+}
+function codex(){
+  const open=availableRoles(saved?.mastery||0);
+  const cards=Object.entries(ROLES).map(([id,r])=>{
+    const job=GUARDIAN_JOBS.find(job=>job.role===id);
+    const status=open.includes(id)?'遠征で選択可':job.boss+'を倒すと解放';
+    return '<button class="codex-card" style="--ink:'+r.color+'" data-preview="'+id+'" aria-label="'+r.name+'で試遊">'+
+      portrait(id)+'<span class="codex-info"><small>'+status+'</small><strong>'+r.name+'</strong>'+
+      '<b>'+r.skill+'</b><span>'+r.ability+'</span><em>この職で試遊　→</em></span></button>';
+  }).join('');
+  show('codex',heading('鐘守の手帳','職業図鑑')+copy('職を選ぶと、残響二人と一部屋だけ試せます。遠征の記録はそのままです。')+
+    '<div class="codex-grid">'+cards+'</div>'+actions(btn('home','タイトルへ','plain-action')));
+}
+function unlockBanner(run){
+  const room=currentRoom(run),job=GUARDIAN_JOBS.find(j=>j.tower===room.tower),r=ROLES[job.role];
+  return '<div class="unlock-banner" style="--ink:'+r.color+';--guardian-art:url('+roleArt('guardian-'+room.tower)+')">'+portrait(job.role)+'<div><small>'+job.boss+'の継承職</small>'+
+    '<strong>'+r.name+'</strong><p>'+r.skill+'　'+r.ability+'</p>'+
+    (run.phase==='won'?'<em>次の遠征から選べます</em>':run.role===job.role?'<em>装備中</em>':
+      btn('adopt','今の装備で転職する','glass-action'))+'</div></div>';
 }
 function showResult(){
   if(trial){
     const clear=battle.phase==='clear';
     show('trial-end',heading('共闘の試遊',clear?'三人で戦場を抜けた':'試遊を終えた')+
       copy('この一戦で残響が倒した敵は '+run.echoKills+'体。遠征では、一人ひとりが自分の育てた仲間になります。')+
-      actions(btn('depart',saved&&saved.phase!=='won'?'自分の遠征を再開':'自分の遠征を始める','gold-action')+btn('trial','もう一度試す')+btn('home','タイトルへ','plain-action')));
+      actions(btn('depart',saved&&saved.phase!=='won'?'自分の遠征を再開':'自分の遠征を始める','gold-action')+btn('trial','同じ職で再試遊')+btn('codex','職業図鑑')+btn('home','タイトルへ','plain-action')));
     return;
   }
   if(run.phase==='inherit'){
-    const last=run.company.at(-1);
-    show('inherit',heading('第'+run.company.length+'の生涯　／　'+currentRoom(run).name,roleName(last)+'が仲間になった')+
-      buildCard(last,lifeName(run.company.length))+copy('次の自分の武器を選んでください。'+roleName(last)+'はこの能力で、部屋の入口から一緒に戦います。')+
-      roleChoices()+actions(btn('home','ここで中断','plain-action')));
+    const last=run.company.at(-1),representative=fieldCompany(run).find(g=>g.role===last.role);
+    const joined=representative===last;
+    const note=joined?'この装備と能力で一緒に戦います。':lifeName(run.company.indexOf(representative)+1)+'の'+roleName(last)+'（Lv.'+lifeLevel(representative)+'）が引き続き出撃します。';
+    show('inherit',heading('第'+run.company.length+'の生涯　／　'+currentRoom(run).name,roleName(last)+(joined?'が仲間になった':'の生涯を記録した'))+
+      buildCard(last,lifeName(run.company.length))+copy(note+' 次の自分の職を選んでください。')+
+      roleChoices(run.mastery)+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='reward'){
     const room=currentRoom(run),options=loot(run);
     const choices=options.map(id=>{
@@ -112,14 +136,15 @@ function showResult(){
         '<span><strong>'+item.name+'</strong><small>'+item.desc+'</small></span></button>';
     }).join('')||btn('rest','次の部屋へ','gold-action');
     show('reward',heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':'区画を踏破した')+
+      (room.guardian?unlockBanner(run):'')+
       copy('今の'+roleName(run)+'が持つ遺物を一つ選んで、'+ROOMS[run.position+1].name+'へ。')+
       (run.bonus?'<p class="inherit-note">無倒で3室踏破　この命の最大体力 +1</p>':'')+
       '<div class="choices">'+choices+'</div>'+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
-    show('won',heading('全5地域・30室 踏破','最後の鐘を鳴らした')+
+    show('won','<div class="return-scene">'+heading('全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
         (run.company.length?'帰還した残響は '+run.company.length+'人。仲間の手で '+run.echoKills+'体を倒しました。':'一度も倒れず、ひとりで帰還しました。'))+
-      buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
+      unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
   }
 }
 function renderHud(){
@@ -131,18 +156,23 @@ function renderHud(){
   el('touch-skill').textContent=p.skillCd?Math.ceil(p.skillCd/HZ)+'秒':role.skill;
   const chief=battle.enemies.find(e=>e.major&&e.alive);
   el('boss').hidden=!chief;
-  if(chief){el('boss').firstElementChild.textContent=chief.name;el('boss').querySelector('i').style.transform='scaleX('+chief.hp/chief.maxHp+')';}
+  if(chief){
+    el('boss').classList.toggle('appearing',battle.age<145);
+    el('boss-name').textContent=chief.name;el('boss').querySelector('i').style.transform='scaleX('+chief.hp/chief.maxHp+')';
+  }
 }
 function enter(message){
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   battle=new CompanyBattle(run);
   const room=currentRoom(run),role=ROLES[run.role];
+  if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(trial?'共闘の試遊':towerById[room.tower].name)+'　／　'+two(run.position+1)+' OF 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
   el('player-name').textContent=lifeName(trial?1:run.company.length+1)+' '+role.name;
   el('signal').hidden=true;renderer.resize();renderer.draw(battle);renderHud();
   if(run.phase!=='battle'){showResult();return;}
-  audio.wake();audio.beginFloor(sceneCue());canvas.focus({preventScroll:true});
+  audio.wake();audio.prepare(['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)]);
+  audio.beginFloor(sceneCue());canvas.focus({preventScroll:true});
   tell(message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
 }
 function depart(){
@@ -150,12 +180,14 @@ function depart(){
   if(saved&&saved.phase!=='won'){run=readExpedition({version:1,run:saved});enter();return;}
   chooseFirst();
 }
-function startTrial(){
-  trial=true;run=practice();enter('剣士を操作。盾衛と鐘術師は自分で戦います。');
+function startTrial(role='blade'){
+  trial=true;run=practice(role);enter(ROLES[role].name+'を操作。Eで'+ROLES[role].skill+'。');
 }
 function roster(){
-  const rows=run.company.map((g,i)=>buildCard(g,lifeName(i+1))).reverse().join('');
+  const fielded=new Set(fieldCompany(run));
+  const rows=run.company.map((g,i)=>buildCard(g,lifeName(i+1)+'・'+(fielded.has(g)?'出撃':'記録'))).reverse().join('');
   show('roster',heading('隊員手帳','歴代の仲間　'+run.company.length+'人')+
+    copy('出撃残響 '+fielded.size+'人。各職の最高レベルが出撃し、同レベルなら新しい世代が引き継ぎます。')+
     '<div class="roster-list">'+buildCard(run,'操作中')+rows+'</div>'+
     (!rows?copy('最初に倒れたとき、この手帳に一人目が加わります。'):'')+
     actions(btn('back',run.phase==='won'?'帰還の記録へ':'戦場へ戻る','gold-action')));
@@ -165,7 +197,8 @@ function help(){
     '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Z長押しで自動照準。左クリック長押しで狙い撃ち。</dd>'+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>一時停止</dt><dd>Esc・P ／ Ⅱ</dd></dl>'+
-    copy('倒れると、その命の武器・遺物・能力が残響に引き継がれます。次の自分は新しい初期装備で同じ部屋から再出発。仲間が戦闘で倒れたら、次の入室で復帰します。')+
+    copy('倒れると、その命の武器・遺物・能力が残響に引き継がれます。各職は最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。仲間が倒れても次の入室で復帰します。')+
+    copy('5人の番人はそれぞれ固有の職を解放します。解放した職は次の遠征にも引き継がれます。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
 function pause(){
@@ -182,11 +215,13 @@ function back(){
 function onEvent(e){
   if(e.type==='clear'||e.type==='fallen'){
     if(!trial&&settleRoom(battle))writeCheckpoint();
-    audio.play(e.type==='clear'?'bell':'rewind');showResult();return;
+    if(e.type==='fallen'&&!trial&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
+    else audio.play(e.type==='clear'?'bell':'rewind');
+    showResult();return;
   }
   if(e.type==='skill'){
     if(!e.echo||e.role!=='blade')tell((e.echo?ROLES[e.role].name+'の':'')+ROLES[e.role].skill,1050);
-    audio.play(e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut');return;
+    audio.cue(e.role,e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut',!!e.echo);return;
   }
   if(e.type==='allyDown'){tell(ROLES[e.role].name+'が離脱。次の入室で復帰。');return;}
   if(e.type==='enrage'){tell('番人の攻撃が変わった');audio.play('bell');return;}
@@ -217,29 +252,33 @@ function frame(time){
 }
 panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
-  audio.wake();const {role,item,action}=target.dataset;
+  audio.wake();const {role,item,action,preview}=target.dataset;
+  if(screen==='codex'&&preview&&Object.hasOwn(ROLES,preview)){startTrial(preview);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role);trial=false;
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0);trial=false;
     }else if(screen!=='inherit'||!succeedLife(run,role))return;
-    writeCheckpoint();enter(run.company.length?'歴代の仲間 '+run.company.length+'人と再出発':'J長押しで攻撃。Eで'+ROLES[role].skill+'。');
-    audio.play(run.company.length?'joined':'bell');return;
+    writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':'J長押しで攻撃。Eで'+ROLES[role].skill+'。');
+    if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');return;
   }
+  if(action==='adopt'&&adoptGuardianRole(run)){writeCheckpoint();showResult();audio.play('pick');return;}
   if(screen==='reward'&&(item||action==='rest')){
     if(advanceRoom(run,item||'rest')){writeCheckpoint();enter();audio.play('pick');}return;
   }
   if(action==='home')home();
   if(action==='back')back();
   if(action==='depart')depart();
-  if(action==='trial')startTrial();
+  if(action==='trial')startTrial(trial&&run?run.role:'blade');
+  if(action==='codex')codex();
   if(action==='roster')roster();
 });
 dialog.addEventListener('cancel',event=>{
-  event.preventDefault();if(['help','pause','roster'].includes(screen))back();else if(screen==='start')home();
+  event.preventDefault();if(['help','pause','roster'].includes(screen))back();else if(['start','codex'].includes(screen))home();
 });
-el('depart').onclick=depart;el('trial').onclick=startTrial;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
+el('depart').onclick=depart;el('trial').onclick=()=>startTrial();el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
 el('sound').onclick=()=>{
   sound=!sound;audio.setEnabled(sound);syncSound();
+  if(sound&&battle)audio.prepare(['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)]);
   try{localStorage.setItem(soundKey,sound?'on':'off');}catch{/* Keep this session's choice. */}
   if(active())canvas.focus({preventScroll:true});
 };

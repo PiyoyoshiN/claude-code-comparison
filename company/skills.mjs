@@ -1,0 +1,58 @@
+import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
+import {ROLES} from './roles.mjs';
+
+const inReach=(enemy,actor,range)=>enemy.alive&&enemy.mode!=='portal'&&dist(actor,enemy)<=range+enemy.r;
+const visual={blade:'crosscut',ward:'pulse',chime:'resonance'};
+
+export function castSkill(b,actor,stats,echo) {
+  const {role,angle,x,y}=actor,range=ROLES[role].range;
+  if(role==='chime'){
+    let target=null;
+    for(const member of b.party()){
+      if(member.hp<=0||member.hp>=member.maxHp||dist(actor,member)>range)continue;
+      if(!target||member.hp/member.maxHp<target.hp/target.maxHp)target=member;
+    }
+    if(!target)return false;
+    target.hp=Math.min(target.maxHp,target.hp+2);
+    b.effect('heal',target.x,target.y,20,{echo:true});
+  }else if(role==='ward'){
+    actor.ward=2*HZ;
+  }else if(role==='archer'){
+    for(const offset of [-.17,0,.17]){
+      b.waves.push({x,y,angle:angle+offset,distance:0,range:Math.max(range,stats.reach),
+        heavy:true,damage:stats.power+1,echo,touched:new Set(),dead:false,tint:ROLES.archer.color});
+    }
+  }else if(role==='conductor'){
+    for(const member of b.party()){
+      const target=b.closestEnemy(member);
+      const companion=member===b.player?null:b.echoes[member.slot];
+      b.act({...member,angle:target?angleTo(member,target):member.angle,flags:FRAME.swing|FRAME.heavy},!!companion,
+        companion?.i??-1,companion?.build.stats??b.stats,companion?.build.relics??b.run.relics);
+      b.effect('conductor',member.x,member.y,23,{originX:x,originY:y,radius:14});
+    }
+  }else if(role==='tide'){
+    const dx=Math.cos(angle),dy=Math.sin(angle);
+    const inLane=(p,r)=>{
+      const vx=p.x-x,vy=p.y-y,ahead=vx*dx+vy*dy;
+      return ahead>=-r&&ahead<=range+r&&Math.abs(vy*dx-vx*dy)<=13+r;
+    };
+    for(const e of b.enemies){
+      if(!e.alive||e.mode==='portal'||!inLane(e,e.r))continue;
+      b.strike(e,stats.power+stats.heavy,echo,angle);
+      if(e.alive&&!e.major)b.move(e,dx*850,dy*850,e.r);
+    }
+    for(const bolt of b.bolts)if(inLane(bolt,bolt.size))bolt.dead=true;
+  }else{
+    for(const e of b.enemies){
+      if(!inReach(e,actor,range))continue;
+      if(role==='weaver')e.stunned=Math.max(e.stunned,e.major?25:80);
+      else{
+        b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(actor,e));
+        if(role==='smith'&&e.alive)e.stunned=Math.max(e.stunned,e.major?8:26);
+      }
+    }
+    if(role!=='smith')for(const bolt of b.bolts)if(dist(actor,bolt)<=range)bolt.dead=true;
+  }
+  if(role!=='conductor')b.effect(visual[role]||role,x,y,24,{radius:range,angle,echo});
+  return true;
+}

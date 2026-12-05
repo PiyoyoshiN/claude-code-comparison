@@ -2,27 +2,34 @@ import {newRun} from '../engine.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {RELICS,statsFor} from '../content/relics.mjs';
 import {clamp,random,shuffled} from '../content/math.mjs';
+import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
+export {ROLES} from './roles.mjs';
 
 export const SAVE_KEY='afterbell.inheritance.v1';
-export const ROLES={
-  blade:{name:'剣士',icon:'edge',color:'#ffae75',skill:'円月斬',cooldown:145,
-    tactic:'敵陣に踏み込み、傷ついた敵から仕留める。',ability:'周囲の敵をまとめて斬り、近くの敵弾を払う。'},
-  ward:{name:'盾衛',icon:'gear',color:'#86dfcc',skill:'護りの陣',cooldown:245,
-    tactic:'迫る敵との間に立ち、攻撃を引き受ける。',ability:'2秒間、陣の中の味方を近接攻撃と敵弾から守る。'},
-  chime:{name:'鐘術師',icon:'bell',color:'#c8b3ff',skill:'癒しの鐘',cooldown:300,
-    tactic:'後列から遠くを撃ち、傷ついた仲間に寄り添う。',ability:'自分と周囲の味方の体力を2回復する。'}
-};
 const gearIds=['edge','heart','reach','tempo','glide','split','fang','arc','brake','coil','ribbon','spine','heel','spring'];
 const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+Object.values(build.relics).reduce((a,b)=>a+b,0);
 export const currentRoom=run=>ROOMS[run.position];
+export function fieldCompany(run) {
+  const best=new Map();
+  for(const build of run.company){
+    const prior=best.get(build.role);
+    if(!prior||lifeLevel(build)>=lifeLevel(prior))best.set(build.role,build);
+  }
+  return [...best.values()];
+}
 export function lifeStats(build) {
   const s=statsFor({relics:build.relics,marks:{}});
   s.hp+=build.vigor;
   if(build.role==='blade'){s.power++;s.speed+=7;s.reach-=12;}
   if(build.role==='ward'){s.hp+=3;s.cooldown+=4;s.speed-=6;}
   if(build.role==='chime'){s.hp--;s.power--;s.reach+=46;s.cooldown-=2;}
+  if(build.role==='weaver'){s.power--;s.reach+=29;s.speed+=3;}
+  if(build.role==='smith'){s.hp+=2;s.power+=2;s.reach-=20;s.speed-=8;s.cooldown+=6;}
+  if(build.role==='archer'){s.hp--;s.reach+=64;s.speed+=3;s.cooldown-=2;}
+  if(build.role==='tide'){s.hp++;s.reach+=18;}
+  if(build.role==='conductor'){s.reach+=32;s.cooldown+=2;}
   return s;
 }
 function equipLife(run,role) {
@@ -35,21 +42,23 @@ function locate(run) {
   run.floor=room.index-ROOMS.findIndex(r=>r.tower===room.tower);
   run.difficulty=['tower','forge','sky','tide','heart'].indexOf(room.tower);
 }
-export function expedition(seed,role='blade') {
-  if(!Object.hasOwn(ROLES,role))throw Error('Unknown role');
+export function expedition(seed,role='blade',mastery=0) {
+  mastery=whole(mastery,GUARDIAN_JOBS.length);
+  if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position:0,company:[],fallsHere:0,bonus:false});
+  Object.assign(run,{position:0,company:[],fallsHere:0,bonus:false,mastery,changedRole:false});
   equipLife(run,role);locate(run);
   return run;
 }
 export function recordLife(run,stats=lifeStats(run)) {
   return {role:run.role,vigor:run.vigor,relics:{...run.relics},stats:{...stats},origin:run.position};
 }
-export function practice() {
-  const run=expedition(1212,'blade');
+export function practice(role='blade') {
+  const run=expedition(1212,role,GUARDIAN_JOBS.length);
   run.position=1;locate(run);
-  for(const [role,relics] of [['ward',{heart:1}],['chime',{reach:1}]]){
-    run.company.push(recordLife({...run,role,relics}));
+  const partners=[['ward',{heart:1}],['chime',{reach:1}],['blade',{edge:1}]];
+  for(const [partner,relics] of partners.filter(([id])=>id!==role).slice(0,2)){
+    run.company.push(recordLife({...run,role:partner,relics}));
   }
   return run;
 }
@@ -62,6 +71,7 @@ export function settleRoom(battle) {
   }
   if(battle.phase!=='clear')return false;
   const room=currentRoom(run);
+  if(room.guardian)run.mastery=Math.max(run.mastery,GUARDIAN_JOBS.findIndex(x=>x.tower===room.tower)+1);
   run.bonus=false;
   if(!room.rest && !run.fallsHere){
     run.cleanRooms++;
@@ -73,8 +83,17 @@ export function settleRoom(battle) {
   return true;
 }
 export function succeedLife(run,role) {
-  if(run.phase!=='inherit'||!Object.hasOwn(ROLES,role))return false;
+  if(run.phase!=='inherit'||!availableRoles(run.mastery).includes(role))return false;
   equipLife(run,role);run.phase='battle';return true;
+}
+export function adoptGuardianRole(run) {
+  const room=currentRoom(run);
+  if(run.phase!=='reward'||!room.guardian||run.changedRole)return false;
+  const role=GUARDIAN_JOBS.find(job=>job.tower===room.tower)?.role;
+  if(!role||run.role===role||!availableRoles(run.mastery).includes(role))return false;
+  const fraction=run.hp/lifeStats(run).hp;
+  run.role=role;run.hp=Math.max(1,Math.ceil(fraction*lifeStats(run).hp));run.changedRole=true;
+  return true;
 }
 export function loot(run) {
   const options=gearIds.filter(key=>(run.relics[key]||0)<RELICS[key].max);
@@ -87,7 +106,7 @@ export function advanceRoom(run,item) {
   const previous=lifeStats(run).hp;
   if(options.length)run.relics[item]=(run.relics[item]||0)+1;
   run.hp+=lifeStats(run).hp-previous;
-  run.position++;run.phase='battle';run.fallsHere=0;run.bonus=false;locate(run);
+  run.position++;run.phase='battle';run.fallsHere=0;run.bonus=false;run.changedRole=false;locate(run);
   return true;
 }
 function readBuild(raw) {
@@ -116,9 +135,14 @@ export function readExpedition(raw) {
   if(raw?.version!==1||!build||!Number.isInteger(r.seed)||!Number.isInteger(r.position)||
     r.position<0||r.position>=ROOMS.length||!phases.has(r.phase)||!Array.isArray(r.company))return null;
   if((r.phase==='won'&&r.position!==ROOMS.length-1)||(r.phase==='reward'&&r.position===ROOMS.length-1))return null;
-  const run=Object.assign(expedition(r.seed,build.role),build);
+  const reached=ROOMS.filter(room=>room.guardian&&(room.index<r.position||
+    (room.index===r.position&&['reward','won'].includes(r.phase)))).length;
+  const mastery=Math.max(whole(r.mastery,GUARDIAN_JOBS.length),reached);
+  if(!availableRoles(mastery).includes(build.role))return null;
+  const run=Object.assign(expedition(r.seed,build.role,mastery),build);
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
   run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(readCompanion).filter(Boolean);
+  run.changedRole=r.changedRole===true;
   if(run.phase==='inherit'&&!run.company.length)return null;
   run.hp=clamp(whole(r.hp),1,lifeStats(run).hp);
   locate(run);return run;

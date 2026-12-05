@@ -7,7 +7,7 @@
   <meta name="description" content="倒れた自分が、生前の装備で戦う仲間になる。鐘楼から逆さ時計の心臓まで、歴代の自分と30室を踏破するアクションローグライト。">
   <title>残響の継承 | AFTERBELL</title>
   <link rel="icon" href="./assets/hourglass.png" type="image/png">
-  <link rel="preload" href="./assets/belfry.jpg" as="image" fetchpriority="high">
+  <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./company/style.css">
 </head>
@@ -31,6 +31,7 @@
           <button class="gold-action" id="depart">遠征を始める <b aria-hidden="true">→</b></button>
           <button class="glass-action" id="trial">共闘を試す</button>
         </div>
+        <button class="codex-link" id="codex">職業図鑑 <span aria-hidden="true">↗</span></button>
         <p id="saved-note" hidden></p>
       </div>
     </div>
@@ -46,7 +47,7 @@
         <div><span id="player-name"></span><b id="hp"></b><div class="meter hp-meter"><i></i></div></div>
         <div class="foe-box"><small>残敵</small><strong id="foes"></strong></div>
       </div>
-      <div id="boss" hidden><span></span><div class="meter"><i></i></div></div>
+      <div id="boss" hidden><img id="boss-face" alt=""><div><span id="boss-name"></span><div class="meter"><i></i></div></div></div>
       <p id="signal" class="signal" role="status" hidden></p>
     </div>
     <div class="company-rail">

@@ -25,13 +25,17 @@ jobs:
           node --input-type=module <<'NODE'
           import {readFile} from 'node:fs/promises';
           import {setTimeout} from 'node:timers/promises';
-          const target=new URL('game.mjs',process.env.AFTERBELL_URL);
-          target.searchParams.set('release',process.env.GITHUB_SHA);
-          const expected=await readFile('game.mjs');
+          const paths=['game.mjs','company/game.mjs','company/roles.mjs','assets/company/inheritance.webp'];
+          const expected=await Promise.all(paths.map(path=>readFile(path)));
           for(let attempt=0;attempt<55;attempt++){
-            const page=await fetch(target).catch(()=>null);
-            if(page?.ok&&expected.equals(Buffer.from(await page.arrayBuffer())))break;
-            if(attempt===54)throw Error('Published JavaScript does not match this build');
+            const matches=await Promise.all(paths.map(async(path,i)=>{
+              const target=new URL(path,process.env.AFTERBELL_URL);
+              target.searchParams.set('release',process.env.GITHUB_SHA);
+              const page=await fetch(target).catch(()=>null);
+              return page?.ok&&expected[i].equals(Buffer.from(await page.arrayBuffer()));
+            }));
+            if(matches.every(Boolean))break;
+            if(attempt===54)throw Error('Published game does not match this build');
             await setTimeout(5000);
           }
           NODE

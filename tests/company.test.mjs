@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {angleTo,dist,HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {scaleEnemy} from '../content/enemies.mjs';
-import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,settleRoom,succeedLife,advanceRoom,loot} from '../company/campaign.mjs';
+import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,fieldCompany,adoptGuardianRole,settleRoom,succeedLife,advanceRoom,loot} from '../company/campaign.mjs';
+import {availableRoles,GUARDIAN_JOBS} from '../company/roles.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {movement} from './campaign-inputs.mjs';
 import {SAVE_KEY as CLASSIC_KEY} from '../ui/progress.mjs';
@@ -79,4 +80,68 @@ test('an expedition can finish all thirty rooms with real combat inputs, joined 
   }
   assert.equal(run.phase,'won');assert.equal(wins,ROOMS.length);assert.ok(run.echoKills>0);assert.ok(run.ticks>HZ*30);
   assert.ok(Object.hasOwn(ROLES,run.company[0].role));
+  assert.equal(run.mastery,5);
+});
+
+test('each role fields its highest level life, breaking ties by recency and preserving the older save',()=>{
+  const r=expedition(44);
+  for(const [role,relics] of [['blade',{edge:2}],['ward',{}],['blade',{}],['blade',{reach:2}]]){
+    r.company.push(recordLife({...r,role,relics}));
+  }
+  assert.deepEqual(fieldCompany(r),[r.company[3],r.company[1]]);
+  const previous=structuredClone(r);delete previous.mastery;delete previous.changedRole;previous.position=11;
+  const restored=restore(previous);assert.equal(restored.company.length,4);assert.equal(restored.mastery,2);
+  const b=new CompanyBattle(restored);assert.equal(b.echoes.length,2);
+  assert.deepEqual(b.echoes[0].build.stats,r.company[3].stats);
+  b.echoes[0].actor.hp=1;assert.equal(new CompanyBattle(restored).echoes[0].actor.hp,r.company[3].stats.hp);
+});
+
+test('every guardian unlocks its own role at victory, keeping equipment on a voluntary transfer',()=>{
+  assert.throws(()=>expedition(45,'weaver'));
+  const r=expedition(45);r.relics={heart:1,edge:1};r.vigor=1;
+  for(const [i,room] of ROOMS.filter(room=>room.guardian).entries()){
+    r.position=room.index;r.phase='battle';r.changedRole=false;
+    const fight={run:r,phase:'active',player:{hp:1},stats:lifeStats(r)};
+    assert.equal(settleRoom(fight),false);assert.equal(r.mastery,i);
+    fight.phase='clear';assert.ok(settleRoom(fight));assert.equal(r.mastery,i+1);
+    const role=GUARDIAN_JOBS[i].role;
+    assert.ok(availableRoles(r.mastery).includes(role));
+    if(i<4){
+      const vigor=r.vigor;
+      assert.ok(adoptGuardianRole(r));assert.equal(r.role,role);assert.equal(r.hp,lifeStats(r).hp);
+      assert.deepEqual(r.relics,{heart:1,edge:1});assert.equal(r.vigor,vigor);
+      const loaded=restore(r);assert.equal(loaded.changedRole,true);assert.equal(adoptGuardianRole(loaded),false);
+    }else{
+      assert.equal(r.phase,'won');assert.equal(adoptGuardianRole(r),false);
+      assert.equal(expedition(46,role,restore(r).mastery).role,'conductor');
+    }
+  }
+});
+
+test('new skills control distinct targets and chime heals only the most injured living member',()=>{
+  function setup(role){
+    const b=new CompanyBattle(practice(role));b.plan.props=[];
+    Object.assign(b.player,{x:180,y:140,angle:0});
+    b.enemies=[['guard',207,140],['boss',213,155],['guard',143,140]].map(([kind,x,y],id)=>
+      ({...scaleEnemy({kind,x,y,id,at:0,variant:0},b.run),mode:'recover',hp:100,maxHp:100}));
+    b.bolts=[{x:210,y:140,size:2},{x:146,y:140,size:2}];
+    return b;
+  }
+  const cast=b=>b.useSkill(b.player,b.stats,false);
+  let b=setup('weaver');cast(b);assert.deepEqual(b.enemies.map(x=>x.stunned),[80,25,80]);assert.ok(b.bolts.every(x=>x.dead));
+  b=setup('smith');cast(b);assert.ok(b.enemies.every(x=>x.hp<100&&x.stunned>0));assert.ok(b.bolts.every(x=>!x.dead));
+  b=setup('archer');cast(b);assert.equal(b.waves.length,3);assert.ok(b.waves.every(w=>w.heavy&&w.tint));
+  b.bolts=[];b.enemies[1].x=230;b.enemies[1].y=140;
+  for(let i=0;i<16;i++)b.projectiles();
+  assert.ok(b.enemies[0].hp<100&&b.enemies[1].hp<100);assert.equal(b.enemies[2].hp,100);
+  b=setup('tide');cast(b);assert.ok(b.enemies[0].x>207);assert.equal(b.enemies[1].x,213);assert.equal(b.enemies[2].hp,100);
+  assert.ok(b.bolts[0].dead&&!b.bolts[1].dead);
+  b=setup('conductor');cast(b);assert.equal(b.waves.filter(w=>w.echo).length,2);
+  assert.equal(b.waves.filter(w=>!w.echo).length,1);assert.ok(b.waves.every(w=>w.heavy));
+  assert.equal(cast(b),false);
+  b=setup('chime');const [front,guard]=b.echoes.map(g=>g.actor);
+  for(const actor of [front,guard])Object.assign(actor,{x:b.player.x,y:b.player.y});
+  front.hp=1;guard.hp=guard.maxHp-1;b.player.hp=b.player.maxHp-1;
+  const before=[b.player.hp,guard.hp];assert.ok(cast(b));assert.equal(front.hp,3);
+  assert.deepEqual([b.player.hp,guard.hp],before);
 });
