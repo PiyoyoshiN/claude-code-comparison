@@ -1,0 +1,14 @@
+{
+  "portraits": "https://v3b.fal.media/files/b/0ab536ed/8fC8ak36PGC8B5h96-kW2_tzWZFKLs.webp",
+  "guardians": "https://v3b.fal.media/files/b/0ab536ed/22OBklwkLZF6jyr3VD1B__7IrOV1vh.webp",
+  "cover": "https://v3b.fal.media/files/b/0ab536ed/UmRH0ogKNnPKjjHO51tlO_xJC6GYfz.webp",
+  "sounds": {
+    "weaver": "https://v3b.fal.media/files/b/0ab536f6/X-1BVLyEdsLX2uAJDTkin_tmpwlto6gs6.mp3",
+    "smith": "https://v3b.fal.media/files/b/0ab536f6/ziHdMUbSOOxffMUfhX_nW_tmpz44lqul0.mp3",
+    "archer": "https://v3b.fal.media/files/b/0ab536f6/r2hlvfAOVSey5uly8i6J6_tmpz92cbzfg.mp3",
+    "tide": "https://v3b.fal.media/files/b/0ab536f6/CRrtoQP9ojXUqJKspl3bY_tmp48kpucdh.mp3",
+    "conductor": "https://v3b.fal.media/files/b/0ab536f6/w5YdD40_PdtPDtyQJ1DhM_tmp7h930c8k.mp3",
+    "footsteps": "https://v3b.fal.media/files/b/0ab536b0/e4-vX-j8V60fA5NfpwpHP_sound_effect.mp3",
+    "answer": "https://v3b.fal.media/files/b/0ab536b0/J_3AK48hyL_QEJkKQ2T63_sound_effect.mp3"
+  }
+}
