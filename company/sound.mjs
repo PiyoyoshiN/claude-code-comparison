@@ -1,7 +1,7 @@
 import {BelfryAudio} from '../audio.mjs';
 import {GUARDIAN_JOBS} from './roles.mjs';
 
-const cues=new Set(['answer','footsteps',...GUARDIAN_JOBS.map(job=>job.role)]);
+const cues=new Set(['answer','footsteps',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
 export class CompanyAudio extends BelfryAudio {
   constructor(enabled){
     super(enabled);
@@ -31,7 +31,7 @@ export class CompanyAudio extends BelfryAudio {
       if(!this.enabled||this.context.state!=='running'||this.lastPlayed.get(name)!==now||performance.now()-now>650)return;
       if(!buffer){this.play(fallback,echo);return;}
       const source=this.context.createBufferSource(),gain=this.context.createGain();
-      source.buffer=buffer;gain.gain.value=echo?.39:.58;
+      source.buffer=buffer;gain.gain.value=name.startsWith('tell-')?.44:echo?.39:.58;
       source.connect(gain);gain.connect(this.master);
       source.onended=()=>{source.disconnect();gain.disconnect();};
       source.start();

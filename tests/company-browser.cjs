@@ -5,29 +5,53 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
   const pick=role=>evaluate('document.querySelector("[data-role='+role+']").click()');
   const isReady="document.querySelector('#route canvas')?.width===24";
+  const watchSprites=()=>evaluate(`(async()=>{
+    const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
+    if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
+    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      if(this.canvas.id==='arena'&&image.src===atlas.src)spriteFrames.add(args[1]/112+':'+args[0]/192);
+      return draw.call(this,image,...args);
+    };
+  })()`);
   const desktop={width:1280,height:820,deviceScaleFactor:1,mobile:false};
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
   await rpc('Page.navigate',{url});await until("document.querySelector('#score-start canvas')?.width===24");
   const classic=await evaluate("localStorage.getItem('afterbell.belfry.save.v1')");
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await evaluate("document.querySelector('.inherit-entry').click()");await until(isReady);
+  assert.equal(await evaluate("document.getElementById('living-cover').hasAttribute('src')"),false);
+  await click('cover-motion');
+  await until("document.getElementById('living-cover').classList.contains('visible')");
+  const film=await evaluate("(()=>{const v=document.getElementById('living-cover');return [v.videoWidth,v.videoHeight,v.duration,v.muted]})()");
+  assert.deepEqual(film.slice(0,2),[1280,720]);assert.ok(Math.abs(film[2]-5)<.15&&film[3]);
+  await click('cover-motion');assert.equal(await evaluate("document.getElementById('living-cover').paused"),true);
+  await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Page.reload');await until(isReady);
+  await until("!document.getElementById('living-cover').paused");
+  await evaluate("document.getElementById('living-cover').currentTime=4.8");
+  await until("document.getElementById('living-cover').ended");
+  await click('cover-motion');await until("document.getElementById('living-cover').currentTime<2&&!document.getElementById('living-cover').paused");
   await snap('inheritance-title');
   await click('codex');assert.equal(await evaluate("document.querySelectorAll('[data-preview]').length"),8);
+  assert.equal(await evaluate("document.querySelector('#panel a').href.endsWith('/battle-poses.webp')"),true);
   await until("Array.from(document.querySelectorAll('.codex-card img')).every(img=>img.naturalWidth>=170)");
   await snap('inheritance-codex');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await watchSprites();
   await evaluate("document.querySelector('[data-preview=archer]').click()");
   assert.ok((await value('player-name')).includes('星弓士'));
   assert.equal(await value('skill-name'),'流星三連');
   await advance(1);
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));advance(7);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}));");
   assert.ok((await value('touch-skill')).includes('秒'));
+  assert.equal(await evaluate("spriteFrames.has('5:3')&&[...spriteFrames].some(p=>p.startsWith('9:'))"),true);
   if(!interfaceOnly){
     await until("audioStarts.some(a=>a.end===0)");
     const durations=await evaluate(`(async()=>{
-      const names=['answer','footsteps','weaver','smith','archer','tide','conductor'];
+      const names=['answer','footsteps','weaver','smith','archer','tide','conductor','tell-tower','tell-forge','tell-sky','tell-tide','tell-heart'];
       const decoder=new OfflineAudioContext(1,1000,16000);
       return Promise.all(names.map(async id=>{
         const response=await fetch('./assets/company/'+id+'.mp3');
@@ -77,10 +101,33 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,tempo:1}}]
     .map(build=>recordLife({...guardian,...build}));
   await setSave(guardian);
+  await watchSprites();
+  if(!interfaceOnly&&await evaluate("document.getElementById('sound').getAttribute('aria-pressed')==='false'"))await click('sound');
+  await evaluate(`(async()=>{
+    const {CompanyAudio}=await import('./company/sound.mjs'),cue=CompanyAudio.prototype.cue;
+    const samples=new WeakSet(),start=AudioBufferSourceNode.prototype.start;
+    window.heardTells=[];window.playedTell=false;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(samples.has(this.buffer))window.playedTell=true;
+      return start.apply(this,args);
+    };
+    CompanyAudio.prototype.cue=function(name,...rest){
+      if(name.startsWith('tell-')){
+        heardTells.push(name);
+        this.samples.get(name)?.then(buffer=>{if(buffer)samples.add(buffer);});
+      }
+      return cue.call(this,name,...rest);
+    };
+  })()`);
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");await advance(50);
   await until("!document.getElementById('boss').hidden&&document.getElementById('boss-face').naturalWidth>200");
   assert.equal(await value('boss-name'),'零時の番鐘');await snap('inheritance-guardian');
+  if(!interfaceOnly){
+    for(let i=0;i<100&&!(await evaluate('playedTell'));i++)await advance(3);
+    assert.equal(await evaluate('playedTell'),true);
+  }
   for(let i=0;i<12&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(80);
+  assert.equal(await evaluate("spriteFrames.has('16:1')&&heardTells.includes('tell-tower')"),true);
   assert.equal(await value('dialog-heading'),'番人を越えた');assert.equal((await stored()).mastery,1);
   await snap('inheritance-unlock');await action('adopt');
   assert.equal((await stored()).role,'weaver');assert.deepEqual((await stored()).relics,guardian.relics);
@@ -96,5 +143,5 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
-  console.log('PASS inheritance: eight class portraits, preview skills, sound effects, touch, autonomous allies, legacy saves, guardian combat, transfer and next expedition.');
+  console.log('PASS inheritance: living cover, class and guardian animations, guardian signals, preview skills, touch, autonomous allies, saves and next expedition.');
 };

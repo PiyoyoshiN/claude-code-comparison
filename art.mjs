@@ -3,6 +3,7 @@ import { BELL_RADIUS, pendulumAt } from './score.mjs';
 import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
+import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
 
 const gold='#ffc66b', light='#fff0c8', mint='#77efdb', pale='#d7fff3', danger='#ff795e';
 const heroRows = [
@@ -154,6 +155,11 @@ function fighter(c,p,t,echo,appearance=1,iframes=0) {
       line(c,x-Math.cos(p.angle)*d,y-6+j,x-Math.cos(p.angle)*(d+6),y-6+j,echo?'#68cbb0aa':'#ecca8caa',1);
     }
   }
+  if(p.role&&drawCrewSprite(c,p,t,face,echo)){
+    companyIndicators(c,p,x,y,echo,35);
+    if(!echo&&iframes>35)diamond(c,x,y-37,1.4,color);
+    c.restore();return;
+  }
   const hasBlade=!p.role||p.role==='blade';
   if (hasBlade&&Math.sin(p.angle)<-.2) blade(c,x+face*4,y-7,p.angle,echo);
   c.save();c.translate(x,y+bob);c.scale(face,1);
@@ -197,12 +203,16 @@ function companyEquipment(c,p,x,y,face,echo) {
     line(c,-7,-9,-13,-17,color,2);line(c,-11,-16,-14,-13,'#9c7c54',1.8);
   }
   c.restore();
+  companyIndicators(c,p,x,y,echo,28);
+}
+function companyIndicators(c,p,x,y,echo,height){
+  const color=ROLES[p.role].color;
   if(p.ward>0){
     oval(c,x,y-2,29,20,'#73ffd51b',true);oval(c,x,y-2,29,20,color,false,.9);
   }
   if(echo){
-    c.fillStyle='#101b20';c.fillRect(x-7,y-28,14,3);
-    c.fillStyle=color;c.fillRect(x-6,y-27,Math.ceil(12*p.hp/p.maxHp),1);
+    c.fillStyle='#101b20';c.fillRect(x-7,y-height,14,3);
+    c.fillStyle=color;c.fillRect(x-6,y-height+1,Math.ceil(12*p.hp/p.maxHp),1);
   }
 }
 function gear(c,x,y,r,t,color) {
@@ -261,7 +271,8 @@ function towerGuardian(c,e,t,form){
   }
   c.restore();
 }
-function creature(c,e,t,form) {
+function creature(c,e,t,form,company=false) {
+  if(company&&e.major&&drawGuardianSprite(c,e))return;
   if(e.kind==='boss'){boss(c,e,t);return;}
   if (e.kind==='mirror') { mirrorKeeper(c,e,t); return; }
   if(e.major){towerGuardian(c,e,t,form);return;}
@@ -598,7 +609,7 @@ export class Renderer {
       }else if(e.mode==='tell')warning(c,e,t);
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
-    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run.form)});
+    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run.form,b.run.route==='company')});
     if(b.room.boss && !b.chord.solved) {
       const e=b.enemies[0];
       if(e.mode!=='portal')stack.push({y:e.y+.01,draw:()=>{

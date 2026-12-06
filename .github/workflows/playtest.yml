@@ -25,7 +25,7 @@ jobs:
           node --input-type=module <<'NODE'
           import {readFile} from 'node:fs/promises';
           import {setTimeout} from 'node:timers/promises';
-          const paths=['game.mjs','company/game.mjs','company/roles.mjs','assets/company/inheritance.webp'];
+          const paths=['game.mjs','art.mjs','company/game.mjs','company/sprites.mjs','assets/company/battle-atlas.webp'];
           const expected=await Promise.all(paths.map(path=>readFile(path)));
           for(let attempt=0;attempt<55;attempt++){
             const matches=await Promise.all(paths.map(async(path,i)=>{

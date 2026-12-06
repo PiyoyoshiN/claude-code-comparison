@@ -10,6 +10,12 @@
 #landing,#field{border:1px solid #526357;box-shadow:0 20px 60px #050a0940}
 .company-cover{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(360px,59vh,605px);padding:45px 6%;background:#1c2927 url('../assets/company/inheritance.webp') center 47%/cover}
 .company-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071714c7,#081b177a 28%,transparent 58%),linear-gradient(0deg,#06171266,transparent 30%)}
+#living-cover{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:center 47%;opacity:0;pointer-events:none}
+#living-cover.visible{opacity:1}
+#cover-motion{position:absolute;right:14px;bottom:14px;padding:5px 10px;min-height:32px;border:1px solid #c7c6a877;border-radius:3px;background:#0c1919df;color:#f1e8cb;font:600 11px/1.4 var(--text);letter-spacing:.04em;cursor:pointer}
+#cover-motion:focus-visible{outline:2px solid #ffdd8d;outline-offset:2px}
+@media(max-width:740px){#living-cover{object-position:58% center}}
+@media(max-width:500px){#living-cover{object-position:67% center}#cover-motion{top:12px;right:12px;bottom:auto}}
 .cover-type{max-width:55%}.edition-line,.dialog-kicker,#region{font:650 12px/1.5 var(--text);letter-spacing:.15em;color:#d8c498}
 .edition-line{display:flex;align-items:center;gap:11px;margin:0 0 20px}.edition-line i{width:28px;height:1px;background:#d7b97c}
 .company-cover h1{margin:0;font:750 clamp(40px,6.4vw,88px)/1.17 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.015em;color:#fff0ce;white-space:nowrap;text-shadow:0 3px 19px #111a18}

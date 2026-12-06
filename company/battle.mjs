@@ -57,6 +57,17 @@ export class CompanyBattle extends Battle {
   guarded(e,angle) {
     return e.kind==='smith'&&e.mode==='hunt'&&Math.cos(angle-e.angle)<-.1;
   }
+  beginTell(e,target){
+    super.beginTell(e,target);
+    if(e.major)this.event('guardianTell',{tower:this.room.tower});
+  }
+  act(pose,echo,performer=-1,stats=this.stats,relics=this.run.relics){
+    super.act(pose,echo,performer,stats,relics);
+    if(pose.flags&FRAME.swing){
+      const actor=echo?this.echoes[performer]?.actor:this.player;
+      if(actor)actor.artAttackUntil=this.age+9;
+    }
+  }
   enemyStep(e) {
     if(e.alive&&e.major&&!e.enraged&&e.hp<=e.maxHp/2){
       e.enraged=true;e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;
@@ -130,7 +141,7 @@ export class CompanyBattle extends Battle {
     if(actor.skillCd||actor.hp<=0)return false;
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
-    actor.skillCd=ROLES[role].cooldown;
+    actor.skillCd=ROLES[role].cooldown;actor.artAttackUntil=this.age+9;
     this.event('skill',{role,echo});return true;
   }
   moveAlly(ghost,goal) {
