@@ -1,13 +1,13 @@
 {
   "sheets": {
-    "blade": "https://v3b.fal.media/files/b/0ab54d00/NnY0L7XgH5rwbH28TM5L5_xZiBgJne.png",
+    "blade": "https://v3b.fal.media/files/b/0ab54d60/Gsn9Mj23a88rjE7Swg99l_CBmjGJfz.png",
     "ward": "https://v3b.fal.media/files/b/0ab54d1e/pWdEvKv-nQrRnuY3CQ3pG_T61pNNXh.png",
     "chime": "https://v3b.fal.media/files/b/0ab54d1d/q__XK56g8rX8wWnlF6VdV_7e1PHwF2.png",
     "weaver": "https://v3b.fal.media/files/b/0ab54d1d/afdAFdRJPM-mgKoOD6A-S_p4hYjuh7.png",
-    "smith": "https://v3b.fal.media/files/b/0ab54d1d/ve7wHTmwxD71-M-VwCIgf_g18ct8mH.png",
+    "smith": "https://v3b.fal.media/files/b/0ab54d67/c_TA04h1zGmWF17E-d-tg_AfNgIT8D.png",
     "archer": "https://v3b.fal.media/files/b/0ab54d1e/ydjfoXlN0KtkF-yk-ThQD_ElpM6Y0w.png",
     "tide": "https://v3b.fal.media/files/b/0ab54d1d/vSymxUBmcPW7_7-iJyOe4_5rTdhwFk.png",
-    "conductor": "https://v3b.fal.media/files/b/0ab54d1d/3RU3qm-fyVg1abh2InPQT_XQrIY52i.png",
+    "conductor": "https://v3b.fal.media/files/b/0ab54d67/NW-MgftZidqSyhk4wHdq__6lNIfqh4.png",
     "guardian-tower": "https://v3b.fal.media/files/b/0ab54d1d/-FwonuzgyjXNih6REby6I_mIgmVp2t.png",
     "guardian-forge": "https://v3b.fal.media/files/b/0ab54d1d/4f2WRXvtH8Yxoht6qCcT0_H1Ir9JVV.png",
     "guardian-sky": "https://v3b.fal.media/files/b/0ab54d1d/PZoTem19s2jG44o3koaln_fYcDOMKR.png",
@@ -21,5 +21,8 @@
     "sky": "https://v3b.fal.media/files/b/0ab54d1c/BI_L0rw81yLQwri8rIdxA_tmp2_pohgwv.mp3",
     "tide": "https://v3b.fal.media/files/b/0ab54d1d/dP-xcWbpM9KP4OCjYY9BB_tmpyoe3kvut.mp3",
     "heart": "https://v3b.fal.media/files/b/0ab54d1c/r-pMvaIzgOry5see_IVZS_tmpur67k576.mp3"
+  },
+  "pickups": {
+    "smith": "https://v3b.fal.media/files/b/0ab54d72/niZxvcB9rFgLt-LqpuNqi_r5dnqZQy.png"
   }
 }

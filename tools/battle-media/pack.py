@@ -7,6 +7,7 @@ import urllib.request
 from urllib.parse import urlparse
 
 import numpy as np
+from scipy import ndimage
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 root = pathlib.Path("assets/company")
@@ -24,7 +25,7 @@ def get(url):
     with urllib.request.urlopen(url, timeout=60) as reply:
         return reply.read(32_000_000)
 
-def cut(tile):
+def remove_plate(tile):
     rgb = np.asarray(tile.convert("RGB"), dtype=np.int16)
     # The generated cels share an opaque hot-pink plate. Recover partial edge coverage
     # from its actual corner colors instead of keying the violet costumes by hue.
@@ -38,21 +39,62 @@ def cut(tile):
     color = np.clip((rgb-key*(1-alpha[...,None]))/np.maximum(.01,alpha[...,None]),0,255)
     rgba = np.dstack([color,alpha*255]).astype("uint8")
     result = Image.fromarray(rgba)
-    box = result.getchannel("A").getbbox()
-    if not box or (box[2]-box[0])*(box[3]-box[1])<tile.width*tile.height*.045:
-        raise ValueError("Empty cel")
-    result = result.crop(box)
-    mask=np.asarray(result.getchannel("A"))>150
-    ys,xs=np.nonzero(mask[int(result.height*.45):int(result.height*.83)])
-    pivot=float(np.median(xs)) if len(xs) else result.width/2
-    return result,pivot
+    return result
 
-def make_strip(sheet):
+def separate_poses(sheet):
     w,h=sheet.size
     if abs(w/h-1)>.05:
         raise ValueError("Expected square four-pose sheet")
-    pieces=[cut(sheet.crop((col*w//2,row*h//2,(col+1)*w//2,(row+1)*h//2)))
-            for row in range(2) for col in range(2)]
+    keyed=remove_plate(sheet)
+    alpha=np.asarray(keyed.getchannel("A"))
+    solid=alpha>0
+    groups,count=ndimage.label(ndimage.binary_dilation(solid,iterations=2),structure=np.ones((3,3)))
+    boxes=ndimage.find_objects(groups)
+    areas=np.bincount(groups.ravel(),weights=solid.ravel())
+    candidates=[[] for _ in range(4)]
+    for n,box in enumerate(boxes,1):
+        if box is None: continue
+        ys,xs=box
+        col=int((xs.start+xs.stop)/2>=w/2)
+        row=int((ys.start+ys.stop)/2>=h/2)
+        candidates[2*row+col].append(n)
+    if not all(candidates):raise ValueError("Missing cel")
+    largest=[max(g,key=lambda n:areas[n]) for g in candidates]
+    if min(areas[n] for n in largest)<w*h*.008:raise ValueError("Ambiguous silhouette")
+    # Assign complete connected silhouettes even when a weapon crosses the nominal grid line.
+    # Detached eyes or embellishments follow the nearest silhouette.
+    labels=np.zeros(count+1,dtype=np.uint8)
+    labels[largest]=[1,2,3,4]
+    seeds=labels[groups]
+    iy,ix=ndimage.distance_transform_edt(seeds==0,return_distances=False,return_indices=True)
+    closest=seeds[iy,ix]
+    for n,box in enumerate(boxes,1):
+        if labels[n] or box is None:continue
+        members=(groups[box]==n)&solid[box]
+        votes=np.bincount(closest[box][members],minlength=5)
+        labels[n]=votes[1:].argmax()+1
+    owner=labels[groups]
+    pieces=[]
+    for i in range(1,5):
+        piece=keyed.copy()
+        piece.putalpha(Image.fromarray(np.where(owner==i,alpha,0).astype(np.uint8)))
+        piece=piece.crop(piece.getchannel("A").getbbox())
+        pieces.append((piece,body_anchor(piece)))
+    return pieces
+
+def body_anchor(image):
+    mask=np.asarray(image.getchannel("A"))>150
+    _,xs=np.nonzero(mask[int(image.height*.45):int(image.height*.83)])
+    return float(np.median(xs)) if len(xs) else image.width/2
+
+def make_strip(sheet,pickup=None):
+    pieces=separate_poses(sheet)
+    if pickup is not None:
+        single=remove_plate(pickup)
+        single=single.crop(single.getchannel("A").getbbox())
+        height=pieces[3][0].height
+        single=single.resize((round(single.width*height/single.height),height),Image.Resampling.LANCZOS)
+        pieces[3]=(single,body_anchor(single))
     scale=min(min(98/im.height,92/max(1,pivot),92/max(1,im.width-pivot)) for im,pivot in pieces)
     strip=Image.new("RGBA",(tile_w*4,tile_h))
     sizes=[]
@@ -84,7 +126,9 @@ rows=[]
 sizes={}
 for i,ident in enumerate(ids):
     original=Image.open(io.BytesIO(get(sources["sheets"][ident])))
-    strip,sizes[ident]=make_strip(original)
+    pickup=sources.get("pickups",{}).get(ident)
+    replacement=Image.open(io.BytesIO(get(pickup))) if pickup else None
+    strip,sizes[ident]=make_strip(original,replacement)
     rows.append(strip)
     output_row=i if i<role_count else i+role_count
     atlas.alpha_composite(strip,(0,output_row*tile_h))
