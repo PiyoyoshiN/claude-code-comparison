@@ -66,11 +66,16 @@ def separate_poses(sheet):
     labels=np.zeros(count+1,dtype=np.uint8)
     labels[largest]=[1,2,3,4]
     seeds=labels[groups]
-    iy,ix=ndimage.distance_transform_edt(seeds==0,return_distances=False,return_indices=True)
+    distance,(iy,ix)=ndimage.distance_transform_edt(seeds==0,return_indices=True)
     closest=seeds[iy,ix]
     for n,box in enumerate(boxes,1):
         if labels[n] or box is None:continue
         members=(groups[box]==n)&solid[box]
+        if not members.any():continue
+        gap=float(distance[box][members].min())
+        opaque_pixels=int(np.count_nonzero(members & (alpha[box]>=110)))
+        if gap>min(w,h)*.085 or (opaque_pixels<5 and gap>5):
+            continue
         votes=np.bincount(closest[box][members],minlength=5)
         labels[n]=votes[1:].argmax()+1
     owner=labels[groups]
@@ -78,7 +83,11 @@ def separate_poses(sheet):
     for i in range(1,5):
         piece=keyed.copy()
         piece.putalpha(Image.fromarray(np.where(owner==i,alpha,0).astype(np.uint8)))
-        piece=piece.crop(piece.getchannel("A").getbbox())
+        a=piece.getchannel("A")
+        bounds=a.point(lambda value:255 if value>=100 else 0).getbbox()
+        if not bounds:raise ValueError("Empty keyed cel")
+        l,t,r,b=bounds
+        piece=piece.crop((max(0,l-1),max(0,t-1),min(w,r+1),min(h,b+1)))
         pieces.append((piece,body_anchor(piece)))
     return pieces
 
@@ -105,6 +114,8 @@ def make_strip(sheet,pickup=None):
             raise ValueError("Cel exceeds padded texture")
         strip.alpha_composite(sprite,(x,ground-sprite.height))
         sizes.append(list(sprite.size))
+    if max(size[1] for size in sizes)<82:
+        raise ValueError("Silhouettes unexpectedly small "+str(sizes))
     return strip,sizes
 
 def cmd(argv,**kwargs):
