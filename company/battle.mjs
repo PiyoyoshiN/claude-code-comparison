@@ -4,6 +4,7 @@ import {angleTo,dist,FRAME,HZ,W,H} from '../content/math.mjs';
 import {crosscut} from '../mechanics/crosscut.mjs';
 import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
+import {clockCue} from './clock.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
 const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
@@ -71,7 +72,7 @@ export class CompanyBattle extends Battle {
   enemyStep(e) {
     if(e.alive&&e.major&&!e.enraged&&e.hp<=e.maxHp/2){
       e.enraged=true;e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;
-      this.effect('alarm',e.x,e.y,25,{radius:38});this.event('enrage');
+      clockCue(this,e,43,{guardianId:e.id});this.event('enrage');
     }
     super.enemyStep(e);
   }

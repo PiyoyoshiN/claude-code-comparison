@@ -8,9 +8,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const watchSprites=()=>evaluate(`(async()=>{
     const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
     if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
-    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();
+    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();window.clockFrames=new Set();
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
       if(this.canvas.id==='arena'&&image.src===atlas.src)spriteFrames.add(args[1]/112+':'+args[0]/192);
+      if(this.canvas.id==='arena'&&image.src?.endsWith('/clock-cues.webp')){
+        const row=args[1]/160;
+        clockFrames.add((row<2?'guardian:':'weaver:')+(row%2*12+args[0]/160));
+      }
       return draw.call(this,image,...args);
     };
   })()`);
@@ -63,6 +67,23 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     })()`);
     assert.ok(durations.every(seconds=>seconds>.4&&seconds<10));
   }
+  await click('pause');await action('home');assert.equal(await stored(),undefined);
+  await click('codex');await evaluate("document.querySelector('[data-preview=weaver]').click()");
+  await until("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/clock-cues.webp'))");
+  const dims=await evaluate("(async()=>{const i=new Image();i.src='./assets/company/clock-cues.webp';await i.decode();return [i.naturalWidth,i.naturalHeight]})()");
+  assert.deepEqual(dims,[1920,640]);await advance(1);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));advance(28);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}))");
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));advance(25);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE'}))");
+  assert.ok(await evaluate("clockFrames.has('weaver:3')&&clockFrames.has('weaver:8')"));
+  await snap('particlefx-timeweaver');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await until("(()=>{const c=document.getElementById('arena');return c.width<700&&c.getContext('2d').getImageData(c.width>>1,c.height>>1,1,1).data.slice(0,3).some(v=>v>5)})()");
+  await snap('particlefx-timeweaver-mobile');
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await until("matchMedia('(prefers-reduced-motion: reduce)').matches");
+  await until("(()=>{clockFrames.clear();advance(1);return clockFrames.has('weaver:8')})()");
+  assert.deepEqual(await evaluate("clockFrames.clear();advance(6);[...clockFrames]"),['weaver:8']);
+  await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await click('pause');await action('home');assert.equal(await stored(),undefined);
   await click('sound');
   await click('trial');await advance(90);assert.equal(await value('allies'),'2 / 2人');
@@ -126,6 +147,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     for(let i=0;i<100&&!(await evaluate('playedTell'));i++)await advance(3);
     assert.equal(await evaluate('playedTell'),true);
   }
+  for(let i=0;i<170&&!(await evaluate("clockFrames.has('guardian:8')||document.querySelector('#company-dialog').open"));i++)await advance(4);
+  assert.ok(await evaluate("clockFrames.has('guardian:8')"));await snap('particlefx-guardian');
   for(let i=0;i<12&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(80);
   assert.equal(await evaluate("spriteFrames.has('16:1')&&heardTells.includes('tell-tower')"),true);
   assert.equal(await value('dialog-heading'),'番人を越えた');assert.equal((await stored()).mastery,1);
@@ -143,5 +166,5 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
-  console.log('PASS inheritance: living cover, class and guardian animations, guardian signals, preview skills, touch, autonomous allies, saves and next expedition.');
+  console.log('PASS inheritance: live clock cues, reduced motion, class and guardian animations, guardian signals, practice, touch, saves and next expedition.');
 };

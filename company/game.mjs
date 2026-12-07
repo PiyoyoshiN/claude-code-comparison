@@ -1,6 +1,7 @@
 import {Renderer,icon} from '../art.mjs';
 import {CompanyAudio} from './sound.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
+import {prepareClockArt} from './clock.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {RELICS} from '../content/relics.mjs';
@@ -193,6 +194,7 @@ function enter(message){
   cover.pause();prepareCompanySprites();
   battle=new CompanyBattle(run);
   const room=currentRoom(run),role=ROLES[run.role];
+  if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(trial?'共闘の試遊':towerById[room.tower].name)+'　／　'+two(run.position+1)+' OF 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;

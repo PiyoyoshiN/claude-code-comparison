@@ -118,6 +118,18 @@ test('every guardian unlocks its own role at victory, keeping equipment on a vol
   }
 });
 
+test('each guardian signals its own phase change exactly once at half health',()=>{
+  for(const room of ROOMS.filter(r=>r.guardian)){
+    const run=expedition(247);run.position=room.index;
+    const b=new CompanyBattle(restore(run)),guardian=b.enemies.find(e=>e.major);
+    guardian.hp=guardian.maxHp/2+1;b.enemyStep(guardian);
+    assert.equal(b.effects.some(f=>f.type==='clock'),false);
+    guardian.hp=guardian.maxHp/2;b.enemyStep(guardian);b.enemyStep(guardian);
+    assert.deepEqual(b.effects.filter(f=>f.type==='clock').map(f=>f.guardianId),[guardian.id]);
+    assert.equal(b.events.filter(e=>e.type==='enrage').length,1);
+  }
+});
+
 test('new skills control distinct targets and chime heals only the most injured living member',()=>{
   function setup(role){
     const b=new CompanyBattle(practice(role));b.plan.props=[];
@@ -129,6 +141,8 @@ test('new skills control distinct targets and chime heals only the most injured 
   }
   const cast=b=>b.useSkill(b.player,b.stats,false);
   let b=setup('weaver');cast(b);assert.deepEqual(b.enemies.map(x=>x.stunned),[80,25,80]);assert.ok(b.bolts.every(x=>x.dead));
+  const clock=b.effects.find(f=>f.type==='clock');
+  assert.deepEqual([clock.x,clock.y,clock.radius,clock.echo],[b.player.x,b.player.y,ROLES.weaver.range,false]);
   b=setup('smith');cast(b);assert.ok(b.enemies.every(x=>x.hp<100&&x.stunned>0));assert.ok(b.bolts.every(x=>!x.dead));
   b=setup('archer');cast(b);assert.equal(b.waves.length,3);assert.ok(b.waves.every(w=>w.heavy&&w.tint));
   b.bolts=[];b.enemies[1].x=230;b.enemies[1].y=140;

@@ -1,5 +1,6 @@
 import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
 import {ROLES} from './roles.mjs';
+import {clockCue} from './clock.mjs';
 
 const inReach=(enemy,actor,range)=>enemy.alive&&enemy.mode!=='portal'&&dist(actor,enemy)<=range+enemy.r;
 const visual={blade:'crosscut',ward:'pulse',chime:'resonance'};
@@ -53,6 +54,7 @@ export function castSkill(b,actor,stats,echo) {
     }
     if(role!=='smith')for(const bolt of b.bolts)if(dist(actor,bolt)<=range)bolt.dead=true;
   }
-  if(role!=='conductor')b.effect(visual[role]||role,x,y,24,{radius:range,angle,echo});
+  if(role==='weaver')clockCue(b,actor,range,{echo});
+  else if(role!=='conductor')b.effect(visual[role]||role,x,y,24,{radius:range,angle,echo});
   return true;
 }

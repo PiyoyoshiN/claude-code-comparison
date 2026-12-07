@@ -4,6 +4,7 @@ import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
 import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
+import {drawClock} from './company/clock.mjs';
 
 const gold='#ffc66b', light='#fff0c8', mint='#77efdb', pale='#d7fff3', danger='#ff795e';
 const heroRows = [
@@ -366,15 +367,6 @@ function effects(c,f,reduced=false) {
       line(c,-span*.60,0,span*.86,-.5,side<0?pale:light,1);c.restore();
     }
     diamond(c,0,0,Math.max(1,5*(1-k)),light);
-  }else if(f.type==='weaver'){
-    const r=f.radius*(reduced?.82:.25+.75*Math.min(1,k*3)),t=(1-k)*.9;
-    oval(c,x,y,r,r*.70,'#a4e3ff',false,1.2);
-    for(let i=0;i<12;i++){
-      const u=TAU*i/12,dx=Math.cos(u),dy=.7*Math.sin(u);
-      line(c,x+dx*r*.9,y+dy*r*.9,x+dx*r,y+dy*r,'#b5e9fd',1.1);
-    }
-    line(c,x,y,x+Math.cos(t)*r*.69,y+Math.sin(t)*r*.48,'#c7f2ff',1.6);
-    line(c,x,y,x+Math.cos(t-1.9)*r*.42,y+Math.sin(t-1.9)*r*.29,'#c7f2ff',1.7);
   }else if(f.type==='smith'){
     const r=f.radius*(reduced?.8:.2+.8*Math.min(1,3*k));
     oval(c,x,y,r,r*.64,'#ffab78',false,2);
@@ -490,7 +482,9 @@ export class Renderer {
     this.c=canvas.getContext('2d',{alpha:false});
     this.room=new Image();this.room.src='./assets/arena.jpg';
     this.rooms=new Map([['tower',this.room]]);
-    this.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.reduced=motion.matches;
+    motion.addEventListener('change',e=>{this.reduced=e.matches;});
     this.scenery=null;this.floorKey=''; this.viewX=0;this.viewWidth=W;this.cameraRoom=null;
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
     loadSprites();
@@ -501,7 +495,9 @@ export class Renderer {
     let visible=clamp(Math.round(H*width/height),1,W);
     if(W-visible<2)visible=W;
     if(visible===this.viewWidth)return;
+    const room=this.cameraRoom;
     this.viewWidth=visible;this.canvas.width=visible*2;this.cameraRoom=null;
+    if(room)this.draw(room);
   }
   pointToWorld(clientX,clientY) {
     const box=this.canvas.getBoundingClientRect();
@@ -600,6 +596,7 @@ export class Renderer {
       if(b.pendulum)drawPendulum(c,b);
       if(b.trace)mirrorTrail(c,b.trace,t);
     }
+    for(const f of b.effects)if(f.type==='clock')drawClock(c,f,b.enemies,this.reduced);
     for(const e of b.enemies) {
       if(!e.alive || t<e.at)continue;
       if(e.mode==='portal'){
@@ -654,7 +651,7 @@ export class Renderer {
       line(c,x-Math.cos(q.angle)*6,y-Math.sin(q.angle)*6,x,y,'#e7554866',2.4);
       diamond(c,x,y,q.size+1,danger);diamond(c,x,y,q.size*.5,'#fff2b3');
     }
-    for(const f of b.effects)effects(c,f,this.reduced);
+    for(const f of b.effects)if(f.type!=='clock')effects(c,f,this.reduced);
     c.restore();
     if(!rew)this.edgeMarkers(b);
     if(b.hitFlash>0 && !rew){c.fillStyle='rgba(173,53,45,'+(b.hitFlash/13*(this.reduced?.08:.16))+')';c.fillRect(0,0,W,H);}
