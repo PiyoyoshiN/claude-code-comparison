@@ -35,9 +35,14 @@ async function withBrowser(test) {
   edge.stderr.on('data',chunk => {err=(err+chunk).slice(-1500);});
   try {
     let port;
-    for (let i=0;i<80;i++) {
-      try { port=(await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0]; break; }
-      catch { if(edge.exitCode!==null)break; await delay(100); }
+    const startupDeadline=Date.now()+30000;
+    while(Date.now()<startupDeadline){
+      try {
+        const candidate=(await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];
+        if(/^\d+$/.test(candidate)){port=candidate;break;}
+      } catch { /* Chrome writes the port after its profile is ready. */ }
+      if(edge.exitCode!==null||edge.signalCode)break;
+      await delay(100);
     }
     assert.ok(port, 'Headless browser failed to initialize '+err);
     const response = await fetch('http://127.0.0.1:'+port+'/json/list');
