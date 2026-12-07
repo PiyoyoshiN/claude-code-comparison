@@ -1,0 +1,29 @@
+name: Prepare studio clock cues
+on:
+  push:
+    branches: [assets/clock-phase-particlefx-20261207]
+    paths:
+      - 'tools/clock-media/**'
+      - '.github/workflows/clock-media.yml'
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack the transparent studio export
+        run: |
+          python -m pip install --quiet pillow
+          if [ ! -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+          python tools/clock-media/pack.py
+      - name: Save the game atlas and preview
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- assets/company/clock-cues.webp assets/company/clock-preview.webp
+          git commit -m 'Pack the studio clock and its timeweaver palette'
+          git push origin HEAD:assets/clock-phase-particlefx-20261207
