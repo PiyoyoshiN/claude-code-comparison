@@ -5,6 +5,9 @@ import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
 import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
 import {drawClock} from './company/clock.mjs';
+import {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES} from './content/field-guide.mjs';
+import {consumeTicks} from './mechanics/eater.mjs';
+import {WATER_SPREAD} from './content/enemies.mjs';
 
 const gold='#ffc66b', light='#fff0c8', mint='#77efdb', pale='#d7fff3', danger='#ff795e';
 const heroRows = [
@@ -56,6 +59,7 @@ function bitmap(rows, palette) {
   return image;
 }
 const sprites = {};
+let foeSheet,foeFlash;
 function loadSprites() {
   if (sprites.hero) return;
   const entries = {hero:[heroRows,heroPal], echo:[heroRows,echoPal], shade:[heroRows,shadePal], mite:[miteRows,foePal],
@@ -64,6 +68,16 @@ function loadSprites() {
     sprites[k]=bitmap(rows,pal);
     sprites[k+'Flash']=bitmap(rows,pal.map((c,i)=>i?'#fff2db':''));
   }
+  const sheet=new Image();
+  sheet.onload=()=>{
+    const flash=document.createElement('canvas');
+    flash.width=sheet.width;flash.height=sheet.height;
+    const ctx=flash.getContext('2d');
+    ctx.drawImage(sheet,0,0);ctx.globalCompositeOperation='source-in';
+    ctx.fillStyle='#fff2db';ctx.fillRect(0,0,sheet.width,sheet.height);
+    foeSheet=sheet;foeFlash=flash;
+  };
+  sheet.src=FOE_SHEET;
 }
 
 function line(c,x1,y1,x2,y2,color,width=1) {
@@ -272,19 +286,35 @@ function towerGuardian(c,e,t,form){
   }
   c.restore();
 }
-function creature(c,e,t,form,company=false) {
-  if(company&&e.major&&drawGuardianSprite(c,e))return;
+function creature(c,e,t,run,reduced) {
+  if(run.route==='company'&&e.major&&drawGuardianSprite(c,e))return;
   if(e.kind==='boss'){boss(c,e,t);return;}
   if (e.kind==='mirror') { mirrorKeeper(c,e,t); return; }
-  if(e.major){towerGuardian(c,e,t,form);return;}
+  if(e.major){towerGuardian(c,e,t,run.form);return;}
   const x=Math.round(e.x), y=Math.round(e.y), face=Math.cos(e.angle)<-.08?-1:1;
-  const b=e.kind==='seer' ? Math.round(Math.sin((t+e.variant)*.1)*1.4)-2 :
+  const b=reduced?0:e.kind==='seer' ? Math.round(Math.sin((t+e.variant)*.1)*1.4)-2 :
     e.mode==='hunt' ? Math.round(Math.sin((t+e.id)*.42)) : 0;
   const sp=sprites[(e.sprite||e.kind)+(e.hit>2?'Flash':'')];
+  const art=foeSheet&&FIELD_GUIDE[e.kind];
+  const height=art?art.height:sp.height;
+  const feeding=e.consume>0?e.consume/consumeTicks(e.kind,run.relics):0;
   oval(c,x,y+1,e.r+1.5,e.r*.36,'#02080baa',true);
   c.save();c.translate(x,y+b);c.scale(face,1);
-  c.drawImage(sp,-Math.floor(sp.width/2),-sp.height+1);c.restore();
-  if(e.ink){diamond(c,x,y-sp.height-2,e.elite?3:1.7,e.ink);
+  if(art){
+    const charge=e.mode==='tell'?1-e.timer/e.tellLength:e.mode==='lunge'?1:feeding;
+    const frame=charge>0?(reduced?FOE_POSES-1:Math.min(FOE_POSES-1,Math.ceil(charge*(FOE_POSES-1)))):0;
+    c.drawImage(e.hit>2?foeFlash:foeSheet,frame*FOE_CELL,art.row*FOE_CELL,FOE_CELL,FOE_CELL,-18,-30,36,36);
+  }else c.drawImage(sp,-Math.floor(sp.width/2),-sp.height+1);
+  c.restore();
+  if(feeding){
+    c.beginPath();c.arc(x,y-4,e.r+4,-Math.PI/2,-Math.PI/2+TAU*feeding);
+    c.strokeStyle=e.ink;c.lineWidth=1.5;c.stroke();
+  }
+  if(e.elite&&art)diamond(c,x,y-height-6,2.5,e.ink||gold);
+  if(e.kind==='smith'&&art){
+    c.beginPath();c.arc(x,y-6,10,e.angle-.95,e.angle+.95);c.strokeStyle=e.ink;c.lineWidth=2;c.stroke();
+  }
+  if(e.ink&&!art){diamond(c,x,y-sp.height-2,e.elite?3:1.7,e.ink);
     if(e.kind==='cog')gear(c,x,y-5,5.5,t*.09,e.ink);
     if(e.kind==='reader'){oval(c,x,y-sp.height+2,7,2,e.ink,false,.8);diamond(c,x+face*8,y-9,2,e.ink);}
     if(e.kind==='eater'||e.kind==='greater'){const reach=e.kind==='greater'?11:8;for(const s of [-1,1])crescent(c,x+reach*s*.65,y-7,s<0?Math.PI:0,reach*.7,1.4,2.3,e.ink);}
@@ -293,8 +323,8 @@ function creature(c,e,t,form,company=false) {
   if(e.kind==='seer')glow(c,x,y-15+b,9,'#ff82662d');
   if (e.hp<e.maxHp) {
     const width=e.kind==='ram'?16:12;
-    c.fillStyle='#0c1516'; c.fillRect(x-width/2-1,y-sp.height-4,width+2,3);
-    c.fillStyle=danger; c.fillRect(x-width/2,y-sp.height-3,Math.ceil(width*e.hp/e.maxHp),1);
+    c.fillStyle='#0c1516'; c.fillRect(x-width/2-1,y-height-4,width+2,3);
+    c.fillStyle=danger; c.fillRect(x-width/2,y-height-3,Math.ceil(width*e.hp/e.maxHp),1);
   }
 }
 function prop(c,o,t,accent) {
@@ -325,6 +355,13 @@ function warning(c,e,t) {
   c.save(); c.globalAlpha=.55+pct*.4;
   if(e.attack==='beam') {
     c.setLineDash([3,2]);line(c,x,y,x+Math.cos(a)*220,y+Math.sin(a)*220,ink,1.5);c.setLineDash([]);
+  } else if(WATER_SPREAD[e.attack]){
+    const length=24+16*pct;
+    c.setLineDash([2,3]);
+    for(const offset of WATER_SPREAD[e.attack]){
+      const dx=Math.cos(a+offset),dy=Math.sin(a+offset);
+      line(c,x+dx*8,y+dy*8,x+dx*length,y+dy*length,ink,1);
+    }
   } else if(e.attack==='trace') {
     oval(c,x,y-17,14+3*pct,14+3*pct,'#faa1ba',false,1.2);
   } else if(e.attack==='ring') {
@@ -606,7 +643,7 @@ export class Renderer {
       }else if(e.mode==='tell')warning(c,e,t);
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
-    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run.form,b.run.route==='company')});
+    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
     if(b.room.boss && !b.chord.solved) {
       const e=b.enemies[0];
       if(e.mode!=='portal')stack.push({y:e.y+.01,draw:()=>{
@@ -671,7 +708,7 @@ export class Renderer {
     for(let i=trail;i<=tick;i+=2){const q=b.tape.at(i);if(i===trail)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
     c.lineTo(p.x,p.y);c.strokeStyle='#ffd084ae';c.lineWidth=1;c.stroke();
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,tick,b.room.accent)}));
-    for(const e of frame.enemies)stack.push({y:e.y,draw:()=>creature(c,e,tick,b.run.form)});
+    for(const e of frame.enemies)stack.push({y:e.y,draw:()=>creature(c,e,tick,b.run,this.reduced)});
     for(const g of frame.echoes)stack.push({y:g.y-.2,draw:()=>{
       if(g.stolen)c.drawImage(sprites.shade,g.x-8,g.y-21);else fighter(c,g,tick,true,.78);
     }});

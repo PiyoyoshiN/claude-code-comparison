@@ -15,7 +15,7 @@ export function postHTML(meta,slot,id,start){
     '<div class="tower-list">'+routes+'</div><div class="dispatch" style="--route-ink:'+tower.accent+';--scenery:url(./assets/'+(id==='tower'?'arena':id)+'.jpg)"><div><small>第'+tower.act+'幕　全'+rooms.length+'室</small><h3>'+tower.name+'</h3><p>'+tower.text+'</p></div><div class="room-pips">'+stages+'</div></div>'+
     (unlocked?'<div class="provisions"><label>持ち込み遺物<select id="carry-choice">'+options+'</select></label><label>出発地点<select id="start-room"><option value="0">入口から</option>'+shortcuts.map(n=>'<option value="'+n+'" '+(start===n?'selected':'')+'>近道の鐘 ／ '+rooms[n].name+'</option>').join('')+'</select></label></div>'+
     (start&&!meta.marks.luggage?'<p class="muted-note">近道の鐘からは手ぶらで出発。旅支度の刻印で遺物を持ち込める。</p>':''):'<p>「'+TOWERS[TOWERS.indexOf(tower)-1].name+'」の番人を倒すと開く。</p>')+
-    buttons(...(slot?[button('resume','中断した探索を再開',true)]:[]),...(unlocked?[button('depart',slot?'新しい遠征':'この塔へ出発',!slot)]:[]),button('post-records','記録・刻印'),button('settings','設定'));
+    buttons(...(slot?[button('resume','中断した探索を再開',true)]:[]),...(unlocked?[button('depart',slot?'新しい遠征':'この塔へ出発',!slot)]:[]),button('field-guide','魔物手帳'),button('post-records','記録・刻印'),button('settings','設定'));
 }
 export function recordsHTML(m){
   const upgrades=Object.entries(LEGACY).map(([id,d])=>{const lv=m.marks[id]||0,price=d.costs[lv];return '<button class="upgrade" data-buy="'+id+'" '+(price===undefined||price>m.bank?'disabled':'')+'>'+badge(d.mark)+'<span class="copy"><b>'+d.name+'　'+lv+'/'+d.costs.length+'</b><span>'+d.desc+'</span></span><span class="price">'+(price===undefined?'最大':price+' 時晶')+'</span></button>';}).join('');

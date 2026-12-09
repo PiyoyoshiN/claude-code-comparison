@@ -232,3 +232,43 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
 @media(max-width:480px){.fall-dialog .dialog-actions{display:grid;grid-template-columns:1.22fr 1fr;gap:7px}.fall-dialog .dialog-actions button{padding:10px 5px}.memory figcaption{top:5px;left:5px}.stats:has(>div:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @keyframes staff-roll{0%,7%{transform:translateY(4%)}100%{transform:translateY(calc(-100% + clamp(160px,35vh,320px)))}}
 @media(prefers-reduced-motion:reduce){.credits{overflow:auto;mask-image:none}.credits .credits-roll{animation:none;padding:0}}
+.field-guide { --field-ink: var(--gold); }
+.field-select { display:flex; align-items:center; gap:12px; color:#d7d1b6; font-size:13px; font-weight:700; }
+.field-select select { padding:8px 30px 8px 10px; min-height:38px; max-width:100%; border:1px solid #637068; background:#172821; color:#eff1da; font:inherit; }
+.field-spread { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(160px,1fr); gap:16px; align-items:start; margin-top:12px; }
+.field-entry { min-width:0; border:1px solid #626b54; background:#15221f; }
+.specimen-plate { position:relative; display:grid; place-items:center; isolation:isolate; overflow:hidden; min-height:168px; border-bottom:1px solid #626b54; background:#1b2924; }
+.specimen-plate::before { content:""; position:absolute; inset:0; z-index:-2; background:linear-gradient(0deg,#0c1719ef,transparent 70%),var(--landscape) center 47% / cover; opacity:.75; }
+.specimen-stage { position:relative; display:grid; place-items:center; }
+.specimen-stage::before { content:""; position:absolute; left:50%; top:82%; width:64%; height:13%; transform:translate(-50%,-50%); border:1px solid var(--field-ink); border-radius:50%; background:#0d1919ab; opacity:.65; }
+.foe-sprite { display:block; flex:none; width:var(--cell); height:var(--cell); background-image:url('./assets/foes.png'); background-repeat:no-repeat; background-size:500% 1200%; background-position:0 calc(var(--row) * 100% / 11); image-rendering:pixelated; }
+.specimen-stage .foe-sprite { --cell:168px; position:relative; }
+.pose-toggle { position:absolute; right:8px; bottom:8px; padding:6px 9px; min-height:36px; border:1px solid #7c8270; background:#101b19eb; color:#f3e7c8; font:700 12px var(--text); }
+.pose-toggle:hover,.pose-toggle:focus-visible { border-color:var(--field-ink); }
+.show-pose .foe-sprite { animation:foe-windup .7s steps(4,end) forwards; }
+@keyframes foe-windup { from {background-position-x:0} to {background-position-x:100%} }
+@media(prefers-reduced-motion:reduce){.show-pose .foe-sprite {animation:none; background-position-x:100%;}}
+.specimen-notes { padding:13px 16px 10px; }
+.specimen-notes h3 { margin:0; line-height:1.4; font-size:22px; }
+.dialog .foe-attacks { margin:2px 0 12px; color:var(--field-ink); font-size:12px; font-weight:700; }
+.specimen-notes dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:7px 10px; font-size:13px; line-height:1.75; }
+.specimen-notes dt { color:var(--field-ink); font-weight:700; }
+.specimen-notes dd { margin:0; }
+.dialog .specimen-notes details { margin:10px 0 0; padding-top:7px; }
+.dialog .specimen-notes summary { font-size:12px; margin:0; }
+.specimen-notes small { font:700 13px var(--mono); color:var(--field-ink); }
+.dialog .specimen-notes details p { margin:5px 0 0; font-size:12px; }
+.foe-index { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.foe-index button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:65px; padding:0 3px 6px; border:1px solid #44574e; background:#192a24; color:#c8d5c8; font:700 12px var(--text); }
+.foe-index .foe-sprite { --cell:48px; }
+.foe-index button[aria-pressed=true] { border-color:var(--field-ink); box-shadow:inset 0 -2px var(--field-ink); color:var(--field-ink); background:#26332c; }
+.foe-index button:hover { background:#2e3c32; }
+.field-guide .foe-select { display:none; }
+@media(max-width:600px){
+  .field-select { display:grid; grid-template-columns:4.5em minmax(0,1fr); gap:6px; }
+  .field-guide .foe-select { display:grid; margin-top:6px; }
+  .field-spread { display:block; margin-top:10px; }
+  .foe-index { display:none; }
+  .specimen-plate { min-height:140px; }
+  .specimen-stage .foe-sprite { --cell:140px; }
+}

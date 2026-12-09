@@ -8,9 +8,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const watchSprites=()=>evaluate(`(async()=>{
     const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
     if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
-    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();window.clockFrames=new Set();
+    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();window.clockFrames=new Set();window.foeRows=new Set();
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
       if(this.canvas.id==='arena'&&image.src===atlas.src)spriteFrames.add(args[1]/112+':'+args[0]/192);
+      if(this.canvas.id==='arena'&&image.src?.endsWith('/foes.png'))foeRows.add(args[1]);
       if(this.canvas.id==='arena'&&image.src?.endsWith('/clock-cues.webp')){
         const row=args[1]/160;
         clockFrames.add((row<2?'guardian:':'weaver:')+(row%2*12+args[0]/160));
@@ -87,6 +88,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('pause');await action('home');assert.equal(await stored(),undefined);
   await click('sound');
   await click('trial');await advance(90);assert.equal(await value('allies'),'2 / 2人');
+  assert.ok(await evaluate('foeRows.size>0'));
   await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),3);
   await action('back');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});

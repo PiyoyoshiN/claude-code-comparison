@@ -7,6 +7,7 @@ import {towerById,TOWERS,isOpen} from './content/towers.mjs';
 import {FAMILIES,setsFor} from './content/relics.mjs';
 import {SAVE_KEY,loadSave,createExpedition,battleFor,fallenTapes,leaveEcho,retryCheckpoint,measure,reward,visit,exportMetrics} from './ui/progress.mjs';
 import {postHTML,recordsHTML,settingsHTML} from './ui/post.mjs';
+import {fieldGuideHTML,bindFieldGuide} from './ui/field-guide.mjs';
 import {objective,mechanismTitle} from './ui/mechanisms.mjs';
 import {FORM_NAMES} from './mechanics/chorus.mjs';
 import {fallHTML,MemoryReplay} from './ui/last-moments.mjs';
@@ -285,7 +286,7 @@ function pauseHTML(){
     (owned.length?'<div class="perks">'+owned.map(([id,n])=>'<span>'+RELICS[id].name+(n>1?' ×'+n:'')+'</span>').join('')+'</div>':'')+
     (active.length?'<p>'+active.join(' ／ ')+'</p>':'')+
     '<p class="muted-note">タイトルに戻ると、次はこの部屋の入口から。記録済みの残響は引き継がれる。</p>'+
-    (run.route==='tower'?'<details><summary>この部屋の碑文</summary><p>'+battle.room.inscription+'</p></details>':'')+buttons(button('close','戦いに戻る',true),button('help','遊び方'),button('home',run.route==='tower'?'詰所へ戻る':'タイトルへ'));
+    (run.route==='tower'?'<details><summary>この部屋の碑文</summary><p>'+battle.room.inscription+'</p></details>':'')+buttons(button('close','戦いに戻る',true),button('help','遊び方'),...(run.route==='tower'?[button('field-guide','魔物手帳')]:[]),button('home',run.route==='tower'?'詰所へ戻る':'タイトルへ'));
 }
 function endHTML(){
   if(run.route==='score')return head('残響の譜、完奏','score','終楽章「忘刻の鏡座」')+
@@ -303,16 +304,17 @@ function interludeHTML(){
     buttons(button('next','次の楽章へ',true),button('home','タイトルへ'));
 }
 function showDialog(name) {
-  if(!['post','settings','records','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
+  if(!['post','settings','records','field-guide','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
   clearInput();frameDebt=0;memoryReplay=null;
   if(!modal)returnFocus=document.activeElement;
-  modal=name;dialog.classList.toggle('wide',['post','choice','records'].includes(name));
+  modal=name;dialog.classList.toggle('wide',['post','choice','records','field-guide'].includes(name));
   dialog.classList.toggle('fall-dialog',name==='fallen');
-  const dismissible=['pause','help','records','settings','post','depart-confirm','replace'].includes(name);
+  const dismissible=['pause','help','records','settings','post','field-guide','depart-confirm','replace'].includes(name);
   let content='';
   if(name==='help')content=guideHTML();
   else if(name==='records')content=recordsHTML(meta);
   else if(name==='post')content=postHTML(meta,slots.tower,selectedTower,startRoom);
+  else if(name==='field-guide')content=fieldGuideHTML(view==='battle'?run.tower:selectedTower,view==='battle');
   else if(name==='settings')content=settingsHTML(meta);
   else if(name==='depart-confirm')content=head('新しい遠征','loop')+'<p>進行中の本編の中断記録を置き換える。時晶・近道・刻印は引き継ぐ。</p>'+buttons(button('back','戻る'),button('depart-fresh','出発する',true));
   else if(name==='fallen')content=fallHTML(battle,slots.tower);
@@ -324,6 +326,7 @@ function showDialog(name) {
   if(name==='end'&&run?.tower==='heart'&&run.route!=='score')audio.beginFloor('credits');
   dialog.innerHTML=(dismissible?closeButton:'')+content;
   layer.hidden=false;paintIcons(dialog);
+  if(name==='field-guide')bindFieldGuide(dialog);
   if(name==='fallen'){
     memoryReplay=new MemoryReplay(dialog,battle,renderer,performance.now());
     dialog.querySelector('[data-action="retry-here"]').focus({preventScroll:true});
@@ -334,6 +337,11 @@ let helpFromPause=false;
 function closeDialog() {
   if(!modal || ['choice','interlude','end','fallen'].includes(modal))return;
   if(modal==='post'){showTitle();return;}
+  if(modal==='field-guide'){
+    showDialog(view==='post'?'post':'pause');
+    dialog.querySelector('[data-action="field-guide"]').focus({preventScroll:true});
+    return;
+  }
   if(view==='post'){showDialog('post');return;}
   if(modal==='help' && helpFromPause){helpFromPause=false;showDialog('pause');return;}
   hideDialog();clearInput();
@@ -380,6 +388,7 @@ dialog.addEventListener('click',e=>{
     case 'depart-fresh': begin(true);break;
     case 'back': if(view==='post')showDialog('post');else closeDialog();break;
     case 'post-records': showDialog('records');break;
+    case 'field-guide': showDialog('field-guide');break;
     case 'settings': showDialog('settings');break;
     case 'assist': meta.assist=!meta.assist;persist();showDialog('settings');break;
     case 'inverse': if(meta.ending)meta.inverse=!meta.inverse;persist();showDialog('settings');break;

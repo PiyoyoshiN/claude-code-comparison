@@ -1,4 +1,5 @@
 import {dist,angleTo,FRAME} from '../content/math.mjs';
+export const consumeTicks=(kind,relics)=>(kind==='greater'?41:66)+(relics.hush?30:0);
 export function echoHunter(b,e){
   if(e.kind!=='eater' && e.kind!=='greater')return false;
   const g=b.echoes.filter(g=>g.pose&&!g.stolen&&!g.erased).sort((a,z)=>dist(e,a.pose)-dist(e,z.pose))[0];
@@ -10,7 +11,7 @@ export function echoHunter(b,e){
   }
   e.mode='hunt';e.angle=angleTo(e,g.pose);
   if(dist(e,g.pose)>14){e.consume=0;b.walk(e,e.angle,e.speed);return true;}
-  if(++e.consume>=(e.kind==='greater'?41:66)+(b.run.relics.hush?30:0)){
+  if(++e.consume>=consumeTicks(e.kind,b.run.relics)){
     b.effect('alarm',g.pose.x,g.pose.y,22,{radius:16});g.erased=true;g.pose=null;e.consume=0;b.event('erased');
   }
   return true;

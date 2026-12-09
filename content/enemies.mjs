@@ -1,3 +1,8 @@
+// Angular offsets are shared by the cast and its visible warning.
+export const WATER_SPREAD = {
+  bubble:[-.25,0,.25],
+  spiral:Array.from({length:7},(_,i)=>(i-3)*.66)
+};
 export const TYPES = {
   mite:  { hp: 4,  speed: 44, r: 5, near: 19, wind: 18, recover: 29 },
   guard: { hp: 9,  speed: 30, r: 8, near: 27, wind: 25, recover: 39 },

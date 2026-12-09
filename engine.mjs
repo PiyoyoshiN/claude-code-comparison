@@ -1,7 +1,7 @@
 import {W,H,HZ,TAU,FRAME,REWIND_TICKS,clamp,dist,angleTo,packAngle,unpackAngle,snap} from './content/math.mjs';
 import {floorPlan,roomFor,capFor} from './content/rooms.mjs';
 import {statsFor} from './content/relics.mjs';
-import {scaleEnemy} from './content/enemies.mjs';
+import {scaleEnemy,WATER_SPREAD} from './content/enemies.mjs';
 import {roomSystems,shielded,updateEcho} from './mechanics/index.mjs';
 import {echoHunter,copyEnemy} from './mechanics/eater.mjs';
 import {TRACE_LENGTH,TRACE_WARNING} from './score.mjs';
@@ -273,9 +273,8 @@ export class Battle {
       this.effect('alarm',e.x,e.y,19,{radius:27});
     } else if(e.attack==='beam'){
       for(let i=0;i<5;i++)this.fire(e,e.angle,100+i*23,2.4);
-    } else if(e.attack==='bubble'||e.attack==='spiral'){
-      const count=e.attack==='bubble'?3:7;
-      for(let i=0;i<count;i++)this.fire(e,e.angle+(i-(count-1)/2)*(e.attack==='bubble'?.25:.66),59+i*3,3.2);
+    } else if(WATER_SPREAD[e.attack]){
+      WATER_SPREAD[e.attack].forEach((offset,i)=>this.fire(e,e.angle+offset,59+i*3,3.2));
     } else if (e.attack==='fan') {
       const spread=e.kind==='mirror'&&e.hp>e.maxHp/2?1:angry?3:2;
       for(let i=-spread;i<=spread;i++) this.fire(e,e.angle+i*.18,94,2.6);
