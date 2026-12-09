@@ -30,9 +30,17 @@ for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['
 TYPES.boss.name='零時の番鐘';TYPES.mirror.name='忘刻の鏡守';
 TYPES.mite.name='錆虫';TYPES.guard.name='鐘楼の衛兵';TYPES.seer.name='灯火の術師';TYPES.ram.name='鉄角';
 
+// The co-op campaign's difficulty index tracks the number of prior guardian clears.
+const companyBossHp={axle:228,observer:292,priestess:372,lord:560};
+
 export function scaleEnemy(spawn,run) {
   const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(spawn.elite?.22:0)+(run.inverse?.35:0);
-  const hp=Math.round((type.hp+(type.major?0:run.floor))*scaling);
+  let hp=Math.round((type.hp+(type.major?0:run.floor))*scaling);
+  if(run.route==='company'){
+    const bossHp=companyBossHp[spawn.kind];
+    if(bossHp!==undefined)hp=bossHp;
+    else if(!type.major&&spawn.kind!=='smith')hp=Math.round(hp*1.2**(run.difficulty||0));
+  }
   return {...spawn,...type,hp,maxHp:hp,alive:true,mode:'portal',timer:0,angle:Math.PI/2,cd:12+spawn.variant%15,
     hit:0,stunned:0,pattern:0,attack:'',hitPlayer:false,consume:0};
 }
