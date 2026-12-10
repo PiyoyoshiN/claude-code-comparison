@@ -41,6 +41,7 @@
 .company-hud{position:absolute;inset:0 0 auto;display:flex;align-items:start;justify-content:space-between;padding:8px 14px 15px;pointer-events:none;background:linear-gradient(#07110fee,transparent)}
 .company-hud>div:first-child{background:#101d18d9;border:1px solid #8277558f;padding:4px 7px;min-width:128px;font-size:11px;line-height:1.5}
 #hp{float:right;color:#ffdc98;margin-left:12px}.meter{height:4px;background:#403f34;overflow:hidden}.meter i{display:block;width:100%;height:100%;transform-origin:left;background:#edc177}
+#lantern-status{display:block;margin-top:3px;color:#a6f0d6;font-size:11px}
 .foe-box{display:flex;align-items:center;gap:7px;text-shadow:0 1px 4px #101610}.foe-box small{font-size:11px}.foe-box strong{font:700 25px/1 var(--display);color:#ffe9bc}
 #boss{position:absolute;top:7px;left:37%;width:26%;display:flex;align-items:center;gap:6px;padding:3px 6px 3px 3px;background:#171c1beb;border:1px solid #a68060a8;pointer-events:none;font-size:11px}
 #boss-face{width:32px;height:29px;object-fit:cover;object-position:50% 28%}#boss>div{flex:1;min-width:0}#boss-name{display:block;line-height:1.25;text-align:left}#boss .meter{margin:3px 0}#boss i{background:#ec9574}

@@ -54,6 +54,29 @@ test('guarding, healing, dodging, downed companions and re-entry respect each ac
   b.damageActor(guard.actor,99,{});assert.equal(guard.pose,null);
   assert.equal(b.run.company.length,2);assert.equal(new CompanyBattle(b.run).echoes[0].actor.hp,guard.build.stats.hp);
 });
+test('tending a soul lantern takes a continuous second and returns one equipped ally per room',()=>{
+  const b=new CompanyBattle(practice()),[guard,healer]=b.echoes;
+  const roster=structuredClone(b.run.company);
+  for(const [i,g] of b.echoes.entries()){
+    Object.assign(g.actor,{x:180+i*20,y:140,inv:0});
+    b.damageActor(g.actor,99,{});
+  }
+  Object.assign(b.player,{x:181,y:140});
+  for(let i=0;i<HZ-1;i++)b.tendLantern();
+  assert.equal(b.recall.target,guard);assert.equal(guard.pose,null);
+  b.player.x=260;b.tendLantern();assert.equal(b.recall.ticks,0);
+  b.player.x=199;b.tendLantern();assert.equal(b.recall.target,healer);
+  b.player.x=181;
+  for(let i=1;i<HZ;i++)b.tendLantern();
+  assert.equal(healer.pose,healer.actor);assert.equal(healer.actor.hp,Math.ceil(healer.build.stats.hp/2));
+  assert.ok(healer.actor.inv>0);assert.ok(b.recall.used);
+  assert.deepEqual(b.recall.pulse,{x:200,y:140,at:b.age});
+  for(let i=0;i<HZ;i++)b.tendLantern();
+  assert.equal(guard.pose,null);assert.equal(b.events.filter(e=>e.type==='allyReturn').length,1);
+  assert.deepEqual(b.run.company,roster);
+  const next=new CompanyBattle(b.run);
+  assert.equal(next.recall.used,false);assert.ok(next.echoes.every(g=>g.pose.hp===g.build.stats.hp));
+});
 test('an expedition can finish all thirty rooms with real combat inputs, joined lives and resumed rewards',()=>{
   let run=expedition(27182,'blade'),wins=0,attempts=0;
   const first=new CompanyBattle(run);assert.equal(idle(first),'fallen');settleRoom(first);succeedLife(run,'ward');

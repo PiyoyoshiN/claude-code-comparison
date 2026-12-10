@@ -7,6 +7,7 @@ import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
+export const LANTERN_RADIUS=22;
 const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
 const guardianPatterns={
   boss:['rush','fan','ring'],axle:['rush','rush','ring'],observer:['beam','fan','beam'],
@@ -38,6 +39,7 @@ export class CompanyBattle extends Battle {
     this.lockRewind=true;
     Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
     this.echoes=fieldCompany(run).map(newAlly);
+    this.recall={used:false,target:null,ticks:0,pulse:null};
     for(const e of this.enemies){
       if(e.kind==='shade')e.attacks=['rush','cleave'];
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
@@ -117,6 +119,30 @@ export class CompanyBattle extends Battle {
       ghost.pose=null;this.effect('break',actor.x,actor.y-5,25,{echo:true});
       this.event('allyDown',{role:actor.role});
     }
+  }
+  markReturn(actor) {
+    this.recall.pulse={x:actor.x,y:actor.y,at:this.age};
+  }
+  tendLantern() {
+    const recall=this.recall;
+    if(recall.used||!this.player.hp)return;
+    // Keep tending the same light while in range, even if two allies fell together.
+    if(!recall.target||dist(this.player,recall.target.actor)>LANTERN_RADIUS){
+      recall.target=null;recall.ticks=0;
+      let nearest=Infinity;
+      for(const ghost of this.echoes){
+        if(ghost.pose)continue;
+        const gap=dist(this.player,ghost.actor);
+        if(gap<=LANTERN_RADIUS&&gap<nearest){recall.target=ghost;nearest=gap;}
+      }
+    }
+    if(!recall.target||++recall.ticks<HZ)return;
+    const ghost=recall.target,p=ghost.actor;
+    p.hp=Math.ceil(p.maxHp/2);p.inv=Math.max(ghost.build.stats.grace,HZ/2);
+    p.flags=0;p.dashLeft=0;p.artAttackUntil=0;
+    ghost.pose=p;ghost.previousPose=null;
+    recall.used=true;recall.target=null;recall.ticks=0;
+    this.markReturn(p);this.event('allyReturn',{role:p.role});
   }
   meleeContact(e) {
     const reach=e.attack==='cleave'?29:e.r+9;
@@ -229,5 +255,6 @@ export class CompanyBattle extends Battle {
         p.angle=angleTo(p,goal);this.moveAlly(g,goal);
       }
     }
+    this.tendLantern();
   }
 }

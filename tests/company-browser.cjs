@@ -8,10 +8,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const watchSprites=()=>evaluate(`(async()=>{
     const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
     if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
-    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();window.clockFrames=new Set();window.foeRows=new Set();
+    const pulse=new Image();pulse.src='./assets/company/soul-return.webp';await pulse.decode();
+    if(pulse.naturalWidth!==1024||pulse.naturalHeight!==256)throw Error('Incorrect return pulse dimensions');
+    const draw=CanvasRenderingContext2D.prototype.drawImage;window.spriteFrames=new Set();window.clockFrames=new Set();window.foeRows=new Set();window.returnFrames=new Set();
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
       if(this.canvas.id==='arena'&&image.src===atlas.src)spriteFrames.add(args[1]/112+':'+args[0]/192);
       if(this.canvas.id==='arena'&&image.src?.endsWith('/foes.png'))foeRows.add(args[1]);
+      if(this.canvas.id==='arena'&&image.src?.endsWith('/soul-return.webp'))returnFrames.add(args[1]/128*8+args[0]/128);
       if(this.canvas.id==='arena'&&image.src?.endsWith('/clock-cues.webp')){
         const row=args[1]/160;
         clockFrames.add((row<2?'guardian:':'weaver:')+(row%2*12+args[0]/160));
@@ -68,6 +71,26 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     })()`);
     assert.ok(durations.every(seconds=>seconds>.4&&seconds<10));
   }
+  // Start from a reproducible knockout, then approach the lantern with player controls.
+  await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs'),update=CompanyBattle.prototype.updateEchoes;
+    CompanyBattle.prototype.updateEchoes=function(){
+      CompanyBattle.prototype.updateEchoes=update;
+      const ally=this.echoes[0].actor;
+      Object.assign(ally,{x:this.player.x,y:this.player.y-37,inv:0});
+      this.damageActor(ally,99,{});update.call(this);
+    };
+    advance(5);
+  })()`);
+  assert.equal(await value('allies'),'1 / 2人');assert.equal(await value('lantern-status'),'魂灯の輪へ');
+  await snap('inheritance-soul-light');
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));advance(15);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));advance(12)");
+  assert.equal(await value('lantern-status'),'盾衛を呼び戻し中');
+  await snap('inheritance-lantern');await click('pause');await advance(80);await action('back');
+  assert.equal(await value('allies'),'1 / 2人');
+  await advance(41);assert.equal(await value('allies'),'2 / 2人');
+  assert.ok(await evaluate("document.getElementById('lantern-status').hidden&&returnFrames.size>1"));
+  await snap('inheritance-lantern-return');
   await click('pause');await action('home');assert.equal(await stored(),undefined);
   await click('codex');await evaluate("document.querySelector('[data-preview=weaver]').click()");
   await until("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/clock-cues.webp'))");
@@ -107,9 +130,12 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');
   let r=await stored();assert.equal(r.phase,'inherit');assert.equal(r.company.length,1);
   assert.equal(r.company[0].stats.reach,125);await snap('inheritance-joined');
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await rpc('Page.reload');await until(isReady);await click('depart');
   assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');await pick('ward');
   assert.equal(await value('allies'),'1 / 1人');assert.equal((await stored()).company.length,1);
+  await watchSprites();await advance(15);assert.deepEqual(await evaluate('[...returnFrames]'),[4]);
+  await rpc('Emulation.setEmulatedMedia',{features:[]});
   await advance(110);await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),2);
   await action('back');await click('pause');await action('home');await click('trial');
   for(let n=0;n<15&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(75);

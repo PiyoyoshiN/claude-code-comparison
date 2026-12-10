@@ -1,4 +1,5 @@
-import {Renderer,icon} from '../art.mjs';
+import {icon} from '../art.mjs';
+import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
 import {CompanyAudio} from './sound.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
@@ -12,7 +13,7 @@ import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
-const renderer=new Renderer(canvas),soundKey=SAVE_KEY+'.sound';
+const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 let saved=null,sound=true;
 try{saved=readExpedition(JSON.parse(localStorage.getItem(SAVE_KEY)));sound=localStorage.getItem(soundKey)!=='off';}catch{/* Storage is optional. */}
 const audio=new CompanyAudio(sound);
@@ -179,7 +180,14 @@ function renderHud(){
   const p=battle.player,s=battle.stats,role=ROLES[p.role];
   el('hp').textContent=p.hp+' / '+s.hp;document.querySelector('.hp-meter i').style.transform='scaleX('+p.hp/s.hp+')';
   el('foes').textContent=two(battle.remaining);
-  el('allies').textContent=battle.echoes.filter(g=>g.pose).length+' / '+battle.echoes.length+'人';
+  const alive=battle.echoes.filter(g=>g.pose).length,recall=battle.recall;
+  el('allies').textContent=alive+' / '+battle.echoes.length+'人';
+  const lamp=el('lantern-status');
+  lamp.hidden=alive===battle.echoes.length||recall.used;
+  if(!lamp.hidden){
+    const text=recall.target?roleName(recall.target.build)+'を呼び戻し中':'魂灯の輪へ';
+    if(lamp.textContent!==text)lamp.textContent=text;
+  }
   el('skill-time').textContent=p.skillCd?Math.ceil(p.skillCd/HZ)+'秒':'使用可';
   el('touch-skill').textContent=p.skillCd?Math.ceil(p.skillCd/HZ)+'秒':role.skill;
   const chief=battle.enemies.find(e=>e.major&&e.alive);
@@ -189,10 +197,13 @@ function renderHud(){
     el('boss-name').textContent=chief.name;el('boss').querySelector('i').style.transform='scaleX('+chief.hp/chief.maxHp+')';
   }
 }
-function enter(message){
+function enter(message,joinedBuild){
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   cover.pause();prepareCompanySprites();
   battle=new CompanyBattle(run);
+  if(battle.echoes.length)prepareLanternArt();
+  const joined=battle.echoes.find(g=>g.build===joinedBuild);
+  if(joined)battle.markReturn(joined.actor);
   const room=currentRoom(run),role=ROLES[run.role];
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
@@ -227,7 +238,8 @@ function help(){
     '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Z長押しで自動照準。左クリック長押しで狙い撃ち。</dd>'+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>一時停止</dt><dd>Esc・P ／ Ⅱ</dd></dl>'+
-    copy('倒れると、その命の武器・遺物・能力が残響に引き継がれます。各職は最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。仲間が倒れても次の入室で復帰します。')+
+    copy('倒れると、その命の武器・遺物・能力が残響に引き継がれます。各職は最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
+    copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
     copy('5人の番人はそれぞれ固有の職を解放します。解放した職は次の遠征にも引き継がれます。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
@@ -250,11 +262,14 @@ function onEvent(e){
     showResult();return;
   }
   if(e.type==='skill'){
-    if(!e.echo||e.role!=='blade')tell((e.echo?ROLES[e.role].name+'の':'')+ROLES[e.role].skill,1050);
+    if(!e.echo||(e.role!=='blade'&&performance.now()>=signalUntil))tell((e.echo?ROLES[e.role].name+'の':'')+ROLES[e.role].skill,1050);
     audio.cue(e.role,e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut',!!e.echo);return;
   }
   if(e.type==='guardianTell'){audio.cue('tell-'+e.tower,'bell');return;}
-  if(e.type==='allyDown'){tell(ROLES[e.role].name+'が離脱。次の入室で復帰。');return;}
+  if(e.type==='allyDown'){
+    tell(ROLES[e.role].name+'が離脱。'+(battle.recall.used?'次の入室で復帰。':'魂灯の輪に1秒とどまると復帰。'));return;
+  }
+  if(e.type==='allyReturn'){tell(ROLES[e.role].name+'が戦列に復帰');audio.cue('answer','joined');return;}
   if(e.type==='enrage'){tell('番人の攻撃が変わった');audio.play('bell');return;}
   if(e.type==='crosscut')tell('交差斬り',900);
   audio.play(e.type,!!e.echo);
@@ -289,7 +304,7 @@ panel.addEventListener('click',event=>{
     if(screen==='start'){
       run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0);trial=false;
     }else if(screen!=='inherit'||!succeedLife(run,role))return;
-    writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':'J長押しで攻撃。Eで'+ROLES[role].skill+'。');
+    writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':'J長押しで攻撃。Eで'+ROLES[role].skill+'。',run.company.at(-1));
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');return;
   }
   if(action==='adopt'&&adoptGuardianRole(run)){writeCheckpoint();showResult();audio.play('pick');return;}
