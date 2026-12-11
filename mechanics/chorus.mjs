@@ -3,6 +3,7 @@ import {createChimes,chimeAct,chimeTick} from './chimes.mjs';
 import {FRAME,TAU,HZ,dist} from '../content/math.mjs';
 import {playbackRate} from './water.mjs';
 import {scaleEnemy} from '../content/enemies.mjs';
+import {floorPoint} from '../content/arenas.mjs';
 export const FORM_NAMES=['十二の鐘','写し取り','最後の一分'];
 export const finale=mechanism(b=>{
   const form=b.run.form||0;
@@ -68,12 +69,18 @@ export function updateEcho(b,g){
   const start=Math.floor(g.cursor);g.cursor+=rate;
   const end=Math.floor(g.cursor);
   if(!looping&&start>=count){g.pose=null;return;}
-  let p=g.tape.at(looping?start%count:start);
+  // Archived guest recordings may have been made on a different battlefield.
+  function readPose(frame){
+    const pose=g.tape.at(looping?frame%count:frame);
+    if(b.plan.arena)Object.assign(pose,floorPoint(b.plan.arena,pose.x,pose.y,5));
+    return pose;
+  }
+  let p=readPose(start);
   let displayed=start;
   // Water changes the tape clock. Dispatch every crossed action exactly once, including double speed.
   for(let q=start;q<end&&(looping||q<count);q++){
     displayed=q;
-    p=g.tape.at(looping?q%count:q);
+    if(q!==start)p=readPose(q);
     if(!g.stolen){g.pose=p;b.act(p,true,g.i);}
   }
   if(looping){

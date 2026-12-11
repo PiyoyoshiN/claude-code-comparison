@@ -1,6 +1,8 @@
 import {SCORE_ROOMS,scorePlan} from '../score.mjs';
 import {towerById} from './towers.mjs';
 import {random,shuffled} from './math.mjs';
+import {arenaFor,floorPoint} from './arenas.mjs';
+import {TYPES} from './enemies.mjs';
 
 // Order is also the permanent ID used by ranks, inscriptions and save migration.
 const rooms = [
@@ -26,7 +28,7 @@ const rooms = [
  ['tide','干潮の船着場','','rest','この舟は、帰ってくる音だけを乗せる。'],
  ['tide','水鏡の閘門','drowned vortex reader drowned guard vortex','water reflect','水底の星も、刃を返せば道しるべになる。'],
  ['tide','沈み鐘の堤','vortex drowned smith vortex ram drowned','water hold sync','片方の岸が沈むとき、もう片方が息を吸う。'],
- ['tide','満ち潮の祭壇','priestess drowned vortex','water sync','二つの波が重なる一瞬、潮は音を手放す。'],
+ ['tide','満ち潮の祭壇','priestess','water sync','二つの波が重なる一瞬、潮は音を手放す。'],
  ['heart','逆さ文字の門','shade greater cog guard','hold reflect','扉の銘は、背を向けた者にだけ読める。'],
  ['heart','沈む光の井戸','reader vortex greater drowned','water reflect','星が沈む速さは、水位で変わる。'],
  ['heart','黒い針の座','shade greater smith shade seer','hold sync','足跡の先に、先ほどの自分が立っている。'],
@@ -86,17 +88,34 @@ const platePairs=[[[142,205],[306,205]],[[67,128],[379,128]],[[177,55],[269,202]
 export function floorPlan(run) {
   const room=roomFor(run);
   if(run.route==='score')return scorePlan(room);
+  const arena=arenaFor(room);
   const original=room.tower==='tower', rng=random(run.seed^Math.imul(room.index+1,936391));
   const layout=original?(run.floor===4?oldPillars[4]:oldPillars[Math.floor(rng()*4)]):geometry[room.layout];
   const mirror=rng()>.5, props=layout.map(([x,y],i)=>({x:(mirror?448-x:x)+Math.round(rng()*8-4),y:y+Math.round(rng()*8-4),r:i===4?8:9,kind:(i+run.floor)%3}));
+  const obstacles=arena?.boss?[]:props;
+  function place(px,py,radius){
+    const p=floorPoint(arena,px,py,radius);
+    if(!arena)return p;
+    for(const o of obstacles){
+      const dx=p.x-o.x,dy=p.y-o.y,gap=Math.hypot(dx,dy),clearance=radius+o.r+1;
+      if(gap>=clearance)continue;
+      const angle=gap?Math.atan2(dy,dx):0;
+      for(const turn of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+        const q=floorPoint(arena,o.x+clearance*Math.cos(angle+turn),o.y+clearance*Math.sin(angle+turn),radius);
+        if(obstacles.every(other=>Math.hypot(q.x-other.x,q.y-other.y)>=other.r+radius))return q;
+      }
+    }
+    return p;
+  }
   const pads=shuffled(entry,rng), kinds=[...room.foes];
   if(room.step){const shift=(room.step*2)%kinds.length;kinds.push(...kinds.splice(0,shift));}
   if(!original&&!room.rest&&!room.guardian)for(let i=0;i<(run.difficulty||0)+(run.inverse?2:0);i++)kinds.push(room.foes[i%room.foes.length]);
   const spawns=kinds.map((kind,i)=>{
-    const [x,y]=room.guardian&&i===0?[224,69]:pads[i%pads.length];
+    const [px,py]=room.guardian&&i===0?(arena?.boss??[224,69]):pads[i%pads.length];
+    const {x,y}=place(px,py,TYPES[kind].r+3);
     const at=original?(i<2&&!room.guardian?i*9:i*(room.guardian?98:48+run.floor*3)):(i<2?i*22:i*(room.guardian?120:85));
     return {x,y,kind,at,id:i,variant:Math.floor(rng()*1000),elite:!original&&run.floor>=3&&!room.guardian&&i%3===2};
   });
-  const plates=original?platePairs[run.floor].map(([x,y])=>({x:mirror?448-x:x,y})):[];
-  return {props,spawns,plates};
+  const plates=original?platePairs[run.floor].map(([x,y])=>place(mirror?448-x:x,y,12)):[];
+  return {arena,props:obstacles,spawns,plates};
 }

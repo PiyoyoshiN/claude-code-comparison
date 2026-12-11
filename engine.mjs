@@ -1,5 +1,6 @@
 import {W,H,HZ,TAU,FRAME,REWIND_TICKS,clamp,dist,angleTo,packAngle,unpackAngle,snap} from './content/math.mjs';
 import {floorPlan,roomFor,capFor} from './content/rooms.mjs';
+import {floorPoint} from './content/arenas.mjs';
 import {statsFor} from './content/relics.mjs';
 import {scaleEnemy,WATER_SPREAD} from './content/enemies.mjs';
 import {roomSystems,shielded,updateEcho} from './mechanics/index.mjs';
@@ -75,7 +76,8 @@ export class Battle {
   }
   reset() {
     this.age = 0; this.phase = 'active'; this.rewindClock = 0;
-    this.player = { x: W/2, y: H-44, angle: -Math.PI/2, hp: this.stats.hp, inv: 24, dash: 0,
+    const [x,y]=this.plan.arena?.entry??[W/2,H-44];
+    this.player = { x,y, angle: -Math.PI/2, hp: this.stats.hp, inv: 24, dash: 0,
       dashCd: 0, cd: 0, combo: 0, dashAngle: -Math.PI/2, flags: 0 };
     this.tape = new Tape();
     this.resonance = { lit: [false,false], charge: 0, used: false, hinted: false };
@@ -96,13 +98,18 @@ export class Battle {
   }
   move(a, vx, vy, radius) {
     const oldX=a.x,oldY=a.y;
-    a.x = clamp(a.x + vx / HZ, bounds.l + radius, bounds.r - radius);
-    a.y = clamp(a.y + vy / HZ, bounds.t + radius, bounds.b - radius);
+    const x=a.x+vx/HZ,y=a.y+vy/HZ,arena=this.plan.arena;
+    if(arena)Object.assign(a,floorPoint(arena,x,y,radius));
+    else {
+      a.x=clamp(x,bounds.l+radius,bounds.r-radius);
+      a.y=clamp(y,bounds.t+radius,bounds.b-radius);
+    }
     for (const o of this.plan.props) {
       const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy), min = o.r + radius;
       if (d < min) {
         a.x = o.x + (d ? dx/d : 1) * min;
         a.y = o.y + (d ? dy/d : 0) * min;
+        if(arena)Object.assign(a,floorPoint(arena,a.x,a.y,radius));
       }
     }
     if(a===this.player&&this.hold&&!this.hold.held&&!this.hold.done){
@@ -140,7 +147,9 @@ export class Battle {
       flags |= FRAME.dashing; p.dash--;
       this.move(p, Math.cos(p.dashAngle)*246, Math.sin(p.dashAngle)*246, 5);
     } else if (mag) this.move(p, dx / Math.max(1,mag)*s.speed, dy / Math.max(1,mag)*s.speed, 5);
-    p.x = snap(p.x); p.y = snap(p.y);
+    const sx=snap(p.x),sy=snap(p.y);
+    if(this.plan.arena?.outline)Object.assign(p,floorPoint(this.plan.arena,sx,sy,5));
+    else {p.x=sx;p.y=sy;}
     if (input.attack && !p.cd && !(flags & FRAME.dashing)) {
       flags |= FRAME.swing; p.combo++; p.cd = s.cooldown;
       if (p.combo % 3 === 0) flags |= FRAME.heavy;
@@ -318,14 +327,17 @@ export class Battle {
     else this.walk(e,e.angle,e.speed);
   }
   blocked(x,y,r=0) {
-    return x<bounds.l || y<bounds.t || x>bounds.r || y>bounds.b ||
-      this.plan.props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r);
+    if(this.plan.arena){
+      const p=floorPoint(this.plan.arena,x,y,r);
+      if(p.x!==x||p.y!==y)return true;
+    }else if(x<bounds.l||y<bounds.t||x>bounds.r||y>bounds.b)return true;
+    return this.plan.props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r);
   }
   projectiles() {
     for (const w of this.waves) {
       const speed=w.heavy?4.6:4.2;
       w.x+=Math.cos(w.angle)*speed; w.y+=Math.sin(w.angle)*speed; w.distance+=speed;
-      if (w.distance>w.range || this.blocked(w.x,w.y)) { w.dead=true; continue; }
+      if (w.distance>w.range || this.blocked(w.x,w.y,this.plan.arena?(w.heavy?6:4):0)) { w.dead=true; continue; }
       for (const e of this.enemies) {
         if (!e.alive || e.mode==='portal' || w.touched.has(e.id) || dist(w,e)>e.r+(w.heavy?6:4)) continue;
         w.touched.add(e.id); this.strike(e,w.damage,w.echo,w.angle);
@@ -336,7 +348,7 @@ export class Battle {
     for (const b of this.bolts) {
       if(b.dead)continue;
       b.x+=Math.cos(b.angle)*b.speed/HZ; b.y+=Math.sin(b.angle)*b.speed/HZ;
-      if (--b.left<=0 || this.blocked(b.x,b.y)) b.dead=true;
+      if (--b.left<=0 || this.blocked(b.x,b.y,this.plan.arena?b.size:0)) b.dead=true;
       else if (this.boltContact(b)) b.dead=true;
     }
     this.bolts=this.bolts.filter(b=>!b.dead);

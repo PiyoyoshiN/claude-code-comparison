@@ -1,4 +1,5 @@
 import {dist,angleTo,FRAME} from '../content/math.mjs';
+import {floorPoint} from '../content/arenas.mjs';
 export const consumeTicks=(kind,relics)=>(kind==='greater'?41:66)+(relics.hush?30:0);
 export function echoHunter(b,e){
   if(e.kind!=='eater' && e.kind!=='greater')return false;
@@ -21,6 +22,7 @@ export function copyEnemy(b,e){
   const source=b.echoes.find(g=>!g.erased)?.tape;
   if(!source)return false;
   const p=source.at((b.age-e.at)%source.length);if(!p)return false;
+  if(b.plan.arena)Object.assign(p,floorPoint(b.plan.arena,p.x,p.y,e.r));
   e.x=p.x;e.y=p.y;e.angle=p.angle;e.mode='hunt';
   if(p.flags&FRAME.swing){b.effect('enemySlash',p.x,p.y-5,11,{angle:p.angle});if(dist(p,b.player)<25)b.hurt(1,{id:e.id,kind:e.kind,attack:'copy',x:p.x,y:p.y});}
   return true;

@@ -41,10 +41,10 @@ function opponent(b){
   const visible=b.enemies.filter(e=>e.alive&&e.mode!=='portal');
   return visible.sort((a,z)=>Number(shielded(b,a))-Number(shielded(b,z))||dist(b.player,a)-dist(b.player,z))[0];
 }
-function tickToward(b,goal,attack=true){
+function tickToward(b,goal,attack=true,evade=false){
   const e=opponent(b), input={...movement(b,goal),attack};
   if(e)input.aim=angleTo(b.player,e);
-  if(b.lockRewind&&!b.player.dashCd&&!b.player.inv&&b.final.left){
+  if((evade||b.lockRewind&&b.final.left)&&!b.player.dashCd&&!b.player.inv){
     input.dash=b.bolts.some(z=>Math.hypot(z.x+Math.cos(z.angle)*z.speed*.11-b.player.x,z.y+Math.sin(z.angle)*z.speed*.11-b.player.y)<15)
       || b.enemies.some(z=>z.alive&&z.mode==='lunge'&&dist(z,b.player)<28);
   }
@@ -79,7 +79,7 @@ function duel(b){
         else if(e.mode!=='hunt')target={x:e.x-16*Math.cos(e.angle),y:e.y-16*Math.sin(e.angle)};
       }
     }
-    tickToward(b,target);
+    tickToward(b,target,true,b.room.guardian&&!!b.plan.arena);
   }
   if(!['advance','clear'].includes(b.phase))throw Error('Combat '+b.phase+' age '+b.age+' hp '+b.player.hp+' foes '+JSON.stringify(b.enemies.filter(e=>e.alive).map(e=>[e.kind,e.hp,Math.round(e.x),Math.round(e.y)])));
 }

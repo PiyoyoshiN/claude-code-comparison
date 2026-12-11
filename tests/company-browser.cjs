@@ -146,6 +146,23 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await rpc('Page.reload');await until(isReady);await click('depart');
   };
   const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  // Observe the image actually drawn to the scenery layer after resuming each room.
+  await rpc('Page.addScriptToEvaluateOnNewDocument',{source:`{
+    const original=CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      if(image.src?.includes('/assets/rooms/'))window.paintedRoom=image.src.split('/').pop();
+      return original.call(this,image,...args);
+    };
+  }`});
+  const rooms=[[0,'arena'],[4,'01_bell'],[5,'forge'],[10,'02_forge'],[11,'sky'],
+    [16,'03_observatory'],[17,'tide'],[22,'04_tide'],[23,'heart']];
+  for(const [position,image] of rooms){
+    if(position===17)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await setSave({...expedition(412),position});
+    await until('(()=>{advance(1);return window.paintedRoom==='+JSON.stringify(image+'.jpg')+'})()');
+    await advance(50);await snap('room-'+image);
+  }
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
   const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,tempo:1,heart:1};guardian.hp=lifeStats(guardian).hp;
   guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,tempo:1}}]
     .map(build=>recordLife({...guardian,...build}));

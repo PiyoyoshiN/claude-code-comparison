@@ -1,6 +1,6 @@
 import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
-import {angleTo,dist,FRAME,HZ,W,H} from '../content/math.mjs';
+import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
 import {crosscut} from '../mechanics/crosscut.mjs';
 import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
@@ -24,9 +24,9 @@ function firstPillar(from,to,props) {
   }
   return first;
 }
-function newAlly(build,i) {
+function newAlly(build,i,leader) {
   const angle=i*2.39996+.7,radius=17+5*(i%3);
-  const actor={x:W/2+Math.cos(angle)*radius,y:H-48+Math.sin(angle)*radius,angle:-Math.PI/2,
+  const actor={x:leader.x+Math.cos(angle)*radius,y:leader.y-4+Math.sin(angle)*radius,angle:-Math.PI/2,
     role:build.role,slot:i,r:5,hp:build.stats.hp,maxHp:build.stats.hp,flags:0,inv:22,cd:i%6,combo:0,
     skillCd:0,ward:0,dashCd:0,dashLeft:0,dashAngle:0};
   return {build,i,actor,pose:actor,previousPose:null};
@@ -38,7 +38,8 @@ export class CompanyBattle extends Battle {
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
     this.lockRewind=true;
     Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
-    this.echoes=fieldCompany(run).map(newAlly);
+    this.echoes=fieldCompany(run).map((build,i)=>newAlly(build,i,this.player));
+    for(const g of this.echoes)this.move(g.actor,0,0,g.actor.r);
     this.recall={used:false,target:null,ticks:0,pulse:null};
     for(const e of this.enemies){
       if(e.kind==='shade')e.attacks=['rush','cleave'];

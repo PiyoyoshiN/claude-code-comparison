@@ -1,11 +1,10 @@
 import {dist} from '../content/math.mjs';
+import {floorPoint} from '../content/arenas.mjs';
 export const near=(a,b,r=19)=>!!a&&dist(a,b)<=r;
 export const point=(x,y)=>({x,y});
 export function stationPoint(b,x,y){
   const dir=b.room.direction||0;
-  if(dir===1)return point(448-x,y);
-  if(dir===2)return point(x,255-y);
-  return point(x,y);
+  return floorPoint(b.plan.arena,dir===1?448-x:x,dir===2?255-y:y,8);
 }
 export function solved(b,state){
   if(state.done)return;

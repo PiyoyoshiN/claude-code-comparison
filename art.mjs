@@ -561,10 +561,11 @@ export class Renderer {
     }
   }
   background(b) {
-    const region=b.chord?'music-hall':b.run.tower;
+    const arena=b.plan.arena;
+    const region=arena?'rooms/'+arena.image:b.chord?'music-hall':b.run.tower;
     if(!this.rooms.has(region)){const backdrop=new Image();backdrop.src='./assets/'+region+'.jpg';this.rooms.set(region,backdrop);}
     const roomImage=this.rooms.get(region);
-    const c=this.c, key=[b.run.route,b.run.tower,b.run.seed,b.run.floor,roomImage.naturalWidth].join('-');
+    const c=this.c, key=[b.run.route,region,b.run.seed,b.run.floor,roomImage.naturalWidth].join('-');
     if(key!==this.floorKey){
       this.floorKey=key;
       const layer=document.createElement('canvas');layer.width=W*2;layer.height=H*2;
@@ -575,7 +576,7 @@ export class Renderer {
         for(let y=0;y<H;y+=13)for(let x=-16;x<W;x+=32){p.strokeStyle='#354443';p.strokeRect(x+((y/13)%2)*16,y,31,12);}
         oval(p,W/2,H/2,53,53,'#68664b');
       }
-      if(b.run.floor||b.run.tower!=='tower'){
+      if(!arena&&(b.run.floor||b.run.tower!=='tower')){
         p.save();p.globalCompositeOperation='color';p.globalAlpha=b.chord ? .50 : region==='tower' ? .34 : .09;
         p.fillStyle=b.room.tint;p.fillRect(0,0,W,H);p.restore();
       }
