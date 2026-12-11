@@ -1,6 +1,6 @@
 import {W,H,HZ,TAU,FRAME,REWIND_TICKS,clamp,dist,angleTo,packAngle,unpackAngle,snap} from './content/math.mjs';
 import {floorPlan,roomFor,capFor} from './content/rooms.mjs';
-import {floorPoint} from './content/arenas.mjs';
+import {floorPoint,defaultFloor,PLAYER_RADIUS} from './content/arenas.mjs';
 import {statsFor} from './content/relics.mjs';
 import {scaleEnemy,WATER_SPREAD} from './content/enemies.mjs';
 import {roomSystems,shielded,updateEcho} from './mechanics/index.mjs';
@@ -58,7 +58,6 @@ export class Tape {
   }
 }
 
-const bounds = { l: 17, r: W-17, t: 32, b: H-13 };
 const idleInput = { x: 0, y: 0 };
 
 export class Battle {
@@ -101,8 +100,8 @@ export class Battle {
     const x=a.x+vx/HZ,y=a.y+vy/HZ,arena=this.plan.arena;
     if(arena)Object.assign(a,floorPoint(arena,x,y,radius));
     else {
-      a.x=clamp(x,bounds.l+radius,bounds.r-radius);
-      a.y=clamp(y,bounds.t+radius,bounds.b-radius);
+      a.x=clamp(x,defaultFloor.left+radius,defaultFloor.right-radius);
+      a.y=clamp(y,defaultFloor.top+radius,defaultFloor.bottom-radius);
     }
     for (const o of this.plan.props) {
       const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy), min = o.r + radius;
@@ -145,10 +144,10 @@ export class Battle {
     }
     if (p.dash > 0) {
       flags |= FRAME.dashing; p.dash--;
-      this.move(p, Math.cos(p.dashAngle)*246, Math.sin(p.dashAngle)*246, 5);
-    } else if (mag) this.move(p, dx / Math.max(1,mag)*s.speed, dy / Math.max(1,mag)*s.speed, 5);
+      this.move(p, Math.cos(p.dashAngle)*246, Math.sin(p.dashAngle)*246, PLAYER_RADIUS);
+    } else if (mag) this.move(p, dx / Math.max(1,mag)*s.speed, dy / Math.max(1,mag)*s.speed, PLAYER_RADIUS);
     const sx=snap(p.x),sy=snap(p.y);
-    if(this.plan.arena?.outline)Object.assign(p,floorPoint(this.plan.arena,sx,sy,5));
+    if(this.plan.arena?.outline)Object.assign(p,floorPoint(this.plan.arena,sx,sy,PLAYER_RADIUS));
     else {p.x=sx;p.y=sy;}
     if (input.attack && !p.cd && !(flags & FRAME.dashing)) {
       flags |= FRAME.swing; p.combo++; p.cd = s.cooldown;
@@ -330,7 +329,7 @@ export class Battle {
     if(this.plan.arena){
       const p=floorPoint(this.plan.arena,x,y,r);
       if(p.x!==x||p.y!==y)return true;
-    }else if(x<bounds.l||y<bounds.t||x>bounds.r||y>bounds.b)return true;
+    }else if(x<defaultFloor.left||y<defaultFloor.top||x>defaultFloor.right||y>defaultFloor.bottom)return true;
     return this.plan.props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r);
   }
   projectiles() {

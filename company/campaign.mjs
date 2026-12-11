@@ -42,11 +42,11 @@ function locate(run) {
   run.floor=room.index-ROOMS.findIndex(r=>r.tower===room.tower);
   run.difficulty=['tower','forge','sky','tide','heart'].indexOf(room.tower);
 }
-export function expedition(seed,role='blade',mastery=0) {
+export function expedition(seed,role='blade',mastery=0,position=0) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position:0,company:[],fallsHere:0,bonus:false,mastery,changedRole:false});
+  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,changedRole:false});
   equipLife(run,role);locate(run);
   return run;
 }

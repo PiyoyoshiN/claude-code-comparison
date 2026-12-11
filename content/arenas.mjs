@@ -1,4 +1,7 @@
-import {clamp} from './math.mjs';
+import {clamp,W,H} from './math.mjs';
+
+export const defaultFloor={left:17,right:W-17,top:32,bottom:H-13};
+export const PLAYER_RADIUS=5;
 
 // Coordinates are the ground contact line in the 448 × 252 world, clockwise.
 const rectangle=(image,left,top,right,bottom)=>({image,left,top,right,bottom});
@@ -65,6 +68,13 @@ function insetOutline(arena,radius){
   }
   cache.set(radius,ring);
   return ring;
+}
+
+export function floorOutline(arena,radius){
+  if(arena?.outline)return insetOutline(arena,radius);
+  const {left,right,top,bottom}=arena??defaultFloor;
+  return [[left+radius,top+radius],[right-radius,top+radius],
+    [right-radius,bottom-radius],[left+radius,bottom-radius]];
 }
 
 // Returns the nearest valid center, so a diagonal move slides along the wall.

@@ -1,4 +1,17 @@
 .company-page{display:block;background:radial-gradient(ellipse at 55% 0,#203530 0,transparent 68%),#0a1111;color:#f3ebd7}
+#debug-tools:not([hidden]){display:flex;flex-wrap:wrap;gap:7px;padding:7px 10px;background:#14231e;border-top:1px solid #405448}
+#debug-tools button{font:600 12px var(--text);padding:7px 12px;border:1px solid #526b5c;color:#d3e1d6}
+#debug-floor[aria-pressed="true"]{color:#9bf3cf;border-color:#8bd2b8;background:#243e34}
+#debug-form{display:grid;gap:14px;color:#e2eadd}
+.debug-select{display:grid;gap:5px}
+.debug-select select{width:100%;padding:8px 10px;border:1px solid #617564;color:inherit;background:#182a23;font:inherit}
+#debug-form fieldset{min-width:0;margin:0;padding:7px 10px;border:1px solid #566a5b}
+#debug-form legend{padding:0 4px}
+.debug-allies{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:2px 8px}
+.debug-allies label,.debug-switches label{display:flex;align-items:center;gap:7px;padding:5px 0;cursor:pointer}
+#debug-form input{accent-color:#9fdfb9}
+.debug-switches label:has(:disabled){opacity:.52}
+#debug-form .panel-actions{margin-top:0}
 .company-shell{width:min(1120px,calc(100% - 60px));margin:0 auto 24px}
 .company-bar,.company-bar nav,.wordmark,.field-title,.field-tools,.company-rail,.cover-actions,.squad-label,.skill-status,.panel-actions{display:flex;align-items:center}
 .company-bar{height:68px;justify-content:space-between}

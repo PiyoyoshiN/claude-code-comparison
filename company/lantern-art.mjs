@@ -50,6 +50,7 @@ function drawReturn(c,pulse,age,reduced){
 export class CompanyRenderer extends Renderer {
   background(battle){
     super.background(battle);
+    this.floorOverlay?.(this.c,battle);
     const c=this.c,recall=battle.recall;
     if(recall.pulse)drawReturn(c,recall.pulse,battle.age,this.reduced);
     if(recall.used)return;

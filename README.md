@@ -66,6 +66,8 @@
 
 ## ローカル起動とテスト
 
+共闘編の開発用画面では、30室・8職から開始条件を選び、同じ敵配置と仲間で再戦できる。番人は体力半分から開始できる。「床境界」はプレイヤーの足元が届く外周と、柱に近づける限界を表示する。検証中の戦績は遠征に保存されない。[戦闘テストを開く](https://piyoyoshin.github.io/claude-code-comparison/inheritance.html?debug=1)
+
 リポジトリのルートで `python -m http.server 8000` を実行し、ブラウザで `http://localhost:8000` を開く。静的ファイルだけで動作する。
 
 Node.js 22以降で `node --test tests/*.test.mjs` を実行すると、行動再生版の全30部屋と最終戦の3形態、共闘編の全30室、死亡時の能力継承と仲間の戦闘を検証する。外伝、旧セーブの移行、倍速・半速再生、交差斬りと死亡直後の再挑戦も対象。実ブラウザの操作、共闘編の中断再開、音源のデコードは `node tests/browser-runner.cjs` で検証する。WindowsではEdge、LinuxではGoogle Chromeを使う。別のChromium系ブラウザは `CHROME_BIN` で選べる。
