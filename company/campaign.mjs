@@ -11,7 +11,12 @@ export const gearIds=['edge','heart','reach','tempo','glide','split','fang','arc
 const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+Object.values(build.relics).reduce((a,b)=>a+b,0);
+export const maxUpgrades=3+gearIds.reduce((sum,id)=>sum+RELICS[id].max,0);
 export const currentRoom=run=>ROOMS[run.position];
+export function retryPosition(run){
+  const {tower}=currentRoom(run);
+  return ROOMS.findIndex(room=>room.tower===tower);
+}
 export function fieldCompany(run) {
   const best=new Map();
   for(const build of run.company){
@@ -42,8 +47,12 @@ function equipLife(run,role) {
 function locate(run) {
   const room=currentRoom(run);
   run.tower=room.tower;
-  run.floor=room.index-ROOMS.findIndex(r=>r.tower===room.tower);
+  run.floor=room.index-retryPosition(run);
   run.difficulty=['tower','forge','sky','tide','heart'].indexOf(room.tower);
+}
+function enterRoom(run,position){
+  run.position=position;run.phase='battle';run.fallsHere=0;
+  run.bonus=false;run.changedRole=false;locate(run);
 }
 export function expedition(seed,role='blade',mastery=0,position=0) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
@@ -87,7 +96,9 @@ export function settleRoom(battle) {
 }
 export function succeedLife(run,role) {
   if(run.phase!=='inherit'||!availableRoles(run.mastery).includes(role))return false;
-  equipLife(run,role);run.phase='battle';return true;
+  equipLife(run,role);
+  enterRoom(run,retryPosition(run));
+  return true;
 }
 export function adoptGuardianRole(run) {
   const room=currentRoom(run);
@@ -98,18 +109,33 @@ export function adoptGuardianRole(run) {
   run.role=role;run.hp=Math.max(1,Math.ceil(fraction*lifeStats(run).hp));run.changedRole=true;
   return true;
 }
+function availableGear(run){
+  return gearIds.filter(key=>(run.relics[key]||0)<RELICS[key].max);
+}
+function lootSeed(run){
+  // A new life changes the offers, while reloading a reward keeps the same choices.
+  return run.seed^Math.imul(run.position+1,785347)^Math.imul(run.company.length,0x9e3779b1);
+}
 export function loot(run) {
-  const options=gearIds.filter(key=>(run.relics[key]||0)<RELICS[key].max);
-  return shuffled(options,random(run.seed^Math.imul(run.position+1,785347))).slice(0,3);
+  return shuffled(availableGear(run),random(lootSeed(run))).slice(0,3);
+}
+export function bonusLoot(run,item){
+  const room=currentRoom(run);
+  if(room.tower!=='heart'||room.guardian||!loot(run).includes(item))return [];
+  const pool=availableGear(run).filter(id=>id!==item);
+  const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
+  return shuffled(pool,random(seed)).slice(0,2);
 }
 export function advanceRoom(run,item) {
   if(run.phase!=='reward')return false;
   const options=loot(run);
   if(options.length?!options.includes(item):item!=='rest')return false;
   const previous=lifeStats(run).hp;
-  if(options.length)run.relics[item]=(run.relics[item]||0)+1;
+  if(options.length){
+    for(const id of [item,...bonusLoot(run,item)])run.relics[id]=(run.relics[id]||0)+1;
+  }
   run.hp+=lifeStats(run).hp-previous;
-  run.position++;run.phase='battle';run.fallsHere=0;run.bonus=false;run.changedRole=false;locate(run);
+  enterRoom(run,run.position+1);
   return true;
 }
 function readBuild(raw) {

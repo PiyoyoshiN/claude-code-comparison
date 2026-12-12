@@ -6,13 +6,14 @@ import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
 import {launchAttack,advanceAttack} from './attacks.mjs';
+import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,inDanger,lordArena,setupLord,suspended} from './lord.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
 export const LANTERN_RADIUS=22;
 const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
 const guardianPatterns={
   boss:['rush','fan','ring'],axle:['rush','rush','ring'],observer:['beam','fan','beam'],
-  priestess:['spiral','bubble','ring'],lord:['beam','spiral','rush','ring']
+  priestess:['spiral','bubble','ring']
 };
 function firstPillar(from,to,props) {
   const dx=to.x-from.x,dy=to.y-from.y,length=dx*dx+dy*dy;
@@ -36,6 +37,10 @@ export class CompanyBattle extends Battle {
   constructor(run) {
     const room={...roomFor(run),mechanics:[],step:0,steps:1};
     const plan={...floorPlan(run),plates:[]};
+    if(room.foes[0]==='lord'){
+      plan.arena=lordArena;plan.props=[];
+      [plan.spawns[0].x,plan.spawns[0].y]=lordArena.boss;
+    }
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
     this.lockRewind=true;
     Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
@@ -43,9 +48,32 @@ export class CompanyBattle extends Battle {
     for(const g of this.echoes)this.move(g.actor,0,0,g.actor.r);
     this.recall={used:false,target:null,ticks:0,pulse:null};
     for(const e of this.enemies){
+      if(e.kind==='lord'){this.lord=e;setupLord(this,e);}
       if(e.kind==='shade')e.attacks=['rush','cleave'];
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
     }
+  }
+  // Keep the first zero-HP frame out of the shared death/reward path. Stop
+  // simulation during both cutaways, including skills and lingering attacks.
+  tick(input){
+    const e=this.lord;
+    if(!suspended(e)||this.phase!=='active')return super.tick(input);
+    this.events.length=0;
+    this.age++;this.shake*=.78;this.hitFlash=0;
+    this.waves.length=0;this.effects.length=0;
+    if(--e.timer>0)return;
+    if(e.mode==='shatter'){awakenLord(this,e);return;}
+    if(e.mode==='erase'){duel(this,e);return;}
+    super.strike(e,0,e.finish.echo,e.finish.angle);
+    this.phase='clear';this.event('clear');
+  }
+  strike(e,damage,echo,angle,heavy,role){
+    if(e===this.lord){
+      if(suspended(e)||!this.player.hp)return;
+      if(e.form===2&&!e.erased&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
+      if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
+    }
+    super.strike(e,damage,echo,angle,heavy,role);
   }
   control(input) {
     if(input.skill&&!Number.isFinite(input.aim)&&['archer','tide'].includes(this.player.role)){
@@ -84,10 +112,15 @@ export class CompanyBattle extends Battle {
     else super.stepWave(w);
   }
   enemyStep(e) {
-    if(e.alive&&e.major&&!e.enraged&&e.hp<=e.maxHp/2){
-      e.enraged=true;e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;
+    if(e===this.lord&&e.form===2&&!e.erased&&e.hp<=e.maxHp/2){
+      eraseEchoes(this,e);return;
+    }
+    if(e.alive&&e.major&&!e.enraged&&e.hp>0&&e.hp<=e.maxHp/2){
+      e.enraged=true;
+      if(e!==this.lord){e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;}
       clockCue(this,e,43,{guardianId:e.id});this.event('enrage');
     }
+    if(e===this.lord)return advanceLord(this,e);
     super.enemyStep(e);
   }
   closestThreat(actor) {
@@ -223,7 +256,8 @@ export class CompanyBattle extends Battle {
         const ahead=dx*c+dy*sn;
         return !b.dead&&ahead>2&&ahead<28&&Math.abs(dy*c-dx*sn)<6+b.size;
       });
-      const lunge=foe?.mode==='tell'&&foe.timer<=7&&dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65;
+      const lunge=foe?.mode==='tell'&&foe.timer<=7&&(foe===this.lord?
+        !foe.stunned&&inDanger(foe,p):dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65);
       if(!danger&&!lunge)return false;
       if(p.role==='ward'&&!p.skillCd){this.useSkill(p,s,true);return false;}
       let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);

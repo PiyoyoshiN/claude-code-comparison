@@ -23,7 +23,7 @@ test('impact cues follow actual damage, frontal guards and shield interception',
   assert.deepEqual(b.events.map(e=>e.type),['ward-hit','ward-hit']);assert.equal(b.player.hp,hp);
 });
 
-test('overlapping hits are gated, alerts get through and the last guardian uses the original cues',()=>{
+test('overlapping hits are gated, alerts get through and the last guardian uses a separate mix',()=>{
   const sound=new CompanyAudio(true),played=[];
   const mix=sound.combat;
   const names=['hit','hit-alt','heavy-hit','echo-hit','hurt','guard','guardian-fall','phase-forge'];

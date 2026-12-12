@@ -1,10 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
+import {RELICS} from '../content/relics.mjs';
 import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {ROLES} from '../company/roles.mjs';
+import {gearIds,lifeLevel,lifeStats} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {createRun,initialSettings,prepareBattle} from '../company/debug.mjs';
+import {createRun,initialSettings,prepareBattle,settingsFor} from '../company/debug.mjs';
+
+test('finale shortcuts start the chosen form, and allow half health within either form',()=>{
+  assert.deepEqual(settingsFor('?debug=1&lord=3'),initialSettings);
+  for(const form of [1,2]){
+    const settings=settingsFor('?debug=1&lord='+form);
+    assert.equal(settings.position,29);assert.equal(settings.role,'blade');
+    assert.equal(settings.power,75);
+    assert.deepEqual(settings.allies,['blade','ward','chime','weaver','smith','archer','tide']);
+    for(const secondHalf of [false,true]){
+      const b=new CompanyBattle(createRun(settings));
+      prepareBattle(b,{...settings,secondHalf});
+      assert.equal(b.echoes.length,7);
+      const chief=b.enemies.find(e=>e.kind==='lord');
+      assert.equal(chief.form,form);
+      assert.equal(chief.hp,secondHalf?Math.floor(chief.maxHp/2):chief.maxHp);
+      b.tick();
+      assert.equal(!!chief.enraged,secondHalf);
+    }
+  }
+  const other={...settingsFor('?debug=1&lord=2'),position:4};
+  const b=new CompanyBattle(createRun(other));
+  assert.deepEqual(b.run.relics,{});
+  assert.ok(b.run.company.every(g=>lifeLevel(g)===1));
+  prepareBattle(b,other);
+  assert.equal(b.enemies.find(e=>e.major).kind,'boss');
+});
+
+test('the finale debug party shares the chosen percentage of all 208 available upgrades',()=>{
+  const settings=settingsFor('?debug=1&lord=1');
+  assert.equal(initialSettings.power,0);
+  for(const power of [0,50,75,100]){
+    const run=createRun({...settings,power});
+    const members=[run,...run.company],points=members.map(g=>lifeLevel(g)-1);
+    assert.equal(points.reduce((a,b)=>a+b,0),208*power/100);
+    assert.equal(run.hp,lifeStats(run).hp);
+    for(const echo of run.company)assert.deepEqual(echo.stats,lifeStats(echo));
+    if(power===75){
+      assert.deepEqual(points,[20,19,20,19,20,19,20,19]);
+      assert.deepEqual(members.map(g=>g.vigor),[3,2,3,2,3,2,3,2]);
+    }
+    if(power===100){
+      const full=Object.fromEntries(gearIds.map(id=>[id,RELICS[id].max]));
+      for(const member of members){
+        assert.equal(member.vigor,3);
+        assert.deepEqual(member.relics,full);
+      }
+    }
+  }
+});
 
 test('debug entry reuses each real room, all classes and the normal second-phase transition',()=>{
   const roles=Object.keys(ROLES);

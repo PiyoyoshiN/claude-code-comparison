@@ -1,15 +1,31 @@
 import {BelfryAudio} from '../audio.mjs';
 import {GUARDIAN_JOBS} from './roles.mjs';
+import {LordSounds} from './lord-sound.mjs';
 
-const cues=new Set(['answer','footsteps',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
+const cues=new Set(['answer','footsteps','lord-cues',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
 export class CompanyAudio extends BelfryAudio {
   constructor(enabled){
     super(enabled);
     this.samples=new Map();
     this.lastPlayed=new Map();
+    this.lord=new LordSounds(this);
+  }
+  beginFloor(cue,room=null){
+    super.beginFloor(cue,room);
+    this.lord.enter(room);
+  }
+  setEnabled(value){
+    super.setEnabled(value);
+    if(value)this.lord.prepare();
+    else this.lord.stop();
+  }
+  setMusicPlaying(value){
+    super.setMusicPlaying(value);
+    if(!value)this.lord.stop();
   }
   playEvent(event){
     const {type,role}=event;
+    if(type==='lord'||type==='reclaim')return this.lord.play(event);
     if(role&&role!=='blade'&&(type==='swing'||type==='heavy')&&
       this.combat.play('attack-'+role,false,type==='heavy'))return;
     super.playEvent(event);

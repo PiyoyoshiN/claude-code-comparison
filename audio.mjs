@@ -14,6 +14,8 @@ const soundtrack = {
   boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29},
 };
 for(const song of album)soundtrack[song.cue]={path:'./assets/score-'+song.cue+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
+// Open on the first full-orchestra downbeat and loop before the coda.
+Object.assign(soundtrack.eclipse,{start:15.35,loopStart:15.35,loopEnd:178.114});
 
 function prepareLoop(buffer, track) {
   const rate = buffer.sampleRate;
@@ -92,6 +94,29 @@ export class BelfryAudio {
   playMusic() {
     const { track, context, musicBuffers } = this;
     if (!this.enabled || !this.musicWanted || !track || !context || this.musicVoice) return;
+    this.prepareMusic(track);
+    const regions=musicBuffers.get(track.path);
+    if(!regions)return;
+    const decoded=regions.get(track);
+    if (!decoded) return;
+    const source=context.createBufferSource(), gain=context.createGain();
+    source.buffer=decoded.buffer;
+    source.loop=true;
+    source.loopStart=decoded.loopStart;
+    source.loopEnd=decoded.loopEnd;
+    const now=context.currentTime;
+    const offset=this.musicOffset<decoded.loopEnd ? this.musicOffset : source.loopStart;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(track.gain ?? .32,now+.18);
+    source.connect(gain);
+    gain.connect(this.master);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start(now,offset);
+    this.musicVoice={source,gain,now,offset};
+  }
+  prepareMusic(track) {
+    const {context,musicBuffers}=this;
+    if(!this.enabled||!track||!context)return;
     if (!musicBuffers.has(track.path)) {
       musicBuffers.set(track.path,null);
       const load=async url=>{
@@ -114,26 +139,7 @@ export class BelfryAudio {
           // Keep the procedural score playing and retry when the player enters another floor.
           musicBuffers.set(track.path,false);
         });
-      return;
     }
-    const regions=musicBuffers.get(track.path);
-    if(!regions)return;
-    const decoded=regions.get(track);
-    if (!decoded) return;
-    const source=context.createBufferSource(), gain=context.createGain();
-    source.buffer=decoded.buffer;
-    source.loop=true;
-    source.loopStart=decoded.loopStart;
-    source.loopEnd=decoded.loopEnd;
-    const now=context.currentTime;
-    const offset=this.musicOffset<decoded.loopEnd ? this.musicOffset : source.loopStart;
-    gain.gain.setValueAtTime(0,now);
-    gain.gain.linearRampToValueAtTime(track.gain ?? .32,now+.18);
-    source.connect(gain);
-    gain.connect(this.master);
-    source.onended=()=>{source.disconnect();gain.disconnect();};
-    source.start(now,offset);
-    this.musicVoice={source,gain,now,offset};
   }
   pauseMusic() {
     if (!this.musicVoice) return;

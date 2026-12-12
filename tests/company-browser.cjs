@@ -188,6 +188,30 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await rpc('Page.reload');await until(isReady);await click('depart');
   };
   const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  // The eighth room is a rest stop. Fall in the next fight and resume the
+  // class picker after a reload, checking both the map and actual spawn.
+  const forge=expedition(1729,'blade',1,8);
+  forge.relics={reach:2,tempo:1};forge.hp=1;
+  await setSave(forge);
+  for(let n=0;n<30&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(80);
+  assert.equal((await stored()).phase,'inherit');
+  assert.ok((await value('panel')).includes('第6室「蒸気弁の踊場」'));
+  await rpc('Page.reload');await until(isReady);
+  assert.match(await value('saved-note'),/^06室/);
+  await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
+  await action('depart');await pick('ward');
+  const retry=await stored();
+  assert.equal(retry.position,5);assert.deepEqual(retry.relics,{});
+  assert.deepEqual(retry.company[0].relics,forge.relics);
+  assert.equal(retry.company[0].origin,8);assert.equal(retry.mastery,1);
+  assert.equal(await value('room-name'),'蒸気弁の踊場');
+  await snap('inheritance-region-retry');
+  await setSave({...expedition(253,'blade',4,28),phase:'reward'});
+  assert.equal(await evaluate("document.querySelectorAll('.bonus-loot').length"),3);
+  assert.ok((await value('panel')).includes('報酬獲得後の強化合計 3（'));
+  await evaluate("document.querySelector('[data-item]').click()");
+  assert.equal(Object.keys((await stored()).relics).length,3);
+  assert.equal((await stored()).position,29);
   // Observe the image actually drawn to the scenery layer after resuming each room.
   await rpc('Page.addScriptToEvaluateOnNewDocument',{source:`{
     const original=CanvasRenderingContext2D.prototype.drawImage;
@@ -245,10 +269,58 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelector('.unlock-banner em').textContent"),'装備中');
   assert.equal(await evaluate("document.querySelectorAll('[data-item] .relic-sprite').length"),3);
   await evaluate("document.querySelector('[data-item]').click()");assert.equal(await value('skill-name'),'針止め');
-  const finale={...(await stored()),position:29,phase:'battle',mastery:4};
-  await setSave(finale);await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
-  for(let i=0;i<18&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(70);
+  const {rehearseCompany}=await import('./company-inputs.mjs');
+  const {finale}=rehearseCompany();
+  await setSave(finale.save);
+  // Replay key changes against the real focused game, batching only the
+  // intervening frames when movement and all held buttons stay unchanged.
+  const keys=finale.inputs.map(({x,y,attack,dash,skill})=>
+    (x<0?'A':x>0?'D':'')+(y<0?'W':y>0?'S':'')+(attack?'J':'')+(dash?'K':'')+(skill?'E':''));
+  let held='',frame=0;
+  async function playUntil(end){
+    assert.ok(frame<end&&end<=keys.length);
+    while(frame<end){
+      const next=keys[frame];
+      for(const k of 'WASDJKE')if(held.includes(k)!==next.includes(k)){
+        const code=k.charCodeAt(0);
+        await rpc('Input.dispatchKeyEvent',{type:next.includes(k)?'keyDown':'keyUp',
+          code:'Key'+k,key:k.toLowerCase(),windowsVirtualKeyCode:code,nativeVirtualKeyCode:code});
+      }
+      held=next;
+      const from=frame;
+      while(frame<end&&keys[frame]===next)frame++;
+      await advance(frame-from);
+    }
+  }
+  for(const [shot,phase,name,hint] of [
+    ['form1','第一形態','残刻の主'],['shatter','第一形態','残刻の主','天球の檻'],
+    ['form2','第二形態','永劫の囚人'],['erase','第二形態','永劫の囚人','残響消去'],
+    ['release','第二形態','永劫の囚人','時の解放']
+  ]){
+    await playUntil(finale.shots[shot]);
+    assert.equal(await value('boss-phase'),phase);
+    assert.equal(await value('boss-name'),name);
+    if(hint){
+      assert.equal(await value('lord-hint'),hint);
+      if(shot==='erase'){
+        const [hp,max]=(await value('lord-hp')).split('/').map(Number);
+        assert.ok(max>0&&hp===max/2);
+        assert.equal(await evaluate("document.querySelectorAll('#companions .down').length"),7);
+      }else assert.match(await value('lord-hp'),/^0 \//);
+      assert.ok(await evaluate("document.querySelector('#lantern-status').hidden&&!document.querySelector('#lord-words').hidden"));
+    }else{
+      assert.ok(await value('lord-move'));
+      await until("document.getElementById('boss-face').naturalWidth>0");
+      if(shot==='form2'&&!interfaceOnly){
+        await until("audioStarts.some(s=>Math.abs(s.offset-15.35)<.001 && s.end>178 && s.stitched)");
+      }
+    }
+    assert.equal((await stored()).phase,'battle');
+    await snap('inheritance-lord-'+shot);
+  }
+  await playUntil(keys.length);
   assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
+  assert.deepEqual((await stored()).company,finale.save.company);
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
   await snap('inheritance-return');await action('home');await click('depart');

@@ -1,7 +1,7 @@
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
-import {fieldCompany,currentRoom,gearIds} from './campaign.mjs';
+import {fieldCompany,gearIds,retryPosition} from './campaign.mjs';
 import {RELICS,FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon,setPreview} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
@@ -14,7 +14,8 @@ export const companyNotes={
   shade:{attacks:'突進・薙ぎ払い',tell:'赤い帯に沿って突進し、次は正面を大きく薙ぎ払う。',counter:'突進を横へかわそう。次の赤い扇の外から背後に回り込める。'}
 };
 const two=n=>String(n).padStart(2,'0');
-const progress=save=>!save?0:save.position+Number(['reward','won'].includes(save.phase));
+const position=save=>save?.phase==='inherit'?retryPosition(save):save?.position??0;
+const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase));
 const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
 export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
 
@@ -44,7 +45,7 @@ export function gearList(owned={}){
 
 export function renderMap(save){
   const done=progress(save);
-  const current=save&&save.phase!=='won'?save.position:save?-1:0;
+  const current=save?.phase==='won'?-1:position(save);
   document.getElementById('progress').textContent=done+' / '+ROOMS.length+' 室踏破';
   document.getElementById('record-depth').textContent=save?status(save):'';
   document.getElementById('route').innerHTML=regions.map((t,i)=>{
@@ -62,7 +63,7 @@ export function mapDetails(save,index){
   const region=regions[index],done=progress(save);
   const job=GUARDIAN_JOBS.find(j=>j.tower===region.id);
   const cards=region.rooms.map(room=>{
-    const here=save&&save.position===room.index&&save.phase!=='won';
+    const here=save&&position(save)===room.index&&save.phase!=='won';
     const label=here?status(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
     return '<li '+(here?'aria-current="step"':'')+'><b>'+two(room.index+1)+'</b><span>'+room.name+'</span><em>'+label+'</em></li>';
   }).join('');
@@ -74,8 +75,9 @@ export function mapDetails(save,index){
 export function report(save){
   const stats=[['踏破した部屋',progress(save)+' / '+ROOMS.length],['解放した職',availableRoles(save?.mastery||0).length+' / 8'],
     ['出撃残響',(save?fieldCompany(save).length:0)+'人'],['戦闘時間',clock(save?.ticks||0)]];
-  const current=save?currentRoom(save):ROOMS[0];
-  const note=save?status(save)+'　／　'+(save.company.length+Number(save.phase!=='inherit'))+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
+  const current=ROOMS[position(save)];
+  const note=save?.phase==='inherit'?'次の職を選択　／　第'+(save.company.length+1)+'代の出発地点':
+    save?status(save)+'　／　'+(save.company.length+1)+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
   return '<div class="atlas-banner landscape" style="'+scene(current.tower)+'"><span>'+note+'</span><h3>'+
     two(current.index+1)+'　'+current.name+'</h3></div><dl class="record-grid">'+stats.map(([key,n])=>'<div><dt>'+key+'</dt><dd>'+n+'</dd></div>').join('')+
     '</dl>'+(save?'<p class="panel-copy">討伐 '+save.kills+'体　うち残響が倒した敵 '+save.echoKills+'体</p>':'');

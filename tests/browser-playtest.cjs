@@ -202,7 +202,7 @@ async function testCampaign({rpc,evaluate,until,click,press,advance,action,value
       }
       return results;
     })()`);
-    assert.equal(tracks.length,10);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
+    assert.equal(tracks.length,11);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
   }
   console.log('PASS campaign: scrubbed death replay, touch retry, crosscut via keyboard, checkpoint reload, reduced motion, three death traces, hub, five performers, final bell, credits and inverse unlock.');
 }

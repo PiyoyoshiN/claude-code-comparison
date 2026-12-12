@@ -30,6 +30,64 @@
 #boss .meter{height:7px;background:#514043;position:relative;margin:5px 0 3px}
 #boss .meter::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#f8db96;box-shadow:0 0 2px #271814}
 #boss .meter i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#d44947,#ff9967);transform-origin:left}
+#lord-hp,#lord-cast{display:none}
+.foe-box.toll{color:#fff2bf;gap:4px;min-width:54px;justify-content:center}
+.foe-box.toll .gem{background:url('../assets/company/stolen-time.png') center/contain no-repeat;image-rendering:pixelated}
+.foe-box.toll.urgent{color:#ff9a8e;border-color:#ff7669;background:#300712f5}
+#companions span.erased{opacity:.22}
+#companions span.erased::after{content:""}
+.relic-choices .bonus-loot{color:var(--gold);margin-top:5px}
+#boss.lord{
+  --brass:#efc27c;--flame:#ffc68a;top:6px;width:clamp(340px,45%,440px);padding:4px 10px 4px 5px;gap:9px;
+  background:linear-gradient(100deg,#442131f5,#1b1319fa 24%,#190f17f5);border-color:#bc905d;
+  box-shadow:inset 0 0 0 2px #140e15,0 3px 9px #09040988
+}
+#boss.lord[data-form="2"]{--brass:#ffd698;--flame:#beadff;background:linear-gradient(100deg,#493073f5,#1b1530f7 36%,#190f2ff5)}
+#boss.lord.enraged{border-color:var(--flame)}
+.lord #boss-face{width:42px;height:42px;border-radius:50%;object-position:center;background:#180b15;border-color:var(--brass)}
+#boss.lord>div{
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:9px;row-gap:3px;
+  white-space:nowrap;line-height:1
+}
+.lord #boss-name{line-height:1.1;letter-spacing:.1em}
+.lord #boss-phase{color:var(--brass);font-weight:600;letter-spacing:.05em}
+.lord #lord-hp{display:block;grid-area:1/3;font:700 16px/1 var(--display);color:var(--paper);letter-spacing:.04em}
+#boss.lord .meter{grid-area:2/1/3/-1;margin:0;height:6px;background:#48262b}
+#boss.lord .meter i{background:linear-gradient(90deg,#ae223d,#e04346 55%,var(--flame));box-shadow:inset 0 1px #fff5}
+#boss.lord .meter::after{width:1px;top:-1px;bottom:-1px;background:#ffe2aa}
+.lord #lord-cast{display:flex;align-items:center;grid-area:3/1/4/-1;gap:8px;height:14px;font-size:13px;color:#f4d5ac}
+#lord-cast b:empty{display:none}
+#lord-cast i{flex:1;height:1px;background:linear-gradient(90deg,#865d42,#553642)}
+#lord-cast.casting i{position:relative;height:4px;background:linear-gradient(90deg,#e2713f,#fff1ae var(--cast),#603734 var(--cast))}
+#lord-cast.casting i::after{content:"";position:absolute;right:var(--window);top:-2px;bottom:-2px;width:2px;background:#ffdf93}
+#lord-cast.reclaim i{background:linear-gradient(90deg,#ffcb65,#fff4ce var(--cast),#603734 var(--cast));box-shadow:0 0 5px #ffb85a}
+#lord-hint{color:var(--sea)}
+#lord-cast.casting #lord-hint{color:#fff6d9}
+#lord-words{
+  position:absolute;inset:auto 0 9%;margin:0;text-align:center;pointer-events:none;
+  font:700 clamp(12px,2cqw,24px)/1.5 var(--serif);letter-spacing:.05em;color:var(--paper);
+  text-shadow:0 2px 4px #000,0 0 12px #000
+}
+#boss.lord~.battle-caption.above{bottom:auto;top:14%}
+#boss.lord~.battle-caption.above>*{padding-block:2px}
+#boss.lord~.battle-caption.above:has(#lantern-status:not([hidden])) #signal{display:none}
+@media(max-height:620px){
+  #boss.lord~.battle-caption.above{top:44px}
+}
+@media(max-width:780px),(max-height:530px){
+  #boss.lord{top:3px;gap:5px;padding:2px 6px 2px 3px}
+  .lord #boss-face{width:32px;height:32px}
+  #boss.lord>div{column-gap:7px;row-gap:2px}
+  .lord #boss-name{font:700 12px/1.1 var(--text)}
+  .lord #lord-hp{font-size:13px}
+  #boss.lord .meter{height:4px}
+  .lord #boss-phase{font-size:10px;letter-spacing:0}
+  .lord #lord-cast{font-size:11px;height:12px;gap:4px}
+}
+@media(max-width:580px){
+  #boss.lord{width:min(calc(100% - 72px),320px)}
+}
+@media(max-width:315px){.lord #boss-face{display:none}}
 .battle-caption{bottom:3.7%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;max-width:95%;gap:4px;width:max-content}
 .signal,#lantern-status{border:1px solid #7f865f;background:#0a171bea;padding:5px 15px;text-align:center;color:#fff2d7;font-size:13px;letter-spacing:.03em;margin:0}
 #lantern-status{color:#beffed;border-color:var(--sea);background:linear-gradient(90deg,#125653 var(--recall),#102223ec var(--recall))}

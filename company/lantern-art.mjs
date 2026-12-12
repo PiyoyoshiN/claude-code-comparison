@@ -1,6 +1,7 @@
 import {Renderer} from '../art.mjs';
 import {clamp,HZ,TAU} from '../content/math.mjs';
 import {LANTERN_RADIUS} from './battle.mjs';
+import {drawLordFloor,drawLordOverlay} from './lord-art.mjs';
 
 // The ParticleFX return pulse is 16 frames at 20 fps, eight 128px tiles per row.
 let sheet;
@@ -48,8 +49,13 @@ function drawReturn(c,pulse,age,reduced){
 }
 
 export class CompanyRenderer extends Renderer {
+  draw(battle){
+    super.draw(battle);
+    if(battle.lord)drawLordOverlay(this.c,battle,this.viewX,this.viewWidth,this.reduced);
+  }
   background(battle){
     super.background(battle);
+    if(battle.lord)drawLordFloor(this.c,battle,this.reduced);
     this.floorOverlay?.(this.c,battle);
     const c=this.c,recall=battle.recall;
     if(recall.pulse)drawReturn(c,recall.pulse,battle.age,this.reduced);

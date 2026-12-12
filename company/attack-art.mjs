@@ -138,11 +138,11 @@ function impact(c,f,t,ink,reduced){
   if(t<.48)spark(c,0,0,(1-t*2)*(reduced?3:6),white);
 }
 
-export function drawAttack(c,f,reduced){
+export function drawAttack(c,f,reduced,opacity=1){
   const t=1-f.left/f.duration,hit=f.type==='hit';
   const ink=f.echo?mint:ROLES[f.role].color;
   c.save();c.imageSmoothingEnabled=true;c.lineCap='round';
-  c.globalAlpha=(f.echo?.68:1)*Math.min(1,(1-t)*1.65)*(reduced?.72:1);
+  c.globalAlpha=opacity*(f.echo?.68:1)*Math.min(1,(1-t)*1.65)*(reduced?.72:1);
   c.translate(f.x,f.y-(hit?4:hands[f.role]));
   if(hit)impact(c,f,t,ink,reduced);
   else launch(c,f,t,ink,reduced);
@@ -176,13 +176,13 @@ function trail(c,w,ink,r){
   if(w.heavy||w.echo)line(c,-length,0,0,0,ink+'a8',w.heavy?2:1);
 }
 
-export function drawWave(c,w,reduced){
+export function drawWave(c,w,reduced,opacity=1){
   const r=waveRadius(w),role=w.role,ink=w.echo?mint:ROLES[role].color;
   c.save();c.imageSmoothingEnabled=true;
   const lift=(hands[role]-9)*Math.max(0,1-w.distance/58);
   c.translate(w.x,w.y-9-lift);c.rotate(w.angle);
   if(Math.cos(w.angle)<0)c.scale(1,-1);
-  if(w.echo)c.globalAlpha=.78;
+  if(w.echo)c.globalAlpha=.78*opacity;
   if(w.distance<20)c.globalAlpha*=Math.min(1,Math.max(0,(w.distance-6)/12));
   if(!reduced)trail(c,w,ink,r);
 

@@ -20,7 +20,7 @@ test('both campaigns place every combatant and plate on its regional floor',()=>
   for(const room of ROOMS){
     for(const coop of [false,true]){
       const b=battleAt(room,coop),arena=b.plan.arena;
-      if(room.rest||room.foes[0]==='lord'){assert.equal(arena,null);continue;}
+      if(room.rest||(!coop&&room.foes[0]==='lord')){assert.equal(arena,null);continue;}
       images.add(arena.image);
       for(const a of [b.player,...b.enemies,...b.echoes.map(g=>g.actor),...b.plan.plates]){
         assert.equal(b.blocked(a.x,a.y,a.r??5),false,room.name+' '+(a.kind||'party or plate'));

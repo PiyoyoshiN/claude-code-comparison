@@ -1,4 +1,5 @@
 import { W, H, TAU, FRAME, REWIND_TICKS, clamp } from './engine.mjs';
+import {dist} from './content/math.mjs';
 import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
@@ -287,7 +288,7 @@ function towerGuardian(c,e,t,form){
   c.restore();
 }
 function creature(c,e,t,run,reduced) {
-  if(run.route==='company'&&e.major&&drawGuardianSprite(c,e))return;
+  if(run.route==='company'&&e.major&&drawGuardianSprite(c,e,t,reduced))return;
   if(e.kind==='boss'){boss(c,e,t);return;}
   if(e.major){towerGuardian(c,e,t,run.form);return;}
   const x=Math.round(e.x), y=Math.round(e.y), face=Math.cos(e.angle)<-.08?-1:1;
@@ -389,11 +390,11 @@ function crescent(c,x,y,a,r,extent,width,color) {
     points.push([x+Math.cos(k)*inner,y+Math.sin(k)*inner*.91]);}
   poly(c,points,color);
 }
-function effects(c,f,reduced=false) {
-  if(f.type==='attack'||(f.type==='hit'&&f.role))return drawAttack(c,f,reduced);
+function effects(c,f,reduced=false,opacity=1) {
+  if(f.type==='attack'||(f.type==='hit'&&f.role))return drawAttack(c,f,reduced,opacity);
   const k=1-f.left/f.duration, x=f.x,y=f.y,echo=f.echo;
   const ink=echo?mint:gold,hi=echo?pale:light;
-  c.save(); c.globalAlpha=clamp((1-k)*1.5,0,1);
+  c.save(); c.globalAlpha=opacity*clamp((1-k)*1.5,0,1);
   if(f.type==='crosscut'){
     const sweep=reduced ? .8 : 1-(1-k)**3,span=11+(CROSS_REACH-11)*sweep;
     oval(c,x,y,span,span*.56,'#9cebd478',false,.9);
@@ -499,7 +500,7 @@ export class Renderer {
   }
   background(b) {
     const arena=b.plan.arena;
-    const region=arena?'rooms/'+arena.image:b.run.tower;
+    const region=arena?.backdrop??(arena?'rooms/'+arena.image:b.run.tower);
     if(!this.rooms.has(region)){const backdrop=new Image();backdrop.src='./assets/'+region+'.jpg';this.rooms.set(region,backdrop);}
     const roomImage=this.rooms.get(region);
     const c=this.c, key=[b.run.route,region,b.run.seed,b.run.floor,roomImage.naturalWidth].join('-');
@@ -570,14 +571,18 @@ export class Renderer {
         const p=clamp((t-e.at)/35,0,1);
         oval(c,e.x,e.y,4+8*p,2+4*p,'#dd8268',false,1.2);
         oval(c,e.x,e.y,14-6*p,7-3*p,'#f7be856b');diamond(c,e.x,e.y-5,1+2*p,danger);
-      }else if(e.mode==='tell')warning(c,e,t);
+      }else if(e.mode==='tell'&&e!==b.lord)warning(c,e,t);
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
-    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
+    for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e===b.lord?0:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
     for(const g of b.echoes)if(g.shade&&!g.erased)stack.push({y:g.shade.y,draw:()=>{const p=g.shade;c.drawImage(sprites.shade,p.x-8,p.y-21);oval(c,p.x,p.y,8,3,'#ff91ab');}});
     for(const g of b.echoes){
       if(g.build){
-        if(g.pose)stack.push({y:g.pose.y-.25,draw:()=>fighter(c,g.pose,t,true,.92,g.pose.inv,this.reduced)});
+        if(g.pose){
+          const p=g.pose;
+          const opacity=b.lord?clamp(Math.min(dist(p,player),dist(p,b.lord))/36,.32,.8):.92;
+          stack.push({y:p.y-.25,draw:()=>fighter(c,p,t,true,opacity,p.inv,this.reduced)});
+        }
         continue;
       }
       const p=rew?g.tape.at(replayTick):g.pose;
@@ -590,10 +595,11 @@ export class Renderer {
         if(last)stack.push({y:last.y,draw:()=>fighter(c,last,t,true,.65*(1-(replayTick-g.tape.length)/20))});
       }
     }
-    stack.push({y:player.y+.1,draw:()=>fighter(c,player,replayTick,rew && k>.48,1,rew?0:b.player.inv,this.reduced)});
+    // Eight performers converge on one target. Keep the living keeper in front.
+    stack.push({y:b.lord?H+1:player.y+.1,draw:()=>fighter(c,player,replayTick,rew && k>.48,1,rew?0:b.player.inv,this.reduced)});
     stack.sort((a,d)=>a.y-d.y); for(const s of stack)s.draw();
     for(const w of b.waves) {
-      if(w.role){drawWave(c,w,this.reduced);continue;}
+      if(w.role){drawWave(c,w,this.reduced,b.lord&&w.echo?.45:1);continue;}
       const col=w.tint||(w.echo?mint:gold);
       const a=w.angle, x=w.x,y=w.y-5;
       if(w.tint){
@@ -608,7 +614,7 @@ export class Renderer {
       line(c,x-Math.cos(q.angle)*6,y-Math.sin(q.angle)*6,x,y,'#e7554866',2.4);
       diamond(c,x,y,q.size+1,danger);diamond(c,x,y,q.size*.5,'#fff2b3');
     }
-    for(const f of b.effects)if(f.type!=='clock')effects(c,f,this.reduced);
+    for(const f of b.effects)if(f.type!=='clock')effects(c,f,this.reduced,b.lord&&f.echo?.36:1);
     c.restore();
     if(!rew)this.edgeMarkers(b);
     if(b.hitFlash>0 && !rew){c.fillStyle='rgba(173,53,45,'+(b.hitFlash/13*(this.reduced?.08:.16))+')';c.fillRect(0,0,W,H);}

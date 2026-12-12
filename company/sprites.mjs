@@ -1,6 +1,7 @@
 import {FRAME} from '../content/math.mjs';
 import {ROLES} from './roles.mjs';
 import {prepareAttackArt} from './attack-art.mjs';
+import {drawLord} from './lord-art.mjs';
 
 const roles=Object.keys(ROLES);
 const guardians=['boss','axle','observer','priestess','lord'];
@@ -44,7 +45,8 @@ export function drawCrewSprite(c,p,t,face,echo,reduced){
   return paint(c,row+(echo?roles.length:0),pose,x,y,face,.34);
 }
 
-export function drawGuardianSprite(c,e){
+export function drawGuardianSprite(c,e,t,reduced){
+  if(e.kind==='lord'&&drawLord(c,e,t,reduced))return true;
   const i=guardians.indexOf(e.kind);
   if(i<0||!atlas?.naturalWidth)return false;
   let pose=0;
