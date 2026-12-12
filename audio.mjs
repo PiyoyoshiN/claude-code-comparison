@@ -1,4 +1,5 @@
 import {album} from './content/soundtrack.mjs';
+import {CombatSounds} from './combat-sound.mjs';
 // Six eighths to a bar. The answering bell enters when a past life is present.
 const chords = [[50,53,57],[46,50,53],[53,57,60],[48,52,55],
   [50,53,57],[43,46,50],[45,50,52],[45,49,52]];
@@ -40,6 +41,7 @@ export class BelfryAudio {
   constructor(enabled=true, tracks=soundtrack) {
     this.enabled=enabled; this.context=null; this.master=null; this.gate=0;
     this.tracks=tracks;
+    this.combat=new CombatSounds(this);
     this.musicBuffers=new Map();
     this.track=null;
     this.musicVoice=null;
@@ -64,10 +66,11 @@ export class BelfryAudio {
   setEnabled(value) {
     this.enabled=value;
     if(this.master) this.master.gain.setTargetAtTime(value?.55:0,this.context.currentTime,.012);
-    if(value)this.wake();
-    else this.pauseMusic();
+    if(value){this.wake();this.combat.prepareField();}
+    else {this.combat.stop();this.pauseMusic();}
   }
-  beginFloor(cue) {
+  beginFloor(cue,room=null) {
+    this.combat.enter(room);
     const track = this.tracks[cue] ?? null;
     if (this.track !== track) {
       this.pauseMusic();
@@ -164,9 +167,24 @@ export class BelfryAudio {
     this.tone(pitch*2.01,pitch*2,.32,'sine',.078,0,pan);
     this.tone(pitch*3.02,pitch*3,.12,'triangle',.022,0,pan);
   }
-  play(type,echo=false) {
+  playEvent(event){
+    const {type,echo}=event;
+    let clip=type;
+    if(type==='hit')clip=echo?'echo-hit':event.heavy?'heavy-hit':'hit';
+    if(type==='kill'&&event.major)clip='guardian-fall';
+    if(type==='enemyShot')clip='projectile';
+    this.play(type,echo,clip);
+  }
+  play(type,echo=false,clip=type) {
     if(!this.enabled)return;
+    if(this.combat.play(clip==='pick'?'relic':clip,echo&&clip!=='echo-hit'&&clip!=='guardian-fall'))return;
     switch(type){
+      case 'guard': case 'ward-hit':
+        if(this.combat.room)this.tone(1280,740,.13,'triangle',.10);
+        break;
+      case 'ally-down':
+        if(this.combat.room){this.tone(587,587,.38,'sine',.14);this.tone(392,392,.52,'sine',.14,.14);}
+        break;
       case 'swing': this.tone(310,74,.085,'sawtooth',.045);break;
       case 'heavy': this.tone(390,59,.14,'sawtooth',.06);this.tone(690,236,.13,'triangle',.06);break;
       case 'dash': this.tone(110,510,.14,'triangle',.09);break;

@@ -10,6 +10,7 @@ export class CompanyAudio extends BelfryAudio {
   }
   prepare(names){
     if(!this.enabled||!this.context)return;
+    this.combat.prepare(names);
     for(const name of names){
       if(!cues.has(name)||this.samples.has(name))continue;
       const url=new URL('../assets/company/'+name+'.mp3',import.meta.url);
@@ -22,12 +23,16 @@ export class CompanyAudio extends BelfryAudio {
   }
   cue(name,fallback,echo=false){
     if(!this.enabled||!this.context)return;
+    if(this.combat.play(name,echo))return;
+    if(name.startsWith('tell-'))this.combat.duck(370);
     if(!cues.has(name)){this.play(fallback,echo);return;}
     this.prepare([name]);
     const now=performance.now(),previous=this.lastPlayed.get(name)??-Infinity;
     if(now-previous<135)return;
     this.lastPlayed.set(name,now);
+    const generation=this.combat.generation;
     this.samples.get(name).then(buffer=>{
+      if(this.combat.generation!==generation)return;
       if(!this.enabled||this.context.state!=='running'||this.lastPlayed.get(name)!==now||performance.now()-now>650)return;
       if(!buffer){this.play(fallback,echo);return;}
       const source=this.context.createBufferSource(),gain=this.context.createGain();

@@ -110,7 +110,9 @@ export class CompanyBattle extends Battle {
     return false;
   }
   damageActor(actor,damage,source) {
-    if(this.protectedAt(actor)){this.effect('ward',actor.x,actor.y-9,10);return;}
+    if(this.protectedAt(actor)){
+      this.effect('ward',actor.x,actor.y-9,10);this.event('ward-hit');return;
+    }
     if(actor===this.player){this.hurt(damage,source);return;}
     if(actor.inv||actor.hp<=0)return;
     const ghost=this.echoes[actor.slot];
@@ -158,7 +160,7 @@ export class CompanyBattle extends Battle {
   }
   boltContact(bolt) {
     if(this.protectedAt(bolt)){
-      this.effect('hit',bolt.x,bolt.y-4,8,{echo:true});return true;
+      this.effect('hit',bolt.x,bolt.y-4,8,{echo:true});this.event('ward-hit');return true;
     }
     for(const actor of this.party()){
       if(dist(actor,bolt)<5+bolt.size){this.damageActor(actor,1,bolt.source);return true;}

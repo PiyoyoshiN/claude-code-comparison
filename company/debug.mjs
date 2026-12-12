@@ -5,6 +5,15 @@ import {expedition,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 
 export const initialSettings={position:4,role:'blade',allies:[],secondHalf:false,showFloor:false};
+const sounds={
+  hit:'命中 Ⅰ','hit-alt':'命中 Ⅱ','heavy-hit':'強撃の命中','echo-hit':'残響の命中',
+  guard:'敵のガード','ward-hit':'護りの陣で防御',hurt:'被弾',kill:'敵の撃破',
+  swing:'通常攻撃',heavy:'強撃',dash:'回避',crosscut:'交差斬り',projectile:'敵弾の発射',
+  'ally-down':'残響の離脱','ally-return':'魂灯からの復帰',relic:'遺物の装備',
+  blade:ROLES.blade.skill,ward:ROLES.ward.skill,chime:ROLES.chime.skill,weaver:ROLES.weaver.skill,
+  'phase-tower':'零時の番鐘・後半','phase-forge':'大歯車の番人・後半',
+  'phase-sky':'天球儀の観測者・後半','phase-tide':'満ち潮の巫女・後半','guardian-fall':'番人の撃破'
+};
 
 export function createRun(settings){
   const run=expedition(412,settings.role,GUARDIAN_JOBS.length,settings.position);
@@ -43,6 +52,9 @@ export function formMarkup(inBattle){
       '<label><input type="checkbox" name="ally" value="'+id+'">'+r.name+'</label>').join('')+'</div></fieldset>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondHalf">番人の体力を半分にして開始</label>'+
     '<label><input type="checkbox" name="showFloor">床境界を表示（足元が届く範囲）</label></div>'+
+    '<div class="debug-audio"><label class="debug-select">効果音<select name="clip">'+
+      Object.entries(sounds).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+
+      '</select></label><button type="button" class="glass-action" id="debug-listen">試聴</button></div>'+
     '<div class="panel-actions"><button class="gold-action" type="submit">この条件で開始</button>'+
     (inBattle?'<button class="glass-action" type="button" data-action="back">戦闘に戻る</button>':'')+
     '<a class="plain-action" href="./inheritance.html">通常版へ</a></div></form>';

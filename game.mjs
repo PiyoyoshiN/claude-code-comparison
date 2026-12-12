@@ -81,7 +81,10 @@ function enterGame() {
   const score=run.route==='score';
   app.classList.toggle('in-score',score);byId('score-guide').hidden=false;
   byId('counter-label').textContent=score?'鐘':'残敵';
-  if(run.phase==='battle')audio.beginFloor(score?(battle.room.boss?'mirror':'hall'):(battle.room.guardian?(run.tower==='tower'?'boss':run.tower==='heart'?'lord':'warden'):battle.room.rest?'post':towerById[run.tower].cue));
+  if(run.phase==='battle'){
+    const cue=score?(battle.room.boss?'mirror':'hall'):(battle.room.guardian?(run.tower==='tower'?'boss':run.tower==='heart'?'lord':'warden'):battle.room.rest?'post':towerById[run.tower].cue);
+    audio.beginFloor(cue,score?null:battle.room);
+  }
   for(const id of ['arena','combat-head','battle-rail','touch-pad'])byId(id).hidden=false;
   byId('rewinding').hidden=true;notice.hidden=true;charge.hidden=true;
   hudToken='';frameDebt=0;prevTime=performance.now();
@@ -190,7 +193,7 @@ function onBattleEvent(e) {
     toast(msg,1800);announce(msg);audio.play('chord');
   }
   else if(e.type==='clear')cleared();
-  else audio.play(e.type,e.echo);
+  else audio.playEvent(e);
 }
 function timeline() {
   const c=byId('timeline').getContext('2d'), w=c.canvas.width,h=c.canvas.height;

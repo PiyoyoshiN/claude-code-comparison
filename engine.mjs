@@ -175,7 +175,7 @@ export class Battle {
     for (const e of this.enemies) {
       if (!e.alive || e.mode === 'portal' || dist(pose,e) > (heavy?34:27) + e.r) continue;
       if (Math.cos(angleTo(pose,e)-pose.angle) < -.15) continue;
-      touched.add(e.id); this.strike(e, damage, echo, pose.angle);
+      touched.add(e.id); this.strike(e, damage, echo, pose.angle,heavy);
     }
     const offsets = heavy && stats.split ? [-.32, 0, .32] : [0];
     for (const offset of offsets) {
@@ -187,9 +187,10 @@ export class Battle {
   guarded(e, angle) {
     return shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1);
   }
-  strike(e, damage, echo, angle) {
+  strike(e, damage, echo, angle, heavy=false) {
     if(this.guarded(e,angle)) {
       if(!e.hit)this.effect('ward',e.x,e.y-12,12);
+      this.event('guard',{echo});
       e.hit=5;return;
     }
     e.hp-=damage;e.hit=6;
@@ -202,13 +203,13 @@ export class Battle {
       this.effect('break',e.x,e.y-5,22,{echo, big:major, variant:e.variant});
       this.shake = Math.max(this.shake, major?7:2.2);
       if(e.kind==='mirror')this.trace=null;
-      this.event('kill',{echo});
+      this.event('kill',{echo,major});
       if (this.stats.siphon && this.killsThisLife%4 === 0 && this.player.hp < this.stats.hp) {
         this.player.hp++; this.effect('heal',this.player.x,this.player.y,22); this.event('heal');
       }
     } else {
       if (!e.major) this.move(e, Math.cos(angle)*85, Math.sin(angle)*85,e.r);
-      this.event('hit',{echo});
+      this.event('hit',{echo,heavy});
     }
   }
   hurt(damage,source) {
@@ -339,7 +340,7 @@ export class Battle {
       if (w.distance>w.range || this.blocked(w.x,w.y,this.plan.arena?(w.heavy?6:4):0)) { w.dead=true; continue; }
       for (const e of this.enemies) {
         if (!e.alive || e.mode==='portal' || w.touched.has(e.id) || dist(w,e)>e.r+(w.heavy?6:4)) continue;
-        w.touched.add(e.id); this.strike(e,w.damage,w.echo,w.angle);
+        w.touched.add(e.id); this.strike(e,w.damage,w.echo,w.angle,w.heavy);
         if (!w.heavy) { w.dead=true; break; }
       }
     }

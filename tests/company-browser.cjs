@@ -5,6 +5,16 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
   const pick=role=>evaluate('document.querySelector("[data-role='+role+']").click()');
   const isReady="document.querySelector('#route canvas')?.width===24";
+  const watchEffects=()=>evaluate(`(async()=>{
+    const {CombatSounds}=await import('./combat-sound.mjs');
+    const play=CombatSounds.prototype.start;
+    window.playedEffects=[];
+    CombatSounds.prototype.start=function(buffer,clip,level){
+      const [name]=[...this.buffers].find(([,audio])=>audio===buffer);
+      play.call(this,buffer,clip,level);
+      playedEffects.push(name);
+    };
+  })()`);
   const watchSprites=()=>evaluate(`(async()=>{
     const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
     if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
@@ -48,7 +58,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await watchSprites();
+  await watchSprites();await watchEffects();
   await evaluate("document.querySelector('[data-preview=archer]').click()");
   assert.ok((await value('player-name')).includes('星弓士'));
   assert.equal(await value('skill-name'),'流星三連');
@@ -83,12 +93,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     advance(5);
   })()`);
   assert.equal(await value('allies'),'1 / 2人');assert.equal(await value('lantern-status'),'魂灯の輪へ');
+  if(!interfaceOnly)assert.ok(await evaluate("playedEffects.includes('ally-down')"));
   await snap('inheritance-soul-light');
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));advance(15);window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));advance(12)");
   assert.equal(await value('lantern-status'),'盾衛を呼び戻し中');
   await snap('inheritance-lantern');await click('pause');await advance(80);await action('back');
   assert.equal(await value('allies'),'1 / 2人');
   await advance(41);assert.equal(await value('allies'),'2 / 2人');
+  if(!interfaceOnly)assert.ok(await evaluate("playedEffects.includes('ally-return')"));
   assert.ok(await evaluate("document.getElementById('lantern-status').hidden&&returnFrames.size>1"));
   await snap('inheritance-lantern-return');
   await click('pause');await action('home');assert.equal(await stored(),undefined);
@@ -206,6 +218,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await setSave(finale);await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
   for(let i=0;i<18&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(70);
   assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
+  assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
   await snap('inheritance-return');await action('home');await click('depart');
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
@@ -215,6 +228,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const snapshot=await stored();
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});
   await until("document.querySelector('#debug-form select')?.options.length===30");
+  await watchEffects();
+  if(!interfaceOnly){
+    const stats=await evaluate(`(async()=>{
+      const names=Array.from(document.querySelector('[name=clip]').options,o=>o.value);
+      const ctx=new OfflineAudioContext(1,1,44100);
+      return Promise.all(names.map(async name=>{
+        const response=await fetch('./assets/sfx/'+name+'.mp3');
+        const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+        return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
+      }));
+    })()`);
+    assert.equal(new Set(stats.map(([name])=>name)).size,25);
+    assert.ok(stats.every(([,seconds,audible])=>seconds>.35&&seconds<2&&audible));
+    await click('debug-listen');await until("playedEffects.includes('hit')");
+  }
   assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=ally]').length"),8);
   const chooseRoom=position=>evaluate(`(()=>{const room=document.querySelector('#debug-form [name=position]');
     room.value='${position}';room.dispatchEvent(new Event('change'));})()`);
@@ -228,6 +256,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await value('skill-name'),'流星三連');assert.equal(await value('allies'),'1 / 1人');
   assert.equal(await evaluate("document.querySelector('#boss .meter i').style.transform"),'scaleX(0.5)');
   assert.equal(await value('signal'),'番人の攻撃が変わった');
+  if(!interfaceOnly)await until("playedEffects.includes('phase-tide')");
   const boundaryDraws=()=>evaluate("window.floorStrokes");
   await evaluate(`window.floorStrokes=0;const stroke=CanvasRenderingContext2D.prototype.stroke;
     CanvasRenderingContext2D.prototype.stroke=function(...args){

@@ -4,6 +4,9 @@
 #debug-floor[aria-pressed="true"]{color:#9bf3cf;border-color:#8bd2b8;background:#243e34}
 #debug-form{display:grid;gap:14px;color:#e2eadd}
 .debug-select{display:grid;gap:5px}
+.debug-audio{display:flex;gap:10px;align-items:end}
+.debug-audio label{flex:1;min-width:0}
+.debug-audio button{min-height:41px;white-space:nowrap}
 .debug-select select{width:100%;padding:8px 10px;border:1px solid #617564;color:inherit;background:#182a23;font:inherit}
 #debug-form fieldset{min-width:0;margin:0;padding:7px 10px;border:1px solid #566a5b}
 #debug-form legend{padding:0 4px}

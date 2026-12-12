@@ -74,7 +74,12 @@ function sceneCue(){
 function prepareAudio(){
   const room=currentRoom(run);
   const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
-  if(room.guardian)cues.push('tell-'+room.tower);
+  if(room.guardian){
+    cues.push('tell-'+room.tower);
+    audio.combat.prepare(['phase-'+room.tower]);
+  }
+  if(battle.echoes.length)audio.combat.prepare(['ally-down','ally-return']);
+  if(cues.includes('ward'))audio.combat.prepare(['ward-hit']);
   audio.prepare(cues);
 }
 function resetInput(){
@@ -111,6 +116,15 @@ function openDebug(){
   show('debug',heading('開発用デバッグ','戦闘テスト')+copy('部屋と編成を選んで一戦だけ試せます。遠征の進行は保存されません。')+
     debug.formMarkup(inBattle));
   debug.bindForm(el('debug-form'),debugSettings,startDebug);
+  const listen=el('debug-listen');
+  if(!sound)listen.textContent='音声オンで試聴';
+  listen.onclick=async()=>{
+    if(!sound)el('sound').click();
+    const name=el('debug-form').elements.clip.value;
+    listen.disabled=true;listen.textContent='読込中';
+    const played=await audio.combat.preview(name).catch(()=>false);
+    listen.textContent=played?'再生する':'再試行';listen.disabled=false;
+  };
 }
 function syncDebugFloor(){
   renderer.floorOverlay=debugSettings.showFloor?debug.drawFloor:null;
@@ -241,8 +255,8 @@ function enter(message,joinedBuild){
   el('player-name').textContent=lifeName(trial?1:run.company.length+1)+' '+role.name;
   el('signal').hidden=true;renderer.resize();renderer.draw(battle);renderHud();
   if(run.phase!=='battle'){showResult();return;}
-  audio.wake();prepareAudio();
-  audio.beginFloor(sceneCue());canvas.focus({preventScroll:true});
+  audio.wake();audio.beginFloor(sceneCue(),room);prepareAudio();
+  canvas.focus({preventScroll:true});
   tell(message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
 }
 function depart(){
@@ -285,6 +299,7 @@ function pause(){
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('home','タイトルへ')));
 }
 function back(){
+  if(screen==='debug')audio.combat.stop();
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
   if(!battle||field.hidden){home();return;}
@@ -303,12 +318,21 @@ function onEvent(e){
   }
   if(e.type==='guardianTell'){audio.cue('tell-'+e.tower,'bell');return;}
   if(e.type==='allyDown'){
+    audio.play('ally-down');
     tell(ROLES[e.role].name+'が離脱。'+(battle.recall.used?'次の入室で復帰。':'魂灯の輪に1秒とどまると復帰。'));return;
   }
-  if(e.type==='allyReturn'){tell(ROLES[e.role].name+'が戦列に復帰');audio.cue('answer','joined');return;}
-  if(e.type==='enrage'){tell('番人の攻撃が変わった');audio.play('bell');return;}
+  if(e.type==='allyReturn'){
+    tell(ROLES[e.role].name+'が戦列に復帰');
+    if(!audio.combat.play('ally-return'))audio.cue('answer','joined');
+    return;
+  }
+  if(e.type==='enrage'){
+    tell('番人の攻撃が変わった');
+    if(!audio.combat.phase())audio.play('bell');
+    return;
+  }
   if(e.type==='crosscut')tell('交差斬り',900);
-  audio.play(e.type,!!e.echo);
+  audio.playEvent(e);
 }
 function input(){
   const held=(...codes)=>codes.some(k=>keys.has(k));
