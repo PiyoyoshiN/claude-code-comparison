@@ -10,6 +10,13 @@ export const ATTACKS={
   conductor:{speed:5.4,radius:4}
 };
 
+// For shield and hammer the range includes the leading edge of the impact.
+export function contactReach(role){
+  if(role!=='ward'&&role!=='smith')return;
+  const shape=ATTACKS[role].melee(false);
+  return shape.reach+(shape.radius??0);
+}
+
 export function waveRadius(w){
   const base=ATTACKS[w.role].radius;
   const spread=w.role==='chime'?Math.min(6,w.distance*.1):0;
@@ -61,8 +68,9 @@ export function launchAttack(b,pose,echo,stats,relics,heavy,damage){
 
 export function advanceAttack(b,w){
   const profile=ATTACKS[w.role],dx=Math.cos(w.angle),dy=Math.sin(w.angle);
-  const travel=Math.min(w.range-w.distance,profile.speed*(w.heavy?1.08:1));
   const radius=waveRadius(w),core=Math.min(4,radius);
+  const limit=contactReach(w.role)?Math.max(0,w.range-radius):w.range;
+  const travel=Math.min(limit-w.distance,profile.speed*(w.heavy?1.08:1));
   let stop=Infinity;
   for(const o of b.plan.props)stop=Math.min(stop,contact(w,dx,dy,o,core));
   // Do not discard a valid hit immediately before the wall or range limit.
@@ -88,5 +96,5 @@ export function advanceAttack(b,w){
   }
   const step=Math.min(stop,travel);
   w.x+=dx*step;w.y+=dy*step;w.distance+=step;
-  if(stop<=travel||w.distance>=w.range)w.dead=true;
+  if(stop<=travel||w.distance>=limit)w.dead=true;
 }

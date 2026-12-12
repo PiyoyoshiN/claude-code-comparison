@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FRAME} from '../content/math.mjs';
-import {ROLES,expedition,recordLife} from '../company/campaign.mjs';
+import {ROLES,expedition,recordLife,readExpedition} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {ATTACKS} from '../company/attacks.mjs';
 import {CompanyAudio} from '../company/sound.mjs';
@@ -27,17 +27,34 @@ function finish(b){
 test('every job keeps its identity through launch, flight, sound and damage',()=>{
   assert.deepEqual(Object.keys(ATTACKS).sort(),Object.keys(ROLES).sort());
   for(const role of Object.keys(ROLES)){
-    const b=room(role),e=target(b,46);
+    const b=room(role),close=role==='ward'||role==='smith',e=target(b,close?20:46);
     b.act(b.player,false);
     assert.equal(b.effects.find(f=>f.type==='attack').role,role);
     assert.equal(b.effects.some(f=>f.type==='slash'),false);
     assert.equal(b.events[0].role,role);
     assert.equal(b.waves[0].role,role);
     assert.equal(b.waves[0].range,b.stats.reach);
-    assert.equal(e.hp,100);
+    assert.equal(e.hp,close?100-b.stats.power:100);
     finish(b);
     assert.equal(e.hp,100-b.stats.power,role);
     assert.equal(b.effects.find(f=>f.type==='hit').role,role);
+  }
+});
+
+test('shield and hammer stop at the actual contact edge, including for saved companions',()=>{
+  for(const [role,reach,old] of [['ward',21,79],['smith',32,59]]){
+    const b=room(role,[role]);
+    assert.equal(b.stats.reach,reach);
+    const edge=target(b,reach+5),outside=target(b,reach+5.1);
+    b.act(b.player,false);finish(b);
+    assert.ok(edge.hp<100);assert.equal(outside.hp,100);
+    const past=b.run.company[0];
+    past.stats.reach=old;past.stats.power=10;
+    const saved=readExpedition({version:1,run:b.run});
+    assert.equal(saved.company[0].stats.reach,reach);
+    assert.equal(saved.company[0].stats.power,10);
+    saved.relics.reach=1;
+    assert.equal(new CompanyBattle(saved).stats.reach,reach*1.25);
   }
 });
 
@@ -105,7 +122,7 @@ test('a split third strike and its close attack cannot damage one enemy twice',(
     assert.ok(b.waves.every(w=>w.role===role&&w.heavy&&w.range===b.stats.reach*1.24));
     finish(b);
     assert.equal(e.hp,100-b.stats.power-b.stats.heavy,role);
-    assert.equal(far.hp,e.hp,role);
+    assert.equal(far.hp,role==='ward'||role==='smith'?100:e.hp,role);
   }
 });
 

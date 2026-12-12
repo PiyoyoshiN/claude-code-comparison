@@ -291,18 +291,26 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       if(image.src?.endsWith('/impacts.webp'))rows.add(args[1]/96);
       return draw.call(this,image,...args);
     };
-    try{advance(76);}finally{CanvasRenderingContext2D.prototype.drawImage=draw;}
+    try{
+      advance(76);
+      for(let i=0;i<40;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+      advance(76);
+      document.getElementById('reset').click();advance(8);
+    }finally{CanvasRenderingContext2D.prototype.drawImage=draw;}
     return [sprites.size,rows.size];
   })()`);
   assert.deepEqual(frames,[8,4]);
   await click('play');await snap('attacks');
   await click('bounds');
   await evaluate("for(let i=0;i<15;i++)document.getElementById('step').click()");
-  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),8);
+  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),6);
   await evaluate("for(let i=0;i<15;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}))");
   const hit=role=>evaluate(`[...document.querySelectorAll('article')].find(a=>a.querySelector('h2').textContent==='${role}').dataset.hit`);
   assert.equal(await hit('星弓士'),'no');assert.equal(await hit('鐘術師'),'yes');
   await click('heavy');await click('reset');
+  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),6);
+  assert.equal(await hit('盾衛'),'no');assert.equal(await hit('鍛冶師'),'no');
+  await evaluate("for(let i=0;i<40;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))");
   assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),8);
   assert.deepEqual(await stored(),snapshot);
   console.log('PASS inheritance: live clock cues, reduced motion, class and guardian animations, guardian signals, practice, touch, saves and next expedition.');

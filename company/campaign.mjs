@@ -3,6 +3,7 @@ import {ROOMS} from '../content/rooms.mjs';
 import {RELICS,statsFor} from '../content/relics.mjs';
 import {clamp,random,shuffled} from '../content/math.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
+import {contactReach} from './attacks.mjs';
 export {ROLES} from './roles.mjs';
 
 export const SAVE_KEY='afterbell.inheritance.v1';
@@ -21,12 +22,14 @@ export function fieldCompany(run) {
 }
 export function lifeStats(build) {
   const s=statsFor({relics:build.relics,marks:{}});
+  const reach=contactReach(build.role);
+  if(reach)s.reach=s.reach/79*reach;
   s.hp+=build.vigor;
   if(build.role==='blade'){s.power++;s.speed+=7;s.reach-=12;}
   if(build.role==='ward'){s.hp+=3;s.cooldown+=4;s.speed-=6;}
   if(build.role==='chime'){s.hp--;s.power--;s.reach+=46;s.cooldown-=2;}
   if(build.role==='weaver'){s.power--;s.reach+=29;s.speed+=3;}
-  if(build.role==='smith'){s.hp+=2;s.power+=2;s.reach-=20;s.speed-=8;s.cooldown+=6;}
+  if(build.role==='smith'){s.hp+=2;s.power+=2;s.speed-=8;s.cooldown+=6;}
   if(build.role==='archer'){s.hp--;s.reach+=64;s.speed+=3;s.cooldown-=2;}
   if(build.role==='tide'){s.hp++;s.reach+=18;}
   if(build.role==='conductor'){s.reach+=32;s.cooldown+=2;}
@@ -124,6 +127,8 @@ function readCompanion(raw) {
   const stats=lifeStats(build);
   // Keep the actual numbers from that life, including across balance updates.
   for(const [key,fallback] of Object.entries(stats)){
+    // Older shields and hammers stored projectile range. Rebase only that stat.
+    if(key==='reach'&&contactReach(build.role))continue;
     const saved=raw.stats?.[key];
     if(typeof fallback==='boolean'&&typeof saved==='boolean')stats[key]=saved;
     if(typeof fallback==='number'&&Number.isFinite(saved)&&saved>=0&&saved<=2000&&(fallback===0||saved>0))stats[key]=saved;
