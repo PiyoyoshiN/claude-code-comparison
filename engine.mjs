@@ -169,6 +169,9 @@ export class Battle {
     for(const system of this.systems)system.onAct(this,pose,echo,performer);
     if (!(flags & FRAME.swing)) return;
     const heavy=!!(flags&FRAME.heavy),damage=stats.power+(heavy?stats.heavy:0)+(echo?stats.echoPower+(heavy?stats.echoHeavy:0):0);
+    this.normalAttack(pose,echo,stats,relics,heavy,damage);
+  }
+  normalAttack(pose,echo,stats,relics,heavy,damage) {
     this.effect('slash', pose.x, pose.y-5, 11, { angle: pose.angle, heavy, echo });
     if (!echo) this.event(heavy ? 'heavy' : 'swing');
     const touched = new Set();
@@ -187,7 +190,7 @@ export class Battle {
   guarded(e, angle) {
     return shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1);
   }
-  strike(e, damage, echo, angle, heavy=false) {
+  strike(e, damage, echo, angle, heavy=false, role) {
     if(this.guarded(e,angle)) {
       if(!e.hit)this.effect('ward',e.x,e.y-12,12);
       this.event('guard',{echo});
@@ -195,7 +198,7 @@ export class Battle {
     }
     e.hp-=damage;e.hit=6;
     if(echo&&this.run.relics.frost&&!e.major)e.stunned=Math.max(e.stunned,5);
-    this.effect('hit',e.x,e.y-6,10,{angle,echo});
+    this.effect('hit',e.x,e.y-6,10,{angle,echo,heavy,role});
     if (e.hp <= 0) {
       e.alive = false; this.killsThisLife++; this.run.kills++;
       if(echo){this.run.echoKills++;if(this.run.relics.thread)this.player.hp=Math.min(this.stats.hp,this.player.hp+.5);}
@@ -333,17 +336,18 @@ export class Battle {
     }else if(x<defaultFloor.left||y<defaultFloor.top||x>defaultFloor.right||y>defaultFloor.bottom)return true;
     return this.plan.props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r);
   }
-  projectiles() {
-    for (const w of this.waves) {
-      const speed=w.heavy?4.6:4.2;
-      w.x+=Math.cos(w.angle)*speed; w.y+=Math.sin(w.angle)*speed; w.distance+=speed;
-      if (w.distance>w.range || this.blocked(w.x,w.y,this.plan.arena?(w.heavy?6:4):0)) { w.dead=true; continue; }
-      for (const e of this.enemies) {
-        if (!e.alive || e.mode==='portal' || w.touched.has(e.id) || dist(w,e)>e.r+(w.heavy?6:4)) continue;
-        w.touched.add(e.id); this.strike(e,w.damage,w.echo,w.angle,w.heavy);
-        if (!w.heavy) { w.dead=true; break; }
-      }
+  stepWave(w) {
+    const speed=w.heavy?4.6:4.2;
+    w.x+=Math.cos(w.angle)*speed; w.y+=Math.sin(w.angle)*speed; w.distance+=speed;
+    if (w.distance>w.range || this.blocked(w.x,w.y,this.plan.arena?(w.heavy?6:4):0)) { w.dead=true; return; }
+    for (const e of this.enemies) {
+      if (!e.alive || e.mode==='portal' || w.touched.has(e.id) || dist(w,e)>e.r+(w.heavy?6:4)) continue;
+      w.touched.add(e.id); this.strike(e,w.damage,w.echo,w.angle,w.heavy);
+      if (!w.heavy) { w.dead=true; break; }
     }
+  }
+  projectiles() {
+    for (const w of this.waves) this.stepWave(w);
     this.waves=this.waves.filter(w=>!w.dead);
     for (const b of this.bolts) {
       if(b.dead)continue;

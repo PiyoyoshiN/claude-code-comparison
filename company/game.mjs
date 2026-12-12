@@ -74,6 +74,7 @@ function sceneCue(){
 function prepareAudio(){
   const room=currentRoom(run);
   const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
+  if(run.role!=='blade')audio.combat.prepare(['attack-'+run.role]);
   if(room.guardian){
     cues.push('tell-'+room.tower);
     audio.combat.prepare(['phase-'+room.tower]);
@@ -168,7 +169,8 @@ function codex(){
       '<b>'+r.skill+'</b><span>'+r.ability+'</span><em>この職で試遊　→</em></span></button>';
   }).join('');
   show('codex',heading('鐘守の手帳','職業図鑑')+copy('職を選ぶと、残響二人と一部屋だけ試せます。遠征の記録はそのままです。')+
-    '<div class="codex-grid">'+cards+'</div>'+actions('<a class="plain-action" href="./assets/company/battle-poses.webp" target="_blank" rel="noopener">全員の戦闘ポーズを見る ↗</a>'+btn('home','タイトルへ','plain-action')));
+    '<div class="codex-grid">'+cards+'</div>'+actions('<a class="plain-action" href="./assets/company/battle-poses.webp" target="_blank" rel="noopener">戦闘ポーズ ↗</a>'+
+      '<a class="plain-action" href="./attacks.html" target="_blank" rel="noopener">通常攻撃を比べる ↗</a>'+btn('home','タイトルへ','plain-action')));
 }
 function unlockBanner(run){
   const room=currentRoom(run),job=GUARDIAN_JOBS.find(j=>j.tower===room.tower),r=ROLES[job.role];

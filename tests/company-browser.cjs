@@ -9,9 +9,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     const {CombatSounds}=await import('./combat-sound.mjs');
     const play=CombatSounds.prototype.start;
     window.playedEffects=[];
-    CombatSounds.prototype.start=function(buffer,clip,level){
+    CombatSounds.prototype.start=function(buffer,clip,level,rate){
       const [name]=[...this.buffers].find(([,audio])=>audio===buffer);
-      play.call(this,buffer,clip,level);
+      play.call(this,buffer,clip,level,rate);
       playedEffects.push(name);
     };
   })()`);
@@ -239,7 +239,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
         return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
       }));
     })()`);
-    assert.equal(new Set(stats.map(([name])=>name)).size,25);
+    assert.equal(new Set(stats.map(([name])=>name)).size,32);
     assert.ok(stats.every(([,seconds,audible])=>seconds>.35&&seconds<2&&audible));
     await click('debug-listen');await until("playedEffects.includes('hit')");
   }
@@ -276,5 +276,34 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await evaluate("document.querySelector('#debug-form a').click()");await until(isReady);
   assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await rpc('Page.navigate',{url:new URL('attacks.html',url).href});
+  await until("document.querySelectorAll('#lanes article').length===8");
+  const frames=await evaluate(`(async()=>{
+    for(const [name,w,h] of [['attacks',320,320],['impacts',768,384]]){
+      const image=new Image();image.src='./assets/company/'+name+'.webp';await image.decode();
+      if(image.width!==w||image.height!==h)throw Error('Bad '+name+' sheet');
+    }
+    const sprites=new Set(),rows=new Set(),draw=CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      if(image.src?.endsWith('/attacks.webp'))sprites.add(Math.floor(args[0]/160)+2*args[1]/80);
+      if(image.src?.endsWith('/impacts.webp'))rows.add(args[1]/96);
+      return draw.call(this,image,...args);
+    };
+    try{advance(76);}finally{CanvasRenderingContext2D.prototype.drawImage=draw;}
+    return [sprites.size,rows.size];
+  })()`);
+  assert.deepEqual(frames,[8,4]);
+  await click('play');await snap('attacks');
+  await click('bounds');
+  await evaluate("for(let i=0;i<15;i++)document.getElementById('step').click()");
+  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),8);
+  await evaluate("for(let i=0;i<15;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}))");
+  const hit=role=>evaluate(`[...document.querySelectorAll('article')].find(a=>a.querySelector('h2').textContent==='${role}').dataset.hit`);
+  assert.equal(await hit('星弓士'),'no');assert.equal(await hit('鐘術師'),'yes');
+  await click('heavy');await click('reset');
+  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),8);
+  assert.deepEqual(await stored(),snapshot);
   console.log('PASS inheritance: live clock cues, reduced motion, class and guardian animations, guardian signals, practice, touch, saves and next expedition.');
 };

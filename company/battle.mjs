@@ -5,6 +5,7 @@ import {crosscut} from '../mechanics/crosscut.mjs';
 import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
+import {launchAttack,advanceAttack} from './attacks.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
 export const LANTERN_RADIUS=22;
@@ -69,8 +70,18 @@ export class CompanyBattle extends Battle {
     super.act(pose,echo,performer,stats,relics);
     if(pose.flags&FRAME.swing){
       const actor=echo?this.echoes[performer]?.actor:this.player;
-      if(actor)actor.artAttackUntil=this.age+9;
+      if(actor){
+        actor.artAttackUntil=this.age+9;
+        actor.artAttackAngle=pose.angle;
+      }
     }
+  }
+  normalAttack(pose,echo,stats,relics,heavy,damage){
+    launchAttack(this,pose,echo,stats,relics,heavy,damage);
+  }
+  stepWave(w){
+    if(w.role)advanceAttack(this,w);
+    else super.stepWave(w);
   }
   enemyStep(e) {
     if(e.alive&&e.major&&!e.enraged&&e.hp<=e.maxHp/2){
@@ -172,6 +183,7 @@ export class CompanyBattle extends Battle {
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
     actor.skillCd=ROLES[role].cooldown;actor.artAttackUntil=this.age+9;
+    if(role!=='conductor')actor.artAttackAngle=actor.angle;
     this.event('skill',{role,echo});return true;
   }
   moveAlly(ghost,goal) {

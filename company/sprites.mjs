@@ -1,5 +1,6 @@
 import {FRAME} from '../content/math.mjs';
 import {ROLES} from './roles.mjs';
+import {prepareAttackArt} from './attack-art.mjs';
 
 const roles=Object.keys(ROLES);
 const guardians=['boss','axle','observer','priestess','lord'];
@@ -8,6 +9,7 @@ let atlas;
 
 export function prepareCompanySprites(){
   if(atlas)return;
+  prepareAttackArt();
   atlas=new Image();
   atlas.src=new URL('../assets/company/battle-atlas.webp',import.meta.url);
 }
@@ -23,14 +25,23 @@ function paint(c,row,pose,x,y,face,scale,flash=false){
   return true;
 }
 
-export function drawCrewSprite(c,p,t,face,echo){
+const followThrough={blade:3.5,ward:4,chime:-1,weaver:1,smith:3,archer:-2,tide:4,conductor:1.5};
+export function drawCrewSprite(c,p,t,face,echo,reduced){
   const row=roles.indexOf(p.role);
   if(row<0)return false;
-  let pose=0;
-  if(t<p.artAttackUntil||p.flags&FRAME.swing)pose=3;
-  else if(p.flags&FRAME.dashing)pose=2;
+  let pose=0,x=p.x,y=p.y;
+  if(p.flags&FRAME.dashing)pose=2;
+  else if(t<p.artAttackUntil||p.flags&FRAME.swing){
+    // The old shield attack has a sword arc baked into the sprite.
+    pose=p.role==='ward'?1:3;
+    const angle=p.artAttackAngle??p.angle;
+    face=Math.cos(angle)<-.08?-1:1;
+    const progress=1-((p.artAttackUntil??t+9)-t)/9;
+    const push=reduced?0:followThrough[p.role]*Math.sin(Math.PI*Math.sqrt(Math.max(0,progress)));
+    x+=Math.cos(angle)*push;y+=Math.sin(angle)*push;
+  }
   else if(p.flags&FRAME.walking)pose=1+(Math.floor((t+(p.slot??0)*3)/6)%2);
-  return paint(c,row+(echo?roles.length:0),pose,p.x,p.y,face,.34);
+  return paint(c,row+(echo?roles.length:0),pose,x,y,face,.34);
 }
 
 export function drawGuardianSprite(c,e){

@@ -3,6 +3,13 @@
 const clips={
   swing:{gain:.105,gap:75,end:.23},
   heavy:{gain:.115,gap:90,offset:.038,end:.33},
+  'attack-ward':{gain:.85,gap:90,end:.36},
+  'attack-chime':{gain:.20,gap:95,end:.39},
+  'attack-weaver':{gain:.16,gap:80,end:.32},
+  'attack-smith':{gain:.135,gap:95,end:.36},
+  'attack-archer':{gain:.72,gap:75,end:.27},
+  'attack-tide':{gain:.115,gap:80,end:.35},
+  'attack-conductor':{gain:1.33,gap:85,end:.39},
   dash:{gain:.14,gap:100,end:.34},
   hit:{gain:.41,gap:62,end:.29},
   'hit-alt':{gain:.53,gap:62,end:.31},
@@ -111,7 +118,7 @@ export class CombatSounds {
   duck(ms){
     this.quietUntil=Math.max(this.quietUntil,performance.now()+ms);
   }
-  play(name,echo=false){
+  play(name,echo=false,accent=false){
     const {enabled,context}=this.audio;
     if(!this.room||!enabled||context?.state!=='running'||!Object.hasOwn(clips,name))return false;
     const now=performance.now();
@@ -126,15 +133,16 @@ export class CombatSounds {
     if(name==='hit')this.alternate=!this.alternate;
     if(clip.alert)this.duck(270);
     const level=clip.gain*(echo ? .58 : 1)*(now<this.quietUntil&&!clip.alert ? .52 : 1);
-    this.start(buffer,clip,level);
+    this.start(buffer,clip,accent?level*1.16:level,accent?.91:1);
     return true;
   }
-  start(buffer,clip,level){
+  start(buffer,clip,level,rate=1){
     const {context,master}=this.audio;
     const source=context.createBufferSource(),gain=context.createGain();
     const at=context.currentTime,offset=clip.offset??0;
-    const duration=Math.min(clip.end??buffer.duration,buffer.duration)-offset;
+    const duration=(Math.min(clip.end??buffer.duration,buffer.duration)-offset)/rate;
     source.buffer=buffer;
+    source.playbackRate.value=rate;
     gain.gain.setValueAtTime(0,at);
     gain.gain.linearRampToValueAtTime(level,at+.001);
     gain.gain.setValueAtTime(level,at+duration-.035);
@@ -143,6 +151,6 @@ export class CombatSounds {
     const voice={source,gain};
     this.voices.add(voice);
     source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();};
-    source.start(at,offset,duration);
+    source.start(at,offset,duration*rate);
   }
 }

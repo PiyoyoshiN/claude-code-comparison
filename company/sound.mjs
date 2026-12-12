@@ -8,6 +8,12 @@ export class CompanyAudio extends BelfryAudio {
     this.samples=new Map();
     this.lastPlayed=new Map();
   }
+  playEvent(event){
+    const {type,role}=event;
+    if(role&&role!=='blade'&&(type==='swing'||type==='heavy')&&
+      this.combat.play('attack-'+role,false,type==='heavy'))return;
+    super.playEvent(event);
+  }
   prepare(names){
     if(!this.enabled||!this.context)return;
     this.combat.prepare(names);

@@ -8,7 +8,9 @@ export const initialSettings={position:4,role:'blade',allies:[],secondHalf:false
 const sounds={
   hit:'命中 Ⅰ','hit-alt':'命中 Ⅱ','heavy-hit':'強撃の命中','echo-hit':'残響の命中',
   guard:'敵のガード','ward-hit':'護りの陣で防御',hurt:'被弾',kill:'敵の撃破',
-  swing:'通常攻撃',heavy:'強撃',dash:'回避',crosscut:'交差斬り',projectile:'敵弾の発射',
+  swing:'剣士・通常攻撃',heavy:'剣士・強撃',
+  ...Object.fromEntries(Object.entries(ROLES).filter(([id])=>id!=='blade').map(([id,r])=>['attack-'+id,r.name+'・通常攻撃'])),
+  dash:'回避',crosscut:'交差斬り',projectile:'敵弾の発射',
   'ally-down':'残響の離脱','ally-return':'魂灯からの復帰',relic:'遺物の装備',
   blade:ROLES.blade.skill,ward:ROLES.ward.skill,chime:ROLES.chime.skill,weaver:ROLES.weaver.skill,
   'phase-tower':'零時の番鐘・後半','phase-forge':'大歯車の番人・後半',

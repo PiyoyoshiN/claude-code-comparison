@@ -21,7 +21,7 @@ export function castSkill(b,actor,stats,echo) {
   }else if(role==='archer'){
     for(const offset of [-.17,0,.17]){
       b.waves.push({x,y,angle:angle+offset,distance:0,range:Math.max(range,stats.reach),
-        heavy:true,damage:stats.power+1,echo,touched:new Set(),dead:false,tint:ROLES.archer.color});
+        heavy:true,damage:stats.power+1,echo,touched:new Set(),dead:false,role,tint:ROLES.archer.color});
     }
   }else if(role==='conductor'){
     for(const member of b.party()){

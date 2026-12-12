@@ -4,6 +4,7 @@ import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
 import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
+import {drawAttack,drawWave} from './company/attack-art.mjs';
 import {drawClock} from './company/clock.mjs';
 import {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES} from './content/field-guide.mjs';
 import {consumeTicks} from './mechanics/eater.mjs';
@@ -153,7 +154,7 @@ function blade(c,x,y,a,echo) {
   line(c,3,-.5,14,-.5,echo?pale:light,.7);line(c,1,-3,1,3,echo?'#3fa896':'#c0813e',1.6);
   line(c,-3,0,0,0,'#675b4a',1.8);c.restore();
 }
-function fighter(c,p,t,echo,appearance=1,iframes=0) {
+function fighter(c,p,t,echo,appearance=1,iframes=0,reduced=false) {
   if (!p) return;
   const x=Math.round(p.x), y=Math.round(p.y), face=Math.cos(p.angle) < -.08 ? -1 : 1;
   const moving=p.flags&FRAME.walking, dash=p.flags&FRAME.dashing;
@@ -170,7 +171,7 @@ function fighter(c,p,t,echo,appearance=1,iframes=0) {
       line(c,x-Math.cos(p.angle)*d,y-6+j,x-Math.cos(p.angle)*(d+6),y-6+j,echo?'#68cbb0aa':'#ecca8caa',1);
     }
   }
-  if(p.role&&drawCrewSprite(c,p,t,face,echo)){
+  if(p.role&&drawCrewSprite(c,p,t,face,echo,reduced)){
     companyIndicators(c,p,x,y,echo,35);
     if(!echo&&iframes>35)diamond(c,x,y-37,1.4,color);
     c.restore();return;
@@ -391,6 +392,7 @@ function crescent(c,x,y,a,r,extent,width,color) {
   poly(c,points,color);
 }
 function effects(c,f,reduced=false) {
+  if(f.type==='attack'||(f.type==='hit'&&f.role))return drawAttack(c,f,reduced);
   const k=1-f.left/f.duration, x=f.x,y=f.y,echo=f.echo;
   const ink=echo?mint:gold,hi=echo?pale:light;
   c.save(); c.globalAlpha=clamp((1-k)*1.5,0,1);
@@ -659,7 +661,7 @@ export class Renderer {
     }});
     for(const g of b.echoes){
       if(g.build){
-        if(g.pose)stack.push({y:g.pose.y-.25,draw:()=>fighter(c,g.pose,t,true,.92,g.pose.inv)});
+        if(g.pose)stack.push({y:g.pose.y-.25,draw:()=>fighter(c,g.pose,t,true,.92,g.pose.inv,this.reduced)});
         continue;
       }
       const p=rew?g.tape.at(replayTick):g.pose;
@@ -672,9 +674,10 @@ export class Renderer {
         if(last)stack.push({y:last.y,draw:()=>fighter(c,last,t,true,.65*(1-(replayTick-g.tape.length)/20))});
       }
     }
-    stack.push({y:player.y+.1,draw:()=>fighter(c,player,replayTick,rew && k>.48,1,rew?0:b.player.inv)});
+    stack.push({y:player.y+.1,draw:()=>fighter(c,player,replayTick,rew && k>.48,1,rew?0:b.player.inv,this.reduced)});
     stack.sort((a,d)=>a.y-d.y); for(const s of stack)s.draw();
     for(const w of b.waves) {
+      if(w.role){drawWave(c,w,this.reduced);continue;}
       const col=w.tint||(w.echo?mint:gold);
       const a=w.angle, x=w.x,y=w.y-5;
       if(w.tint){
