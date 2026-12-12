@@ -7,7 +7,7 @@ import {contactReach} from './attacks.mjs';
 export {ROLES} from './roles.mjs';
 
 export const SAVE_KEY='afterbell.inheritance.v1';
-const gearIds=['edge','heart','reach','tempo','glide','split','fang','arc','brake','coil','ribbon','spine','heel','spring'];
+export const gearIds=['edge','heart','reach','tempo','glide','split','fang','arc','brake','coil','ribbon','spine','heel','spring'];
 const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+Object.values(build.relics).reduce((a,b)=>a+b,0);

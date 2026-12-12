@@ -6,6 +6,17 @@ import {TOWERS} from '../content/towers.mjs';
 import {RELICS,LEGACY,setsFor} from '../content/relics.mjs';
 import {battleFor,freshMeta,createExpedition,measure,reward,visit,readSave,exportMetrics} from '../ui/progress.mjs';
 import {solveRoom} from './campaign-inputs.mjs';
+import {setPreview} from '../ui/relics.mjs';
+
+test('reward preview counts distinct equipped relics and matches the set threshold',()=>{
+  const relics={edge:2,tempo:1,reach:0,heart:1};
+  assert.match(setPreview(relics,'edge'),/2 \/ 3種/);
+  assert.match(setPreview(relics,'reach'),/刃が3種揃う　攻撃の威力＋1/);
+  assert.equal(setsFor(relics).blade,false);
+  relics.reach=1;
+  assert.equal(setsFor(relics).blade,true);
+  assert.equal(setPreview(relics,'arc'),'刃の揃い発動中');
+});
 
 test('thirty rooms, all three forms and the ending through recorded player inputs',async t=>{
   const meta=freshMeta();

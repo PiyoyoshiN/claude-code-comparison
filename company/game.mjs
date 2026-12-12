@@ -5,7 +5,11 @@ import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {RELICS} from '../content/relics.mjs';
+import {RELICS,FAMILIES,setsFor,SET_EFFECTS} from '../content/relics.mjs';
+import {renderMap,mapDetails,report,companyNotes,gearList,gearPreview} from './journal.mjs';
+import {prepareHud,renderHud} from './hud.mjs';
+import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
+import {relicIcon} from '../ui/relics.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,practice,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,adoptGuardianRole,loot,advanceRoom,readExpedition} from './campaign.mjs';
@@ -24,6 +28,7 @@ try{
 const audio=new CompanyAudio(sound);
 const cover=el('living-cover'),motion=el('cover-motion');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const touchLayout=matchMedia('(pointer: coarse), (max-width: 780px)');
 let triedCover=false;
 motion.hidden=!cover.canPlayType('video/mp4');
 function playCover(){
@@ -46,7 +51,6 @@ let run=null,battle=null,trial=false,screen='',previous=0,debt=0,signalUntil=0;
 const keys=new Set(),pointerButtons=new Set();
 let stickId=null,joyX=0,joyY=0,mouseId=null,mousePoint=null,attackEdge=false,dashEdge=false,skillEdge=false;
 const two=n=>String(n).padStart(2,'0');
-const mark=(name,color)=>'<canvas data-icon="'+name+'" data-ink="'+color+'" aria-hidden="true"></canvas>';
 const btn=(action,label,kind='glass-action')=>'<button class="'+kind+'" data-action="'+action+'">'+label+'</button>';
 const paint=(root=document)=>root.querySelectorAll('canvas[data-icon]').forEach(c=>icon(c,c.dataset.icon,c.dataset.ink));
 const heading=(kicker,title)=>'<p class="dialog-kicker">'+kicker+'</p><h2 id="dialog-heading">'+title+'</h2>';
@@ -92,11 +96,16 @@ function dismiss(){
   if(dialog.open)dialog.close();
   screen='';resetInput();previous=performance.now();debt=0;
 }
+let returnToPause=false;
 function show(name,html){
+  returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
+  dialog.dataset.screen=name;
   screen=name;resetInput();audio.setMusicPlaying(false);cover.pause();
-  panel.innerHTML=html;paint(panel);
+  const close=['journal','guide','roster','codex','start','help','map','pause','fresh'].includes(name);
+  panel.innerHTML=html+(close?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
+  paint(panel);
   if(!dialog.open)dialog.showModal();
-  dialog.scrollTop=0;panel.querySelector('button')?.focus({preventScroll:true});
+  dialog.scrollTop=0;(panel.querySelector('[autofocus]')||panel.querySelector('button'))?.focus({preventScroll:true});
 }
 function tell(message,duration=2250){
   el('signal').textContent=message;el('signal').hidden=false;signalUntil=performance.now()+duration;
@@ -104,13 +113,38 @@ function tell(message,duration=2250){
 function home(){
   dismiss();run=null;battle=null;trial=false;field.hidden=true;landing.hidden=false;
   document.body.classList.remove('in-field');audio.beginFloor(null);
+  document.querySelector('.company-bar nav').append(el('sound'),el('fullscreen'));
+  renderMap(saved);paint(el('route'));
   if(debug){openDebug();return;}
   autoCover();
   const resume=saved&&saved.phase!=='won';
-  el('depart').innerHTML=(resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める')+' <b aria-hidden="true">→</b>';
-  el('saved-note').hidden=!saved;
-  if(saved)el('saved-note').textContent=(saved.phase==='won'?'前回の遠征　全30室踏破':'中断記録　'+currentRoom(saved).name)+
-    ' ・ 出撃残響 '+fieldCompany(saved).length+'人 ・ 解放職 '+availableRoles(saved.mastery).length+'/8';
+  el('depart').innerHTML='<i class="gem bell"></i>'+(resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める')+'<b aria-hidden="true">→</b>';
+  el('saved-note').parentElement.hidden=!saved;
+  el('fresh').hidden=!resume;
+  if(saved)el('saved-note').textContent=resume?two(saved.position+1)+'室　'+currentRoom(saved).name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放';
+}
+function journal(){
+  show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+gearList(saved?.phase==='inherit'?{}:saved?.relics)+
+    actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+
+      (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
+}
+function area(index){
+  const links=TOWERS.map((t,i)=>'<button data-area="'+i+'" aria-pressed="'+(index===i)+'">'+t.short+'</button>').join('');
+  show('map',heading('全5地域・30室','遠征の道のり')+'<div class="area-tabs">'+links+'</div>'+
+    mapDetails(saved,index)+actions(btn('home','タイトルへ','glass-action')));
+  panel.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+}
+function fresh(){
+  if(!saved||saved.phase==='won'){chooseFirst();return;}
+  show('fresh',heading('遠征のやり直し','最初の部屋から登りますか？')+
+    copy('次の画面で職を選ぶと、今の遠征と残響の記録を置き換えます。解放した職は引き継ぎます。')+
+    actions(btn('home','戻る')+btn('choose-first','職を選ぶ','gold-action')));
+}
+function guide(){
+  const region=currentRoom(run||saved||{position:0}).tower;
+  show('guide',heading('鐘守の手帳','魔物手帳')+guidePages(region,companyNotes)+
+    actions(btn('back',field.hidden?'タイトルへ':'一時停止に戻る')));
+  bindFieldGuide(panel,companyNotes);
 }
 function openDebug(){
   const inBattle=battle?.phase==='active';
@@ -144,11 +178,13 @@ function equipment(build){
   return list.length?list.join('・'):'初期装備';
 }
 function roleChoices(mastery){
-  return '<div class="choices">'+availableRoles(mastery).map(id=>{
-    const r=ROLES[id];
-    const s=lifeStats({role:id,relics:{},vigor:0});
+  const roles=availableRoles(mastery);
+  return '<div class="choices role-grid" style="--columns:'+Math.min(4,roles.length)+'">'+roles.map(id=>{
+    const r=ROLES[id],s=lifeStats({role:id,relics:{},vigor:0});
     return '<button class="choice-btn role-choice" data-role="'+id+'" style="--ink:'+r.color+'">'+portrait(id)+
-      '<span><strong>'+r.name+'<b>体力 '+s.hp+'　攻撃 '+s.power+'</b></strong><small>'+r.tactic+'</small><small>'+r.skill+'　'+r.ability+'</small></span></button>';
+      '<span class="role-body"><strong>'+r.name+'</strong><span class="role-numbers"><i class="gem ruby"></i>体力 '+s.hp+
+      '　攻撃 '+s.power+'　射程 '+Math.round(s.reach)+'</span><small>'+r.tactic+'</small>'+
+      '<b>'+r.skill+'</b><small>'+r.ability+'</small></span></button>';
   }).join('')+'</div>';
 }
 function buildCard(build,label){
@@ -157,7 +193,7 @@ function buildCard(build,label){
     ' <b>Lv.'+lifeLevel(build)+'</b></strong><small>'+statLine(s)+'</small><em>'+equipment(build)+'</em></div></div>';
 }
 function chooseFirst(){
-  show('start',heading('遠征の支度','最初の武器を選ぶ')+copy('最初はひとり。倒れた命は残響になり、各職で最も育った一人が一緒に戦います。')+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
+  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'最初はひとり。倒れた鐘守は、装備と技を引き継いだ仲間になります。')+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
 function codex(){
   const open=availableRoles(saved?.mastery||0);
@@ -184,7 +220,7 @@ function showResult(){
     show('debug-end',heading('戦闘テスト',battle.phase==='clear'?'部屋をクリア':'戦闘終了')+
       copy(currentRoom(run).name+'　／　'+roleName(run)+'　／　残響 '+run.company.length+'人')+
       actions(btn('debug-retry','同じ条件で再戦','gold-action')+btn('debug-settings','検証設定へ')+
-        '<a class="plain-action" href="./inheritance.html">通常版へ</a>'));
+        '<a class="plain-action" href="./index.html">通常版へ</a>'));
     return;
   }
   if(trial){
@@ -204,15 +240,16 @@ function showResult(){
   }else if(run.phase==='reward'){
     const room=currentRoom(run),options=loot(run);
     const choices=options.map(id=>{
-      const item=RELICS[id];
-      return '<button class="choice-btn" data-item="'+id+'">'+mark(item.mark,'#eacb89')+
-        '<span><strong>'+item.name+'</strong><small>'+item.desc+'</small></span></button>';
+      const item=RELICS[id],level=run.relics[id]||0;
+      return '<button class="choice-btn" data-item="'+id+'">'+relicIcon(id)+
+        '<span><strong>'+item.name+'</strong><b>'+(level?'Lv.'+level+' → '+(level+1):'新規')+'</b>'+
+        '<small>'+item.desc+'</small><small class="set-info">'+gearPreview(run.relics,id)+'</small></span></button>';
     }).join('')||btn('rest','次の部屋へ','gold-action');
     show('reward',heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':'区画を踏破した')+
       (room.guardian?unlockBanner(run):'')+
-      copy('今の'+roleName(run)+'が持つ遺物を一つ選んで、'+ROOMS[run.position+1].name+'へ。')+
+      copy((options.length?roleName(run)+'の遺物をひとつ選択　／　':'')+'次の部屋　'+ROOMS[run.position+1].name)+
       (run.bonus?'<p class="inherit-note">無倒で3室踏破　この命の最大体力 +1</p>':'')+
-      '<div class="choices">'+choices+'</div>'+actions(btn('home','ここで中断','plain-action')));
+      '<div class="choices relic-choices">'+choices+'</div>'+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
     show('won','<div class="return-scene">'+heading('全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
@@ -220,30 +257,11 @@ function showResult(){
       unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
   }
 }
-function renderHud(){
-  const p=battle.player,s=battle.stats,role=ROLES[p.role];
-  el('hp').textContent=p.hp+' / '+s.hp;document.querySelector('.hp-meter i').style.transform='scaleX('+p.hp/s.hp+')';
-  el('foes').textContent=two(battle.remaining);
-  const alive=battle.echoes.filter(g=>g.pose).length,recall=battle.recall;
-  el('allies').textContent=alive+' / '+battle.echoes.length+'人';
-  const lamp=el('lantern-status');
-  lamp.hidden=alive===battle.echoes.length||recall.used;
-  if(!lamp.hidden){
-    const text=recall.target?roleName(recall.target.build)+'を呼び戻し中':'魂灯の輪へ';
-    if(lamp.textContent!==text)lamp.textContent=text;
-  }
-  el('skill-time').textContent=p.skillCd?Math.ceil(p.skillCd/HZ)+'秒':'使用可';
-  el('touch-skill').textContent=p.skillCd?Math.ceil(p.skillCd/HZ)+'秒':role.skill;
-  const chief=battle.enemies.find(e=>e.major&&e.alive);
-  el('boss').hidden=!chief;
-  if(chief){
-    el('boss').classList.toggle('appearing',battle.age<145);
-    el('boss-name').textContent=chief.name;el('boss').querySelector('i').style.transform='scaleX('+chief.hp/chief.maxHp+')';
-  }
-}
 function enter(message,joinedBuild){
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   cover.pause();prepareCompanySprites();
+  const tools=document.querySelector('.field-tools');
+  tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
   battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
   if(battle.echoes.length)prepareLanternArt();
@@ -252,10 +270,10 @@ function enter(message,joinedBuild){
   const room=currentRoom(run),role=ROLES[run.role];
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
-  el('region').textContent=(debug?'戦闘テスト':trial?'共闘の試遊':towerById[room.tower].name)+'　／　'+two(run.position+1)+' OF 30';
+  el('region').textContent=(debug?'戦闘テスト':trial?'共闘の試遊':towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
   el('player-name').textContent=lifeName(trial?1:run.company.length+1)+' '+role.name;
-  el('signal').hidden=true;renderer.resize();renderer.draw(battle);renderHud();
+  el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
   if(run.phase!=='battle'){showResult();return;}
   audio.wake();audio.beginFloor(sceneCue(),room);prepareAudio();
   canvas.focus({preventScroll:true});
@@ -268,7 +286,8 @@ function depart(){
   chooseFirst();
 }
 function startTrial(role='blade'){
-  trial=true;run=practice(role);enter(ROLES[role].name+'を操作。Eで'+ROLES[role].skill+'。');
+  trial=true;run=practice(role);
+  enter(ROLES[role].name+'を操作。'+(touchLayout.matches?'右下の星で':'Eで')+ROLES[role].skill+'。');
 }
 function roster(){
   const fielded=new Set(fieldCompany(run));
@@ -277,7 +296,7 @@ function roster(){
     copy('出撃残響 '+fielded.size+'人。各職の最高レベルが出撃し、同レベルなら新しい世代が引き継ぎます。')+
     '<div class="roster-list">'+buildCard(run,'操作中')+rows+'</div>'+
     (!rows?copy('最初に倒れたとき、この手帳に一人目が加わります。'):'')+
-    actions(btn('back',run.phase==='won'?'帰還の記録へ':'戦場へ戻る','gold-action')));
+    actions(btn('back',screen==='pause'?'一時停止に戻る':run.phase==='won'?'帰還の記録へ':'戦場へ戻る','gold-action')));
 }
 function help(){
   show('help',heading('操作と継承','遊び方')+copy('5地域30室。敵を倒して遺物を選び、最後の部屋の番人を目指します。')+
@@ -290,17 +309,24 @@ function help(){
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
 function pause(){
-  if(!active())return;
+  if(active())openPause();
+}
+function openPause(){
   if(debug){
     show('pause',heading('戦闘テスト','一時停止')+actions(btn('back','戦闘に戻る','gold-action')+
       btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
     return;
   }
-  show('pause',heading(trial?'試遊中':currentRoom(run).name,'一時停止')+
+  const sets=Object.entries(setsFor(run.relics)).filter(([,active])=>active)
+    .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
+  show('pause',heading(trial?'試遊中':two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
+    buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+gearList(run.relics)+
     copy(trial?'この一戦はいつでもやり直せます。':'中断すると、次はこの部屋の入口から再開します。')+
-    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('home','タイトルへ')));
+    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('home','タイトルへ','plain-action')));
 }
 function back(){
+  if(returnToPause){openPause();return;}
+  if(['start','codex','journal','map','fresh'].includes(screen)){home();return;}
   if(screen==='debug')audio.combat.stop();
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
@@ -351,7 +377,7 @@ function frame(time){
       debt-=1000/HZ;battle.tick(input());
       for(const event of battle.events)onEvent(event);
       audio.beat(battle.age,run.floor,battle.echoes.length);
-      if(battle.age%5===0||battle.phase!=='active')renderHud();
+      if(battle.age%3===0||battle.phase!=='active')renderHud(battle);
     }
     renderer.draw(battle);
   }else debt=0;
@@ -361,6 +387,12 @@ function frame(time){
 panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
   audio.wake();const {role,item,action,preview}=target.dataset;
+  if(target.dataset.area!==undefined){area(Number(target.dataset.area));return;}
+  if(action==='close'){back();return;}
+  if(action==='guide'){guide();return;}
+  if(action==='help'){help();return;}
+  if(action==='fresh'){fresh();return;}
+  if(action==='choose-first'){chooseFirst();return;}
   if(debug&&action==='debug-settings'){openDebug();return;}
   if(debug&&action==='debug-retry'){startDebug(debugSettings);return;}
   if(screen==='codex'&&preview&&Object.hasOwn(ROLES,preview)){startTrial(preview);return;}
@@ -368,7 +400,8 @@ panel.addEventListener('click',event=>{
     if(screen==='start'){
       run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0);trial=false;
     }else if(screen!=='inherit'||!succeedLife(run,role))return;
-    writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':'J長押しで攻撃。Eで'+ROLES[role].skill+'。',run.company.at(-1));
+    const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
+    writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[role].skill+'。',run.company.at(-1));
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');return;
   }
   if(action==='adopt'&&adoptGuardianRole(run)){writeCheckpoint();showResult();audio.play('pick');return;}
@@ -384,7 +417,25 @@ panel.addEventListener('click',event=>{
 });
 dialog.addEventListener('cancel',event=>{
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
-  event.preventDefault();if(['help','pause','roster'].includes(screen))back();else if(['start','codex'].includes(screen))home();
+  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex'].includes(screen))back();
+});
+el('route').onclick=e=>{
+  const button=e.target.closest('[data-area]');
+  if(button)area(Number(button.dataset.area));
+};
+el('journal').onclick=journal;el('bestiary').onclick=guide;el('fresh').onclick=fresh;
+const full=el('fullscreen');
+full.hidden=!document.fullscreenEnabled;
+full.onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{full.hidden=true;}
+  if(active())canvas.focus({preventScroll:true});
+};
+document.addEventListener('fullscreenchange',()=>{
+  full.title=document.fullscreenElement?'全画面を終了':'全画面表示';
+  full.setAttribute('aria-label',full.title);
 });
 el('depart').onclick=depart;el('trial').onclick=()=>startTrial();el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
 if(debug){
@@ -439,12 +490,14 @@ stick.onpointermove=e=>{if(e.pointerId===stickId)moveStick(e);};
 stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===stickId){stickId=null;joyX=0;joyY=0;stick.firstElementChild.style.transform='';}};
 for(const kind of ['attack','dash','skill']){
   const b=el('touch-'+kind);
-  b.onpointerdown=e=>{
-    if(!active())return;e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');pointerButtons.add(kind);
+  const trigger=()=>{
     if(kind==='attack')attackEdge=true;if(kind==='dash')dashEdge=true;if(kind==='skill')skillEdge=true;
   };
+  b.onpointerdown=e=>{
+    if(!active()||e.button!==0)return;
+    e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');pointerButtons.add(kind);trigger();
+  };
+  b.onclick=e=>{if(active()&&e.detail===0){trigger();canvas.focus({preventScroll:true});}};
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{pointerButtons.delete(kind);b.classList.remove('held');};
 }
-el('route').innerHTML=TOWERS.map((t,i)=>'<div class="route-stop">'+mark(t.mark,t.accent)+'<div><small>'+
-  ['01–05','06–11','12–17','18–23','24–30'][i]+'</small><strong>'+t.short+'</strong></div></div>').join('');
 paint();syncSound();home();requestAnimationFrame(frame);

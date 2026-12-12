@@ -34,10 +34,14 @@ const additions={
 };
 for(const [family,rows] of Object.entries(additions))for(const [id,name,desc] of rows)
   RELICS[id]={name,desc,family,mark:({blade:'edge',gear:'gear',echo:'ghost',bell:'bell'})[family],max:1};
-export function setsFor(r){
+export const SET_EFFECTS={blade:'攻撃の威力＋1',gear:'回避待ち時間−15%',echo:'残響の威力＋1',bell:'最大体力＋1'};
+export function familyCounts(r){
   const counts={blade:0,gear:0,echo:0,bell:0};
   for(const [id,n] of Object.entries(r))if(n&&RELICS[id])counts[RELICS[id].family]++;
-  return Object.fromEntries(Object.entries(counts).map(([id,n])=>[id,n>=3]));
+  return counts;
+}
+export function setsFor(r){
+  return Object.fromEntries(Object.entries(familyCounts(r)).map(([id,n])=>[id,n>=3]));
 }
 
 export function statsFor(run) {

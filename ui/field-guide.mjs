@@ -13,8 +13,8 @@ function specimen(kind){
   return '<span class="foe-sprite" aria-hidden="true" style="--row:'+FIELD_GUIDE[kind].row+'"></span>';
 }
 
-function entry(region,kind){
-  const page=FIELD_GUIDE[kind];
+function entry(region,kind,notes){
+  const page=notes[kind]||FIELD_GUIDE[kind];
   const rooms=ROOMS.filter(room=>room.tower===region&&room.foes.includes(kind));
   const backdrop=region==='tower'?'arena':region;
   return '<div class="specimen-plate" style="--landscape:url(./assets/'+backdrop+'.jpg)">'+
@@ -25,38 +25,40 @@ function entry(region,kind){
     '<details><summary>出現する部屋 <small>'+rooms.length+'</small></summary><p>'+rooms.map(r=>r.name).join('・')+'</p></details></div>';
 }
 
-function pages(region){
+function pages(region,notes){
   const kinds=speciesIn(region),first=kinds[0];
   return '<label class="field-select foe-select">魔物<select data-species>'+
     kinds.map(kind=>'<option value="'+kind+'">'+TYPES[kind].name+'</option>').join('')+'</select></label>'+
-    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first)+'</article>'+
+    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first,notes)+'</article>'+
     '<div class="foe-index" role="group" aria-label="魔物を選ぶ">'+kinds.map(kind=>
       '<button type="button" data-foe="'+kind+'" aria-pressed="'+(kind===first)+'">'+specimen(kind)+'<span>'+TYPES[kind].name+'</span></button>'
     ).join('')+'</div></div>';
 }
 
-export function fieldGuideHTML(region,inBattle){
-  return head('魔物手帳','book','鐘守の観察記録')+
-    '<section class="field-guide" style="--field-ink:'+towerById[region].accent+'">'+
+export function guidePages(region,notes=FIELD_GUIDE){
+  return '<section class="field-guide" style="--field-ink:'+towerById[region].accent+'">'+
     '<label class="field-select">出現地域<select data-region>'+TOWERS.map(t=>
       '<option value="'+t.id+'"'+(region===t.id?' selected':'')+'>'+t.name+'</option>'
-    ).join('')+'</select></label><div class="field-pages">'+pages(region)+'</div></section>'+
-    buttons(button('close',inBattle?'一時停止に戻る':'詰所に戻る'));
+    ).join('')+'</select></label><div class="field-pages">'+pages(region,notes)+'</div></section>';
 }
 
-export function bindFieldGuide(dialog){
+export function fieldGuideHTML(region,inBattle){
+  return head('魔物手帳','book','鐘守の観察記録')+guidePages(region)+buttons(button('close',inBattle?'一時停止に戻る':'詰所に戻る'));
+}
+
+export function bindFieldGuide(dialog,notes=FIELD_GUIDE){
   const guide=dialog.querySelector('.field-guide'),region=guide.querySelector('[data-region]');
   function selectFoe(kind){
     guide.querySelector('[data-species]').value=kind;
     for(const item of guide.querySelectorAll('[data-foe]')){
       item.setAttribute('aria-pressed',String(item.dataset.foe===kind));
     }
-    guide.querySelector('.field-entry').innerHTML=entry(region.value,kind);
+    guide.querySelector('.field-entry').innerHTML=entry(region.value,kind,notes);
   }
   guide.addEventListener('change',event=>{
     if(event.target===region){
       guide.style.setProperty('--field-ink',towerById[region.value].accent);
-      guide.querySelector('.field-pages').innerHTML=pages(region.value);
+      guide.querySelector('.field-pages').innerHTML=pages(region.value,notes);
     }
     if(event.target.matches('[data-species]'))selectFoe(event.target.value);
   });

@@ -37,6 +37,35 @@ async function testCampaign({rpc,evaluate,until,click,press,advance,action,value
     await rpc('Page.reload');await until("document.getElementById('start-label')?.textContent==='鐘守の詰所へ' && document.querySelector('#start canvas').width===24");
   }
   await restore(JSON.stringify({version:2,meta:{sound:false}}));
+  await click('start');await action('shelf');
+  const select=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  assert.equal(await value('dialog-title'),'遺物棚');
+  const catalog=await evaluate(`(async()=>{
+    const sheets=await Promise.all(['relics','relic-cabinets'].map(async file=>{
+      const img=new Image();img.src='./assets/'+file+'.png';await img.decode();return [img.width,img.height];
+    }));
+    const seen=new Set();
+    for(const family of ['blade','gear','echo','bell']){
+      document.querySelector('[data-family='+family+']').click();
+      for(const item of document.querySelectorAll('[data-inspect]'))seen.add(item.dataset.inspect);
+    }
+    return {sheets,total:seen.size};
+  })()`);
+  assert.deepEqual(catalog,{sheets:[[256,128],[640,256]],total:32});
+  await select('[data-family=echo]');await select('[data-inspect=shade]');
+  assert.equal(await evaluate("document.querySelector('[data-pack]')===null"),true);
+  await select('[data-family=bell]');await select('[data-inspect=heart]');await select('[data-pack=heart]');
+  assert.equal((await state()).meta.carry,'heart');
+  await snap('relic-shelf');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate("document.getElementById('dialog').scrollWidth===document.getElementById('dialog').clientWidth"));
+  await snap('relic-shelf-mobile');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false});
+  await action('close');assert.equal(await evaluate("document.getElementById('carry-choice').value"),'heart');
+  await rpc('Page.reload');await until("document.querySelector('#start canvas')?.width===24");
+  await click('start');await action('depart');assert.equal((await state()).slot.run.relics.heart,1);
+  await click('pause');await action('home');await action('close');
+  await restore(JSON.stringify({version:2,meta:{sound:false}}));
   await click('start');await action('field-guide');
   assert.equal(await value('dialog-title'),'魔物手帳');
   const allSpecies=await evaluate(`(()=>{
@@ -197,7 +226,7 @@ module.exports=async({rpc,evaluate,until,url,click,press})=>{
   await rpc('Page.addScriptToEvaluateOnNewDocument',{source:'('+harness.toString()+')()'});
   const desktop={width:1280,height:820,deviceScaleFactor:1,mobile:false};
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await rpc('Page.navigate',{url});await until("document.querySelector('.inherit-entry canvas')?.width===24");
+  await rpc('Page.navigate',{url:new URL('classic.html',url).href});await until("document.querySelector('.inherit-entry canvas')?.width===24");
   await until("document.fonts.check('700 24px Barlow Condensed') && document.querySelector('.cover')?.clientHeight>300");
   const advance=n=>evaluate('advance('+n+')');
   const state=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(saveKey)+'))');
@@ -206,12 +235,15 @@ module.exports=async({rpc,evaluate,until,url,click,press})=>{
   const snap=async(name)=>{if(!process.env.AFTERBELL_SCREENSHOTS)return;const artifact=await rpc('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(process.env.AFTERBELL_SCREENSHOTS,name+'.png'),Buffer.from(artifact.data,'base64'));};
   await snap('title');
   assert.equal(await evaluate("document.querySelector('#score-start')"),null);
-  assert.equal(await evaluate("document.querySelector('.inherit-entry').getAttribute('href')"),'./inheritance.html');
+  assert.equal(await evaluate("document.querySelector('.inherit-entry').getAttribute('href')"),'./index.html');
   if(interfaceOnly)await click('sound');
   await click('start');assert.equal(await value('dialog-title'),'鐘守の詰所');await snap('post');
   if(!interfaceOnly)await until('audioStarts.some(s=>s.offset===0)');
   await action('resume');assert.equal(await value('dialog-title'),'遺物をひとつ選ぶ');
   const migrated=await state();assert.equal(migrated.slot.run.seed,8744);assert.equal(migrated.slot.run.relics.edge,1);assert.equal(migrated.meta.bank,3);
+  assert.equal(await evaluate("document.querySelectorAll('[data-relic] .relic-sprite').length"),3);
+  assert.ok(await evaluate("[...document.querySelectorAll('[data-relic] em')].every(el=>el.textContent.includes('揃'))"));
+  await snap('relic-reward');
   await evaluate("document.querySelector('[data-relic]').click()");assert.equal(await value('floor-count'),'FLOOR 04 / 05');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});

@@ -59,7 +59,7 @@ export function formMarkup(inBattle){
       '</select></label><button type="button" class="glass-action" id="debug-listen">試聴</button></div>'+
     '<div class="panel-actions"><button class="gold-action" type="submit">この条件で開始</button>'+
     (inBattle?'<button class="glass-action" type="button" data-action="back">戦闘に戻る</button>':'')+
-    '<a class="plain-action" href="./inheritance.html">通常版へ</a></div></form>';
+    '<a class="plain-action" href="./index.html">通常版へ</a></div></form>';
 }
 
 export function bindForm(form,settings,start){

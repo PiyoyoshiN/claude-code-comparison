@@ -1,0 +1,82 @@
+import {ROOMS} from '../content/rooms.mjs';
+import {TOWERS} from '../content/towers.mjs';
+import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
+import {fieldCompany,currentRoom,gearIds} from './campaign.mjs';
+import {RELICS,FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
+import {relicIcon,setPreview} from '../ui/relics.mjs';
+import {clock} from '../ui/layout.mjs';
+
+const regions=TOWERS.map(t=>({...t,rooms:ROOMS.filter(room=>room.tower===t.id)}));
+// These enemies have different attacks when the echoes act independently.
+export const companyNotes={
+  eater:{attacks:'噛みつき',tell:'近くの鐘守や残響に寄り、足を止めて噛みつく。',counter:'足元に赤い扇が出たら距離を取ろう。仲間を狙っているときは横から攻撃できる。'},
+  greater:{attacks:'噛みつき',tell:'刻盤を抱えた時喰いの大物。間合いに入ると正面に噛みつく。',counter:'通常の時喰いより体力が多い。残響と挟み、狙われた側が一歩退こう。'},
+  shade:{attacks:'突進・薙ぎ払い',tell:'赤い帯に沿って突進し、次は正面を大きく薙ぎ払う。',counter:'突進を横へかわそう。次の赤い扇の外から背後に回り込める。'}
+};
+const two=n=>String(n).padStart(2,'0');
+const progress=save=>!save?0:save.position+Number(['reward','won'].includes(save.phase));
+const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
+export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
+
+const collections=Object.keys(FAMILIES).map(family=>({
+  family,items:gearIds.filter(id=>RELICS[id].family===family)
+})).filter(group=>group.items.length);
+
+export function gearPreview(owned,id){
+  const {family,max}=RELICS[id];
+  if(collections.find(group=>group.family===family).items.length>=3)return setPreview(owned,id);
+  return FAMILIES[family]+'の遺物　Lv.'+((owned[id]||0)+1)+' / '+max;
+}
+
+export function gearList(owned={}){
+  const groups=collections.map(({family,items})=>{
+    const count=items.filter(id=>owned[id]).length;
+    const effect=items.length<3?'':(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family];
+    return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
+      items.map(id=>{
+        const item=RELICS[id];
+        return '<div class="gear-entry">'+relicIcon(id)+'<div><strong>'+item.name+'</strong>'+
+          (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+'<small>'+item.desc+'</small></div></div>';
+      }).join('')+'</section>';
+  }).join('');
+  return '<details class="gear-list"><summary>共闘の遺物　全'+gearIds.length+'種</summary>'+groups+'</details>';
+}
+
+export function renderMap(save){
+  const done=progress(save);
+  const current=save&&save.phase!=='won'?save.position:save?-1:0;
+  document.getElementById('progress').textContent=done+' / '+ROOMS.length+' 室踏破';
+  document.getElementById('record-depth').textContent=save?status(save):'';
+  document.getElementById('route').innerHTML=regions.map((t,i)=>{
+    const a=t.rooms[0].index,b=t.rooms.at(-1).index;
+    const here=current>=a&&current<=b;
+    const state=done>b?'踏破':here?save?'現在地':'出発地':'';
+    return '<button class="route-stop landscape" data-area="'+i+'" style="'+scene(t.id)+'" '+
+      (here?'aria-current="step"':'')+'><span class="route-range">'+two(a+1)+' – '+two(b+1)+'</span>'+
+      '<span class="stop-name"><canvas data-icon="'+t.mark+'" data-ink="'+t.accent+'" aria-hidden="true"></canvas>'+
+      '<strong>'+t.short+'</strong></span>'+(state?'<small>'+state+'</small>':'')+'</button>';
+  }).join('');
+}
+
+export function mapDetails(save,index){
+  const region=regions[index],done=progress(save);
+  const job=GUARDIAN_JOBS.find(j=>j.tower===region.id);
+  const cards=region.rooms.map(room=>{
+    const here=save&&save.position===room.index&&save.phase!=='won';
+    const label=here?status(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
+    return '<li '+(here?'aria-current="step"':'')+'><b>'+two(room.index+1)+'</b><span>'+room.name+'</span><em>'+label+'</em></li>';
+  }).join('');
+  return '<div class="atlas-banner landscape" style="'+scene(region.id)+'"><span>第'+(index+1)+'地域</span>'+
+    '<h3>'+region.name+'</h3></div><ol class="room-list">'+cards+'</ol>'+
+    '<p class="region-reward"><i class="gem bell"></i>'+job.boss+'を倒すと、'+ROLES[job.role].name+'が解放されます。</p>';
+}
+
+export function report(save){
+  const stats=[['踏破した部屋',progress(save)+' / '+ROOMS.length],['解放した職',availableRoles(save?.mastery||0).length+' / 8'],
+    ['出撃残響',(save?fieldCompany(save).length:0)+'人'],['戦闘時間',clock(save?.ticks||0)]];
+  const current=save?currentRoom(save):ROOMS[0];
+  const note=save?status(save)+'　／　'+(save.company.length+Number(save.phase!=='inherit'))+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
+  return '<div class="atlas-banner landscape" style="'+scene(current.tower)+'"><span>'+note+'</span><h3>'+
+    two(current.index+1)+'　'+current.name+'</h3></div><dl class="record-grid">'+stats.map(([key,n])=>'<div><dt>'+key+'</dt><dd>'+n+'</dd></div>').join('')+
+    '</dl>'+(save?'<p class="panel-copy">討伐 '+save.kills+'体　うち残響が倒した敵 '+save.echoKills+'体</p>':'');
+}

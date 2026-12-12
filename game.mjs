@@ -3,10 +3,11 @@ import { Renderer, icon } from './art.mjs';
 import { BelfryAudio } from './audio.mjs';
 import {roomFor,capFor} from './content/rooms.mjs';
 import {towerById,TOWERS,isOpen} from './content/towers.mjs';
-import {FAMILIES,setsFor} from './content/relics.mjs';
+import {FAMILIES,setsFor,SET_EFFECTS} from './content/relics.mjs';
 import {SAVE_KEY,loadSave,createExpedition,battleFor,fallenTapes,leaveEcho,retryCheckpoint,measure,reward,visit,exportMetrics} from './ui/progress.mjs';
 import {postHTML,recordsHTML,settingsHTML} from './ui/post.mjs';
 import {fieldGuideHTML,bindFieldGuide} from './ui/field-guide.mjs';
+import {relicIcon,setPreview,shelfHTML,bindShelf} from './ui/relics.mjs';
 import {objective,mechanismTitle} from './ui/mechanisms.mjs';
 import {FORM_NAMES} from './mechanics/chorus.mjs';
 import {fallHTML,MemoryReplay} from './ui/last-moments.mjs';
@@ -226,30 +227,28 @@ function updateHUD(force=false) {
 }
 const closeButton='<button class="close-dialog" data-action="close" aria-label="閉じる">×</button>';
 function guideHTML(){
-  return head('遊び方','book')+'<p class="lead">詰所から塔に出発し、番人を倒す。R長押しで今の動きを残響に託せる。本編で倒れたら、その場で残響と再挑戦するか、時晶を持って帰還する。</p>'+
+  return head('遊び方','book')+'<p class="lead">詰所から塔に出発し、番人を倒す。R長押しで今の動きを残響に託せる。塔で倒れたら、その場で残響と再挑戦するか、時晶を持って帰還する。</p>'+
     '<div class="ghost-tip">青緑の残響は、過去のあなた。前回と同じ時刻・位置・向きで斬り、敵を引きつける。記録の終点で消え、次の巻き戻しでまた現れる。</div>'+
     '<div class="guide-list"><div><b>移動</b><kbd>WASD</kbd> / 矢印キー / 左スティック</div>'+
     '<div><b>斬撃</b><kbd>J</kbd> / 斬撃ボタンを長押しで自動照準。マウス長押しでその方向を狙う。</div>'+
     '<div><b>回避</b><kbd>SPACE</kbd> / 回避ボタン。短い間、敵の攻撃をすり抜ける。</div>'+
-    '<div><b>交差斬り（本編）</b>青緑の残響に向かって回避。すれ違うと二人の刃が周囲の敵を斬り、近くの弾を消す。</div>'+
+    '<div><b>交差斬り</b>青緑の残響に向かって回避。すれ違うと二人の刃が周囲の敵を斬り、近くの弾を消す。</div>'+
     '<div><b>任意に巻き戻す</b><kbd>R</kbd> / 砂時計ボタンを少し長押し。生きている間も残響を作れる。</div></div>'+
     '<p>二つの時盤を残響と同時に踏むと、衝撃波が敵全体を襲う。各巻き戻しにつき一度だけ発動する。</p>'+
     '<p>一部の部屋は、仕掛けを解いて残敵を倒すと次の機構に切り替わる。作動済みの機構は巻き戻しても開いたまま。倒れた部屋を訪ね直すと、前回の自分も参戦する。</p>'+
-    '<p>本編の残響枠は最初3体、永久刻印で最大5体。枠がいっぱいなら最古の録音が入れ替わる。遺物は同じ系統を3種類集めると追加効果。斬撃は3撃目が強撃。踏破すると体力が全回復し、遺物をひとつ選べる。残響は記録したフロアで共闘する。</p>'+
-    '<h3 class="subheading">外伝「残響の譜」</h3><p>鐘の輪に入って斬撃を続けると音が残る。そのまま巻き戻し、前の鐘を残響に任せて別の鐘を鳴らそう。鐘ごとに一人の奏者が必要。音が消える前に全員の演奏が重なれば成功。音声オフでも、輪の光と画面右上の数で確かめられる。</p>'+
+    '<p>残響枠は最初3体、永久刻印で最大5体。枠がいっぱいなら最古の録音が入れ替わる。遺物は同じ系統を3種類集めると追加効果。斬撃は3撃目が強撃。踏破すると体力が全回復し、遺物をひとつ選べる。残響は記録したフロアで共闘する。</p>'+
     '<p class="muted-note">Escで一時停止。フロア到達・巻き戻し・遺物選択時に自動保存。再開地点はそのフロアの入口。</p>'+buttons(button('close','戻る',true));
 }
 function relicHTML(){
   const cards=choicesFor(run).map((id,i)=>{
-    const d=RELICS[id];return '<button class="relic-card" data-relic="'+id+'">'+badge(d.mark)+'<b>'+d.name+'</b><span>'+FAMILIES[d.family]+' ／ '+d.desc+'</span><small>選択　'+(i+1)+'</small></button>';
+    const d=RELICS[id];return '<button class="relic-card" data-relic="'+id+'">'+relicIcon(id)+'<b>'+d.name+'</b><span>'+d.desc+'</span><em>'+setPreview(run.relics,id)+'</em><small>選択　'+(i+1)+'</small></button>';
   }).join('');
   return head('遺物をひとつ選ぶ','gem','第'+(run.floor+1)+'層「'+battle.room.name+'」踏破')+
     '<p>今回の部屋　'+(run.lastRank?'ランク '+run.lastRank:'補助あり')+'。次の層では体力が全回復する。選んだ遺物は、今回の探索が終わるまであなたと残響を強化する。</p><div class="relic-grid">'+cards+'</div>';
 }
 function pauseHTML(){
   const owned=Object.entries(run.relics).filter(([,n])=>n>0);
-  const effects={blade:'全斬撃の威力＋1',gear:'回避待ち時間−15%',echo:'残響の威力＋1',bell:'最大体力＋1'};
-  const active=Object.entries(setsFor(run.relics)).filter(([,on])=>on).map(([id])=>FAMILIES[id]+'の揃い　'+effects[id]);
+  const active=Object.entries(setsFor(run.relics)).filter(([,on])=>on).map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
   return head('一時停止','pause',locationName()+'「'+battle.room.name+'」')+
     stats([[clock(battle.age),'今回の時間'],[battle.tapes.length,'この層の残響'],[run.echoKills,'残響による撃破'],...(battle.crosscut?[[run.crosscuts,'遠征中の交差斬り']]:[])])+
     (owned.length?'<div class="perks">'+owned.map(([id,n])=>'<span>'+RELICS[id].name+(n>1?' ×'+n:'')+'</span>').join('')+'</div>':'')+
@@ -262,19 +261,20 @@ function endHTML(){
   return head(towerById[run.tower].name+' 踏破','bell')+'<p class="lead">'+(run.tower==='tower'?'番鐘は止まった。それでも地下から鐘の音が返ってくる。':battle.room.inscription)+'</p><div class="ghost-tip">習得　'+towerById[run.tower].skill+' ／ 次の塔への道が開いた。</div>'+buttons(button('post','鐘守の詰所へ',true));
 }
 function showDialog(name) {
-  if(!['post','settings','records','field-guide','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
+  if(!['post','settings','records','field-guide','shelf','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
   clearInput();frameDebt=0;memoryReplay=null;
   if(!modal)returnFocus=document.activeElement;
-  modal=name;dialog.classList.toggle('wide',['post','choice','records','field-guide'].includes(name));
+  modal=name;dialog.classList.toggle('wide',['post','choice','records','field-guide','shelf'].includes(name));
   dialog.classList.toggle('fall-dialog',name==='fallen');
-  const dismissible=['pause','help','records','settings','post','field-guide','depart-confirm','replace'].includes(name);
+  const dismissible=['pause','help','records','settings','post','field-guide','shelf','depart-confirm','replace'].includes(name);
   let content='';
   if(name==='help')content=guideHTML();
   else if(name==='records')content=recordsHTML(meta);
   else if(name==='post')content=postHTML(meta,slots.tower,selectedTower,startRoom);
   else if(name==='field-guide')content=fieldGuideHTML(view==='battle'?run.tower:selectedTower,view==='battle');
+  else if(name==='shelf')content=shelfHTML(meta);
   else if(name==='settings')content=settingsHTML(meta);
-  else if(name==='depart-confirm')content=head('新しい遠征','loop')+'<p>進行中の本編の中断記録を置き換える。時晶・近道・刻印は引き継ぐ。</p>'+buttons(button('back','戻る'),button('depart-fresh','出発する',true));
+  else if(name==='depart-confirm')content=head('新しい遠征','loop')+'<p>行動再生版の中断記録を置き換える。時晶・近道・刻印は引き継ぐ。</p>'+buttons(button('back','戻る'),button('depart-fresh','出発する',true));
   else if(name==='fallen')content=fallHTML(battle,slots.tower);
   else if(name==='pause')content=pauseHTML();
   else if(name==='choice')content=relicHTML();
@@ -284,6 +284,7 @@ function showDialog(name) {
   dialog.innerHTML=(dismissible?closeButton:'')+content;
   layer.hidden=false;paintIcons(dialog);
   if(name==='field-guide')bindFieldGuide(dialog);
+  if(name==='shelf')bindShelf(dialog,meta,id=>{meta.carry=id;persist();});
   if(name==='fallen'){
     memoryReplay=new MemoryReplay(dialog,battle,renderer,performance.now());
     dialog.querySelector('[data-action="retry-here"]').focus({preventScroll:true});
@@ -294,9 +295,10 @@ let helpFromPause=false;
 function closeDialog() {
   if(!modal || ['choice','end','fallen'].includes(modal))return;
   if(modal==='post'){showTitle();return;}
-  if(modal==='field-guide'){
+  if(modal==='field-guide'||modal==='shelf'){
+    const action=modal;
     showDialog(view==='post'?'post':'pause');
-    dialog.querySelector('[data-action="field-guide"]').focus({preventScroll:true});
+    dialog.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
     return;
   }
   if(view==='post'){showDialog('post');return;}
@@ -346,6 +348,7 @@ dialog.addEventListener('click',e=>{
     case 'back': if(view==='post')showDialog('post');else closeDialog();break;
     case 'post-records': showDialog('records');break;
     case 'field-guide': showDialog('field-guide');break;
+    case 'shelf': showDialog('shelf');break;
     case 'settings': showDialog('settings');break;
     case 'assist': meta.assist=!meta.assist;persist();showDialog('settings');break;
     case 'inverse': if(meta.ending)meta.inverse=!meta.inverse;persist();showDialog('settings');break;
