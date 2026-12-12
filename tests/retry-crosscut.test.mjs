@@ -42,7 +42,6 @@ test('sealed bosses resist crosscuts, and walking, a shared spawn or a disappear
   const expired=new Battle(newRun(24),[short]);expired.tick();assert.equal(dashRight(expired).length,0);
   const jumping=new Tape();jumping.add(45,208,0,0);jumping.add(390,208,0,0);
   const guest=new Battle(newRun(24),[],[jumping]);guest.tick();assert.equal(dashRight(guest).length,0);
-  assert.equal(new Battle(newRun(24,{},'score'),[part]).crosscut,undefined);
 });
 test('a nearby guest restarting its tape cannot activate a crossing on the loop boundary',()=>{
   const tape=new Tape();tape.add(234,208,0,0);tape.add(244,208,0,0);

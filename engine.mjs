@@ -5,7 +5,6 @@ import {statsFor} from './content/relics.mjs';
 import {scaleEnemy,WATER_SPREAD} from './content/enemies.mjs';
 import {roomSystems,shielded,updateEcho} from './mechanics/index.mjs';
 import {echoHunter,copyEnemy} from './mechanics/eater.mjs';
-import {TRACE_LENGTH,TRACE_WARNING} from './score.mjs';
 import {captureMoment} from './mechanics/last-moments.mjs';
 export {W,H,HZ,TAU,FRAME,REWIND_TICKS,clamp} from './content/math.mjs';
 export {floorPlan,roomsFor,FLOORS} from './content/rooms.mjs';
@@ -80,7 +79,7 @@ export class Battle {
       dashCd: 0, cd: 0, combo: 0, dashAngle: -Math.PI/2, flags: 0 };
     this.tape = new Tape();
     this.resonance = { lit: [false,false], charge: 0, used: false, hinted: false };
-    this.chord=null;this.pendulum=null;this.trace=null;this.lockRewind=false;
+    this.lockRewind=false;
     this.chimes=null;this.hold=null;this.light=null;this.water=null;this.sync=null;this.axes=null;
     const limit=this.run.form===2?5:capFor(this.run);
     this.echoes=[...this.tapes,...this.guests.slice(0,Math.max(0,limit-this.tapes.length))].map((tape,i)=>({tape,i,pose:null,cursor:0,guest:i>=this.tapes.length}));
@@ -205,7 +204,6 @@ export class Battle {
       const major=e.major;
       this.effect('break',e.x,e.y-5,22,{echo, big:major, variant:e.variant});
       this.shake = Math.max(this.shake, major?7:2.2);
-      if(e.kind==='mirror')this.trace=null;
       this.event('kill',{echo,major});
       if (this.stats.siphon && this.killsThisLife%4 === 0 && this.player.hp < this.stats.hp) {
         this.player.hp++; this.effect('heal',this.player.x,this.player.y,22); this.event('heal');
@@ -260,19 +258,10 @@ export class Battle {
     e.angle = angleTo(e,target); e.mode='tell'; e.hitPlayer=false;
     e.attack=e.attacks[e.pattern++%e.attacks.length];
     e.timer=e.wind-(e.major&&e.hp<e.maxHp*.5?8:0);
-    if(e.attack==='trace'){
-      const frames=[];for(let i=Math.max(0,this.tape.length-TRACE_LENGTH);i<this.tape.length;i++)frames.push(this.tape.at(i));
-      this.trace={frames,index:-1,pose:null};e.timer=TRACE_WARNING;
-    }
     e.tellLength=e.timer;
   }
   release(e) {
     e.mode='recover'; e.timer=e.recover;
-    if(e.attack==='trace') {
-      if(this.trace){this.trace.index=0;e.timer+=this.trace.frames.length;}
-      this.event('mirrorCast');
-      return;
-    }
     const angry=e.kind==='boss' && e.hp <= e.maxHp/2;
     if (e.attack==='bite' || e.attack==='cleave' || e.attack==='rush') {
       e.mode='lunge'; e.timer=e.attack==='rush' ? 21 : 7;
@@ -288,7 +277,7 @@ export class Battle {
     } else if(WATER_SPREAD[e.attack]){
       WATER_SPREAD[e.attack].forEach((offset,i)=>this.fire(e,e.angle+offset,59+i*3,3.2));
     } else if (e.attack==='fan') {
-      const spread=e.kind==='mirror'&&e.hp>e.maxHp/2?1:angry?3:2;
+      const spread=angry?3:2;
       for(let i=-spread;i<=spread;i++) this.fire(e,e.angle+i*.18,94,2.6);
     } else this.fire(e,e.angle,85+this.run.floor*4);
     this.event('enemyShot');

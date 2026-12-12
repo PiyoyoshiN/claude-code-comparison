@@ -1,4 +1,3 @@
-import {SCORE_ROOMS,scorePlan} from '../score.mjs';
 import {towerById} from './towers.mjs';
 import {random,shuffled} from './math.mjs';
 import {arenaFor,floorPoint} from './arenas.mjs';
@@ -73,10 +72,9 @@ export const ROOMS=rooms.map(([tower,name,foes,systems,inscription],i)=>{
     targetMinutes:[3,4,4.5,5,5.5][['tower','forge','sky','tide','heart'].indexOf(tower)]};
 });
 export const FLOORS=ROOMS.filter(r=>r.tower==='tower');
-export const roomsFor=run=>run.route==='score'?SCORE_ROOMS:ROOMS.filter(r=>r.tower===(run.tower||'tower'));
+export const roomsFor=run=>ROOMS.filter(r=>r.tower===(run.tower||'tower'));
 export function roomFor(run){
   const room=roomsFor(run)[run.floor];
-  if(run.route==='score')return room;
   const step=Math.max(0,Math.min(run.step||0,room.circuits.length)),current=room.circuits[step-1];
   return {...room,step,steps:room.circuits.length+1,station:current?.[0]||'入口',direction:current?.[2]||0,returnOnDeath:true,
     optionalChimes:room.tower==='tower'&&!room.guardian,mechanics:current?current[1].split(' '):room.mechanics};
@@ -87,7 +85,6 @@ const oldPillars=[[[118,92],[330,92],[155,169],[293,169]],[[103,138],[345,138],[
 const platePairs=[[[142,205],[306,205]],[[67,128],[379,128]],[[177,55],[269,202]],[[81,201],[371,62]],[[154,134],[294,134]]];
 export function floorPlan(run) {
   const room=roomFor(run);
-  if(run.route==='score')return scorePlan(room);
   const arena=arenaFor(room);
   const original=room.tower==='tower', rng=random(run.seed^Math.imul(room.index+1,936391));
   const layout=original?(run.floor===4?oldPillars[4]:oldPillars[Math.floor(rng()*4)]):geometry[room.layout];

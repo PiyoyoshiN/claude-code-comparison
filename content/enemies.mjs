@@ -9,7 +9,6 @@ export const TYPES = {
   seer:  { hp: 6,  speed: 26, r: 6, near: 144, wind: 34, recover: 70 },
   ram:   { hp: 11, speed: 36, r: 8, near: 111, wind: 32, recover: 49 },
   boss:  { hp: 172, speed: 33, r: 14, near: 175, wind: 43, recover: 40 },
-  mirror:{ hp: 72, speed: 26, r: 12, near: 170, wind: 36, recover: 42 }
 };
 const extra=[
  ['cog','歯車虫','mite',8,52,['rush','bite'],'#d89e57'],
@@ -29,10 +28,10 @@ for(const [id,name,sprite,hp,speed,attacks,ink] of extra){
   const base=TYPES[sprite==='shade'?'guard':sprite];
   TYPES[id]={...base,name,sprite,hp,speed,attacks,ink,major:sprite==='boss'};
 }
-for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['shot'],ram:['rush'],boss:['fan','ring','rush'],mirror:['trace','fan']})) {
-  Object.assign(TYPES[id],{attacks,sprite:id,major:id==='boss'||id==='mirror'});
+for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['shot'],ram:['rush'],boss:['fan','ring','rush']})) {
+  Object.assign(TYPES[id],{attacks,sprite:id,major:id==='boss'});
 }
-TYPES.boss.name='零時の番鐘';TYPES.mirror.name='忘刻の鏡守';
+TYPES.boss.name='零時の番鐘';
 TYPES.mite.name='錆虫';TYPES.guard.name='鐘楼の衛兵';TYPES.seer.name='灯火の術師';TYPES.ram.name='鉄角';
 
 // The co-op campaign's difficulty index tracks the number of prior guardian clears.

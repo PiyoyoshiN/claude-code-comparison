@@ -12,8 +12,6 @@ const frequency = midi => 440 * 2 ** ((midi-69)/12);
 const soundtrack = {
   battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
   boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29},
-  hall: {path:'./assets/afterbell-battle.mp3', start:43.29, loopStart:59.414, loopEnd:80.805, gain:.17},
-  mirror: {path:'./assets/afterbell-boss.mp3', start:48.81, loopStart:50.934, loopEnd:84.915, gain:.24}
 };
 for(const song of album)soundtrack[song.cue]={path:'./assets/score-'+song.cue+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
 
@@ -202,7 +200,6 @@ export class BelfryAudio {
       }
       case 'hurt': this.tone(170,43,.21,'sawtooth',.13);this.tone(75,37,.28,'sine',.13);break;
       case 'enemyShot': this.tone(410,190,.16,'triangle',.045);break;
-      case 'mirrorCast': this.tone(587,293.66,.43,'triangle',.095);break;
       case 'chord': [293.66,440,698.46,880].forEach((n,i)=>this.tone(n,n*.999,1.05,'sine',.13,i*.075));break;
       case 'rewind': [880,660,523,392,262,147].forEach((n,i)=>this.tone(n,n*.69,.24,'triangle',.11,i*.083));break;
       case 'joined': this.tone(294,294,.6,'sine',.14);this.tone(587,587,.7,'sine',.06,.07);break;

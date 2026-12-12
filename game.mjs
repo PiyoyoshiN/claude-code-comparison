@@ -1,5 +1,4 @@
-import { Tape, newRun, choicesFor, roomsFor, HZ, LEGACY, RELICS, clamp } from './engine.mjs';
-import { SCORE_ROOMS, NOTE_TICKS } from './score.mjs';
+import { Tape, choicesFor, roomsFor, HZ, LEGACY, RELICS, clamp } from './engine.mjs';
 import { Renderer, icon } from './art.mjs';
 import { BelfryAudio } from './audio.mjs';
 import {roomFor,capFor} from './content/rooms.mjs';
@@ -47,7 +46,7 @@ function persist() {
 function checkpoint() {
   if(run && battle && !['won','fallen','ending'].includes(run.phase)) {
     const tapes=run.phase!=='battle'?[]:battle.phase==='rewind'?[...battle.tapes,battle.tape]:battle.tapes;
-    slots[run.route]={run:{...run},tapes:tapes.slice(-capFor(run)).map(t=>{
+    slots.tower={run:{...run},tapes:tapes.slice(-capFor(run)).map(t=>{
       if(!encodedTapes.has(t))encodedTapes.set(t,t.encode());
       return encodedTapes.get(t);
     })};
@@ -62,13 +61,12 @@ function soundUI() {
 function showTitle() {
   view='title';run=null;battle=null;choiceAt=0;
   audio.beginFloor(null);
-  clearInput();hideDialog();app.classList.remove('playing','in-score');
+  clearInput();hideDialog();app.classList.remove('playing');
   byId('cover').hidden=false;arena.hidden=true;
   for(const id of ['combat-head','battle-rail','touch-pad','boss-bar','rewinding','intro','notice','charge','score-guide'])byId(id).hidden=true;
   byId('title-rail').hidden=false;byId('best-depth').textContent=meta.best?meta.best+' / 30室':'未踏';
   const slot=slots.tower;
   byId('start-label').textContent='鐘守の詰所へ';
-  byId('score-state').textContent=slots.score?'第'+(slots.score.run.floor+1)+'楽章から再開':'全3楽章';
   const note=byId('resume-note');note.hidden=!slot;byId('new-run').hidden=true;
   if(slot)note.textContent='中断記録　'+towerById[slot.run.tower].name+' ／ '+roomFor(slot.run).name;
 }
@@ -78,12 +76,10 @@ function openPost(){
 }
 function enterGame() {
   view='battle';app.classList.add('playing');byId('cover').hidden=true;byId('title-rail').hidden=true;
-  const score=run.route==='score';
-  app.classList.toggle('in-score',score);byId('score-guide').hidden=false;
-  byId('counter-label').textContent=score?'鐘':'残敵';
+  byId('score-guide').hidden=false;
   if(run.phase==='battle'){
-    const cue=score?(battle.room.boss?'mirror':'hall'):(battle.room.guardian?(run.tower==='tower'?'boss':run.tower==='heart'?'lord':'warden'):battle.room.rest?'post':towerById[run.tower].cue);
-    audio.beginFloor(cue,score?null:battle.room);
+    const cue=(battle.room.guardian?(run.tower==='tower'?'boss':run.tower==='heart'?'lord':'warden'):battle.room.rest?'post':towerById[run.tower].cue);
+    audio.beginFloor(cue,battle.room);
   }
   for(const id of ['arena','combat-head','battle-rail','touch-pad'])byId(id).hidden=false;
   byId('rewinding').hidden=true;notice.hidden=true;charge.hidden=true;
@@ -94,8 +90,8 @@ function makeSeed() {
   if(globalThis.crypto?.getRandomValues)return crypto.getRandomValues(new Uint32Array(1))[0];
   return (Date.now()^Math.floor(Math.random()*2**32))>>>0;
 }
-function locationName(){return '第'+(run.floor+1)+(run.route==='score'?'楽章':'層');}
-function locationCount(){return (run.route==='score'?'SCORE ':'FLOOR ')+two(run.floor+1)+' / '+two(roomsFor(run).length);}
+function locationName(){return '第'+(run.floor+1)+'層';}
+function locationCount(){return 'FLOOR '+two(run.floor+1)+' / '+two(roomsFor(run).length);}
 function floorIntro() {
   byId('intro-floor').textContent=locationCount();
   byId('intro-name').textContent=battle.final?FORM_NAMES[run.form]:battle.room.name;intro.hidden=true;
@@ -103,20 +99,20 @@ function floorIntro() {
   announce(locationName()+'、'+battle.room.name);audio.play('bell');
 }
 function rememberDepth(){visit(meta,run);}
-function begin(fresh=false,route='tower') {
+function begin(fresh=false) {
   audio.wake();hideDialog();clearInput();
-  let tapes=[];const slot=slots[route];
+  let tapes=[];const slot=slots.tower;
   if(slot && !fresh) {
     run=slot.run;
     try {tapes=slot.tapes.map(raw=>{const t=Tape.decode(raw);encodedTapes.set(t,raw);return t;});}
     catch {tapes=[];saveFailed=true;}
-  } else run=route==='score'?newRun(makeSeed(),meta.marks,route):createExpedition(meta,selectedTower,startRoom,makeSeed());
+  } else run=createExpedition(meta,selectedTower,startRoom,makeSeed());
   battle=battleFor(run,tapes.length?tapes:fallenTapes(meta,run));rememberDepth();
   enterGame();checkpoint();
   if(run.phase!=='battle'){intro.hidden=true;showDialog(run.phase);}
   else {
     floorIntro();
-    if(route==='tower' && run.floor===0 && !battle.tapes.length)toast('J長押しで斬撃。R長押しで今の動きを残響に託す。',3400);
+    if(run.floor===0 && !battle.tapes.length)toast('J長押しで斬撃。R長押しで今の動きを残響に託す。',3400);
   }
 }
 function chooseRelic(id) {
@@ -132,22 +128,19 @@ function nextRoom() {
 }
 function cleared() {
   audio.setMusicPlaying(false);
-  const score=run.route==='score', final=run.floor===roomsFor(run).length-1;
-  if(!score && battle.final && run.form<2){
+  const final=run.floor===roomsFor(run).length-1;
+  if(battle.final && run.form<2){
     run.form++;battle=battleFor(run);clearInput();enterGame();checkpoint();floorIntro();toast('形態の入口を記録した');return;
   }
-  let gain;
-  if(score){gain=[1,2,4][run.floor];meta.bank+=gain;run.earned+=gain;}
-  else{measure(meta,battle,true);gain=reward(meta,battle);}
-  run.phase=final?'won':score?'interlude':'choice';
+  measure(meta,battle,true);const gain=reward(meta,battle);
+  run.phase=final?'won':'choice';
   if(final){
-    if(score){meta.scoreWins++;meta.scoreFastest=meta.scoreFastest?Math.min(meta.scoreFastest,run.ticks):run.ticks;}
-    else {meta.wins++;meta.last={ticks:run.ticks,rewinds:run.rewinds,echoKills:run.echoKills};}
-    slots[run.route]=null;persist();
+    meta.wins++;meta.last={ticks:run.ticks,rewinds:run.rewinds,echoKills:run.echoKills};
+    slots.tower=null;persist();
   }else checkpoint();
   clearInput();choiceAt=performance.now()+560;intro.hidden=true;
-  if(!score)toast('踏破　時晶 +'+gain,1400);
-  if(final||!score)audio.play(final?'win':'bell');
+  toast('踏破　時晶 +'+gain,1400);
+  audio.play(final?'win':'bell');
 }
 function fallen(){
   if(run.phase==='fallen')return;
@@ -173,7 +166,7 @@ function onBattleEvent(e) {
   if(e.type==='erased'||e.type==='stolen'||e.type==='lastBell'){toast(({erased:'時喰いが残響を消した',stolen:'最古の残響が黒い影に変わった',lastBell:'中央の鐘が開いた'})[e.type]);return;}
   if(e.type==='rewind'){
     audio.setMusicPlaying(false);
-    if(run.route==='tower')meta.loops++;
+    meta.loops++;
     checkpoint();intro.hidden=true;notice.hidden=true;charge.hidden=true;
     byId('rewind-detail').textContent=clock(battle.tape.length)+' の行動を残響に刻む';
     byId('rewinding').hidden=false;announce('時間逆行');audio.play('rewind');
@@ -188,10 +181,7 @@ function onBattleEvent(e) {
   else if(e.type==='resonance'){toast('時盤共鳴　敵全体に衝撃波',2400);audio.play('pick');}
   else if(e.type==='armor')toast('時鎧が発動　残響の斬撃が鎧を貫く',2500);
   else if(e.type==='note')audio.bellNote(e.index,e.pan);
-  else if(e.type==='chord'){
-    const msg=battle.room.boss?'鏡の封印が砕けた':'和音成立';
-    toast(msg,1800);announce(msg);audio.play('chord');
-  }
+  else if(e.type==='chord'){toast('和音成立',1800);announce('和音成立');audio.play('chord');}
   else if(e.type==='clear')cleared();
   else audio.playEvent(e);
 }
@@ -209,51 +199,27 @@ function timeline() {
     c.fillStyle=ghost.stolen?'#db8fa9':ghost.erased?'#666977':ghost.guest?'#b2b3f4':'#83d9c1';
     const position=ghost.guest||ghost.stolen?ghost.cursor%t.length:Math.min(ghost.cursor,t.length);
     c.fillRect(2,y,x(position)-2,2);
-    if(battle.chord) {
-      for(const phrase of ghost.phrases){
-        c.fillStyle=['#b6ffef','#ffd28d','#d9b9ff'][phrase.bell];
-        c.fillRect(x(phrase.start),y-1,Math.max(2,x(phrase.end)-x(phrase.start)),3);
-      }
-    }
   });
   c.fillStyle='#bc9859';c.fillRect(2,h-8,x(battle.age)-2,2);
   c.fillStyle='#f7d18e';c.fillRect(x(battle.age),2,2,h-4);
 }
-const bellNames=['Ⅰ','Ⅱ','Ⅲ'];
-function scoreHint() {
-  if(battle.chord.solved)return battle.room.boss?'封印が解けた。赤い足跡を離れて、鏡守を斬ろう。':'すべての鐘が響き合った。';
-  const parts=battle.recordedBells, alone=!parts.length;
-  if(!alone && battle.age>=battle.lastNoteEnd+NOTE_TICKS)return '残響の演奏は終了。鐘を鳴らす時間を長めに取って巻き戻そう。';
-  if(battle.chord.playerHit && Math.min(parts.length,battle.performers)<battle.plan.bells.length-1)return '斬撃を続けたまま、Rか砂時計を長押しして演奏を残そう。';
-  if(alone)return '鐘の輪に入って斬撃を長押し。好きな鐘から鳴らそう。';
-  return '残響は '+parts.map(i=>bellNames[i]).join('・')+' を演奏。別の鐘の輪で斬撃を長押ししよう。';
-}
 function updateHUD(force=false) {
   const p=battle.player, n=battle.echoes.filter(g=>!g.erased&&!g.stolen).length, remaining=battle.remaining;
-  const chord=battle.chord;
-  const upcoming=chord&&!chord.solved?battle.cues[battle.nextCue]:null;
-  const seconds=upcoming?Math.ceil((upcoming.start-battle.age)/HZ):null;
-  const key=[p.hp,battle.stats.hp,n,remaining,run.floor,chord?.lit.join(),chord?.playerHit,upcoming?.bell,seconds,chord?'':objective(battle),chord&&battle.age>=battle.lastNoteEnd+NOTE_TICKS].join(':');
+  const key=[p.hp,battle.stats.hp,n,remaining,run.floor,objective(battle)].join(':');
   if(force||key!==hudToken) {
     hudToken=key;
     const hearts=byId('hearts');hearts.setAttribute('aria-label','体力 '+p.hp+' / '+battle.stats.hp);
     hearts.innerHTML=Array.from({length:battle.stats.hp},(_,i)=>i+.5===p.hp?'<i class="half"></i>':i<p.hp?'<i></i>':'<i class="empty"></i>').join('');
-    byId('foes').textContent=chord?chord.lit.filter(Boolean).length+' / '+chord.lit.length:two(remaining);
+    byId('foes').textContent=two(remaining);
     byId('echo-count').textContent=two(n);
     byId('floor-name').textContent=battle.room.name;byId('floor-count').textContent=locationCount();
-    if(!chord){byId('score-task').textContent=mechanismTitle(battle);byId('score-hint').textContent=objective(battle);byId('score-cue').hidden=true;}
-    if(chord){
-      byId('score-task').textContent=chord.solved&&battle.room.boss?'鏡守戦':battle.room.voices;
-      byId('score-hint').textContent=scoreHint();
-      const cue=byId('score-cue');cue.hidden=!upcoming;
-      if(upcoming)cue.textContent='次の残響 '+bellNames[upcoming.bell]+'　'+Math.max(0,seconds)+'秒';
-    }
+    byId('score-task').textContent=mechanismTitle(battle);byId('score-hint').textContent=objective(battle);
   }
   byId('dash-meter').style.setProperty('--ready',String(1-p.dashCd/battle.stats.dashCd));
   const boss=battle.enemies.find(e=>e.major&&e.alive&&e.mode!=='portal');
   byId('boss-bar').hidden=!boss;
   if(boss){
-    byId('boss-bar').querySelector('span').textContent=battle.final?'残刻の主 ・ '+FORM_NAMES[run.form]:boss.name+(battle.chord&&!battle.chord.solved?' ・ 封印':'');
+    byId('boss-bar').querySelector('span').textContent=battle.final?'残刻の主 ・ '+FORM_NAMES[run.form]:boss.name;
     byId('boss-bar').querySelector('b').style.transform='scaleX('+boss.hp/boss.maxHp+')';
   }
   byId('time').textContent=clock(battle.age);timeline();
@@ -292,19 +258,8 @@ function pauseHTML(){
     (run.route==='tower'?'<details><summary>この部屋の碑文</summary><p>'+battle.room.inscription+'</p></details>':'')+buttons(button('close','戦いに戻る',true),button('help','遊び方'),...(run.route==='tower'?[button('field-guide','魔物手帳')]:[]),button('home',run.route==='tower'?'詰所へ戻る':'タイトルへ'));
 }
 function endHTML(){
-  if(run.route==='score')return head('残響の譜、完奏','score','終楽章「忘刻の鏡座」')+
-    '<p class="lead">鏡が砕けたあとも、一つ目の鐘だけが鳴っていた。最初にそこへ立ったあなたが、まだ剣を振っている。</p>'+
-    stats([[clock(run.ticks),'演奏時間'],[run.rewinds,'巻き戻し'],[run.earned,'獲得した時晶']])+
-    buttons(button('home','タイトルへ',true),button('again','もう一度演奏する'));
   if(run.tower==='heart')return head('最後の鐘','hourglass','AFTERBELL')+'<div class="credits"><div class="credits-roll"><p>すべての残響が、ひとつの朝を鳴らした。</p><h3>AFTERBELL</h3><p>企画<br><strong>PiyoyoshiN</strong></p><p>ゲーム制作<br><strong>Codex</strong></p><p>音楽<br><strong>Suno</strong></p><p>エンディング曲<br><strong>長針の朝</strong></p><p>最後の鐘を鳴らした奏者<br><strong>あなたと、'+battle.final.voices+'人の残響</strong></p></div></div><p class="muted-note">逆時計モードを解放。詰所の設定で切り替えられる。</p>'+buttons(button('post','詰所に帰る',true));
   return head(towerById[run.tower].name+' 踏破','bell')+'<p class="lead">'+(run.tower==='tower'?'番鐘は止まった。それでも地下から鐘の音が返ってくる。':battle.room.inscription)+'</p><div class="ghost-tip">習得　'+towerById[run.tower].skill+' ／ 次の塔への道が開いた。</div>'+buttons(button('post','鐘守の詰所へ',true));
-}
-function interludeHTML(){
-  const room=battle.room, next=SCORE_ROOMS[run.floor+1];
-  return head(room.voices+'、成立','score',locationName()+'「'+room.name+'」')+
-    '<p class="lead">'+room.passage+'</p><div class="ghost-tip">次の楽章「'+next.name+'」<br>'+
-    (next.boss?'二つの鐘で封印を解こう。鏡守は、あなたが歩いた道を写し取る。':'今度の鐘は三つ。演奏を二人の残響に預けて、振り子の先の鐘を鳴らそう。')+'</div>'+
-    buttons(button('next','次の楽章へ',true),button('home','タイトルへ'));
 }
 function showDialog(name) {
   if(!['post','settings','records','field-guide','replace','depart-confirm'].includes(name)||view==='battle')audio.setMusicPlaying(false);
@@ -323,10 +278,9 @@ function showDialog(name) {
   else if(name==='fallen')content=fallHTML(battle,slots.tower);
   else if(name==='pause')content=pauseHTML();
   else if(name==='choice')content=relicHTML();
-  else if(name==='interlude')content=interludeHTML();
   else if(name==='end')content=endHTML();
   else if(name==='replace')content=head('新しい探索','loop')+'<p>今の探索を終え、第1層から新しい配置で始める。集めた時晶と永久刻印は引き継がれる。</p>'+buttons(button('close','戻る'),button('again','新しく始める',true));
-  if(name==='end'&&run?.tower==='heart'&&run.route!=='score')audio.beginFloor('credits');
+  if(name==='end'&&run?.tower==='heart')audio.beginFloor('credits');
   dialog.innerHTML=(dismissible?closeButton:'')+content;
   layer.hidden=false;paintIcons(dialog);
   if(name==='field-guide')bindFieldGuide(dialog);
@@ -338,7 +292,7 @@ function showDialog(name) {
 function hideDialog() {modal='';memoryReplay=null;layer.hidden=true;dialog.innerHTML='';frameDebt=0;prevTime=performance.now();}
 let helpFromPause=false;
 function closeDialog() {
-  if(!modal || ['choice','interlude','end','fallen'].includes(modal))return;
+  if(!modal || ['choice','end','fallen'].includes(modal))return;
   if(modal==='post'){showTitle();return;}
   if(modal==='field-guide'){
     showDialog(view==='post'?'post':'pause');
@@ -396,16 +350,13 @@ dialog.addEventListener('click',e=>{
     case 'assist': meta.assist=!meta.assist;persist();showDialog('settings');break;
     case 'inverse': if(meta.ending)meta.inverse=!meta.inverse;persist();showDialog('settings');break;
     case 'export': downloadMeasures();break;
-    case 'again': begin(true,run?.route??'tower');break;
-    case 'score': begin(false,'score');break;
-    case 'next': if(modal==='interlude'&&run.phase==='interlude')nextRoom();break;
+    case 'again': begin(true);break;
   }
 });
 function downloadMeasures(){const url=URL.createObjectURL(new Blob([JSON.stringify(exportMetrics(meta),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='afterbell-play-records.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 dialog.addEventListener('change',e=>{if(e.target.id==='carry-choice'&&meta.found.includes(e.target.value)){meta.carry=e.target.value;persist();}if(e.target.id==='start-room'){startRoom=Number(e.target.value)||0;showDialog('post');}});
 layer.addEventListener('click',e=>{if(e.target===layer)closeDialog();});
 byId('start').addEventListener('click',openPost);
-byId('score-start').addEventListener('click',()=>begin(false,'score'));
 byId('new-run').addEventListener('click',()=>showDialog('replace'));
 byId('help').addEventListener('click',()=>{if(!requireResult()){helpFromPause=false;showDialog('help');}});
 byId('records').addEventListener('click',()=>{if(!requireResult())showDialog('records');});

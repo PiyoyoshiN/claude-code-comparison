@@ -21,7 +21,7 @@ export function recordsHTML(m){
   const upgrades=Object.entries(LEGACY).map(([id,d])=>{const lv=m.marks[id]||0,price=d.costs[lv];return '<button class="upgrade" data-buy="'+id+'" '+(price===undefined||price>m.bank?'disabled':'')+'>'+badge(d.mark)+'<span class="copy"><b>'+d.name+'　'+lv+'/'+d.costs.length+'</b><span>'+d.desc+'</span></span><span class="price">'+(price===undefined?'最大':price+' 時晶')+'</span></button>';}).join('');
   return head('記録室','record')+stats([[Object.keys(m.ranks).length+'/30','ランク記録'],[Object.values(m.ranks).filter(r=>r==='S').length,'Sランク'],[m.bank,'所持時晶']])+
     '<details open><summary>永久刻印</summary><div class="upgrades">'+upgrades+'</div></details><details><summary>碑文と部屋の計測</summary>'+TOWERS.map(t=>'<h3>'+t.name+'</h3>'+ROOMS.filter(r=>r.tower===t.id).map(r=>{const v=m.metrics[r.id];return '<div class="ledger"><b>'+r.name+'</b><span>'+(m.ranks[r.id]||'—')+(m.inverseRanks[r.id]?' ／ 逆 '+m.inverseRanks[r.id]:'')+'</span>'+(m.inscriptions.includes(r.id)?'<p>'+r.inscription+'</p>':'')+(v?'<small>死亡 '+v.deaths+' ／ 時間 '+clock(v.ticks)+' ／ 残響 '+v.echoes+' ／ 踏破 '+v.wins+'</small>':'')+'</div>';}).join('')).join('')+'</details>'+
-    '<p class="muted-note">外伝の完奏 '+m.scoreWins+' 回　最速の完奏 '+(m.scoreFastest?clock(m.scoreFastest):'—')+' ／ 逆時計の踏破 '+m.inverseWins+' 回</p>'+buttons(button('export','計測を書き出す'),button('back','戻る',true));
+    '<p class="muted-note">逆時計の踏破 '+m.inverseWins+' 回</p>'+buttons(button('export','計測を書き出す'),button('back','戻る',true));
 }
 export function settingsHTML(m){
   return head('設定','gear')+'<p>次に詰所から出発する遠征に適用される。</p><button class="setting-row" data-action="assist" aria-pressed="'+m.assist+'"><b>探索補助</b><span>'+(m.assist?'オン':'オフ')+'</span></button><p>被ダメージ半分、残響枠＋1（最大5）、共鳴の猶予を延長。補助での踏破はランクの対象外。</p>'+

@@ -9,14 +9,14 @@ const counts=(raw,defs)=>Object.fromEntries(Object.entries(defs).map(([id,d])=>[
 const quality={S:3,A:2,B:1};
 export function freshMeta(){return {bank:0,best:0,wins:0,loops:0,scoreBest:0,scoreWins:0,scoreFastest:0,marks:{},sound:true,last:null,
   clears:[],shortcuts:{},ranks:{},inverseRanks:{},metrics:{},inscriptions:[],found:[...firstRelics],carry:'edge',assist:false,inverse:false,ending:false,inverseWins:0,memorial:null};}
-function readSlot(saved,route){
+function readSlot(saved){
   const r=saved?.run;
   if(!r||!Number.isInteger(r.seed)||!Array.isArray(saved.tapes))return null;
-  const run=newRun(r.seed,counts(r.marks,LEGACY),route);
+  const run=newRun(r.seed,counts(r.marks,LEGACY));
   run.tower=Object.hasOwn(towerById,r.tower)?r.tower:'tower';
   const rooms=roomsFor(run);
   if(!Number.isInteger(r.floor)||r.floor<0||r.floor>=rooms.length)return null;
-  if(!['battle','choice','interlude'].includes(r.phase)||(r.phase!=='battle'&&r.floor===rooms.length-1))return null;
+  if(!['battle','choice'].includes(r.phase)||(r.phase!=='battle'&&r.floor===rooms.length-1))return null;
   Object.assign(run,{floor:r.floor,phase:r.phase,relics:counts(r.relics,RELICS),form:integer(r.form,2),assist:!!r.assist,inverse:!!r.inverse,
     step:integer(r.step,rooms[r.floor].circuits?.length||0),
     archive:(Array.isArray(r.archive)?r.archive:[]).filter(x=>typeof x?.data==='string'&&['S','A','B'].includes(x.rank)).slice(0,5),
@@ -42,7 +42,8 @@ export function readSave(raw){
     if(m.inscriptions?.includes(room.id))meta.inscriptions.push(room.id);
     if(m.metrics?.[room.id]){const v=m.metrics[room.id];meta.metrics[room.id]=Object.fromEntries(['wins','deaths','ticks','echoes','attempts','fastest','assisted'].map(k=>[k,integer(v[k])]));}
   }
-  slots.tower=readSlot(raw.slot,'tower');slots.score=readSlot(raw.scoreSlot,'score');return {meta,slots};
+  // Keep retired side-story data intact for older versions; it is never opened here.
+  slots.tower=readSlot(raw.slot);slots.score=raw.scoreSlot??null;return {meta,slots};
 }
 export function loadSave(){try{return readSave(JSON.parse(localStorage.getItem(SAVE_KEY)));}catch{return readSave(null);}}
 export function createExpedition(meta,id,start,seed){
@@ -62,7 +63,7 @@ export function battleFor(run,tapes=[]){
   return new Battle(run,tapes,guests);
 }
 export function fallenTapes(meta,run){
-  if(run.route==='score'||meta.memorial?.room!==roomFor(run).id)return [];
+  if(meta.memorial?.room!==roomFor(run).id)return [];
   const tapes=[];
   for(const data of meta.memorial.tapes.slice(-capFor(run))){try{tapes.push(Tape.decode(data));}catch{/* Ignore only the unreadable trace. */}}
   return tapes;
@@ -72,7 +73,7 @@ function retryTapes(b){
   return [...b.tapes,b.tape].filter(t=>t.length).slice(-capFor(b.run)).map(t=>t.encode());
 }
 export function leaveEcho(meta,b,recordings=retryTapes(b)){
-  if(b.run.route==='score'||b.final)return;
+  if(b.final)return;
   meta.memorial={room:b.room.id,tapes:recordings};
 }
 export function retryCheckpoint(meta,b){
@@ -84,7 +85,6 @@ export function retryCheckpoint(meta,b){
   return {run:{...r,phase:'battle'},tapes:retryTapes(b)};
 }
 export function visit(meta,run){
-  if(run.route==='score'){meta.scoreBest=Math.max(meta.scoreBest,run.floor+1);return;}
   const room=roomFor(run);meta.best=Math.max(meta.best,room.index+1);
   if(towerById[run.tower].shortcuts.includes(run.floor))meta.shortcuts[run.tower]=Math.max(meta.shortcuts[run.tower]||0,run.floor);
   if(!meta.inscriptions.includes(room.id))meta.inscriptions.push(room.id);

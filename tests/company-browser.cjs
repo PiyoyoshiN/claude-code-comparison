@@ -35,7 +35,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const desktop={width:1280,height:820,deviceScaleFactor:1,mobile:false};
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
-  await rpc('Page.navigate',{url});await until("document.querySelector('#score-start canvas')?.width===24");
+  await rpc('Page.navigate',{url});await until("document.querySelector('.inherit-entry canvas')?.width===24");
   const classic=await evaluate("localStorage.getItem('afterbell.belfry.save.v1')");
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await evaluate("document.querySelector('.inherit-entry').click()");await until(isReady);

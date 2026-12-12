@@ -1,5 +1,4 @@
 import { W, H, TAU, FRAME, REWIND_TICKS, clamp } from './engine.mjs';
-import { BELL_RADIUS, pendulumAt } from './score.mjs';
 import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
@@ -290,7 +289,6 @@ function towerGuardian(c,e,t,form){
 function creature(c,e,t,run,reduced) {
   if(run.route==='company'&&e.major&&drawGuardianSprite(c,e))return;
   if(e.kind==='boss'){boss(c,e,t);return;}
-  if (e.kind==='mirror') { mirrorKeeper(c,e,t); return; }
   if(e.major){towerGuardian(c,e,t,run.form);return;}
   const x=Math.round(e.x), y=Math.round(e.y), face=Math.cos(e.angle)<-.08?-1:1;
   const b=reduced?0:e.kind==='seer' ? Math.round(Math.sin((t+e.variant)*.1)*1.4)-2 :
@@ -459,62 +457,6 @@ function effects(c,f,reduced=false) {
   c.restore();
 }
 
-const bellInks=['#9de8da','#f7ce88','#d8b8fa'];
-function melodyBell(c,bell,chord,t) {
-  const {x,y,i}=bell,lit=chord.lit[i],age=t-chord.lastHeard[i],ink=bellInks[i];
-  const strike=age>=0&&age<20?Math.sin(age*.6)*(1-age/20):0;
-  oval(c,x,y,BELL_RADIUS,BELL_RADIUS,lit?'#84e4c519':'#12202e68',true);
-  c.save();c.setLineDash([3,2]);oval(c,x,y,BELL_RADIUS,BELL_RADIUS,lit?'#e1fff1':ink,false,lit?1.4:.7);c.restore();
-  oval(c,x,y,10,4,'#0c1624bb',true);
-  for(const s of [-1,1]){
-    line(c,x+s*9,y,x+s*9,y-16,'#6c695f',2);
-    line(c,x+s*9,y-16,x+s*4,y-20,ink,.9);
-  }
-  line(c,x-5,y-20,x+5,y-20,'#ddc292',1.4);
-  c.save();c.translate(x,y-19);c.rotate(strike*.27);
-  if(lit)glow(c,0,9,18,'#acf9dd60');
-  poly(c,[[-6,13],[-4,10],[-4,6],[-2,3],[0,2],[3,4],[4,7],[4,10],[6,13]],lit?'#ffe8b1':'#b49160');
-  line(c,-5,12,5,12,'#f5deb1');diamond(c,0,14,1.7,ink);c.restore();
-  c.save();c.textAlign='center';c.font='bold 7px monospace';c.fillStyle=lit?'#f8fff0':ink;c.fillText(['I','II','III'][i],x,y+12);c.restore();
-}
-
-function drawPendulum(c,b) {
-  const p=b.pendulum;
-  c.save();c.setLineDash([2,3]);c.beginPath();
-  for(let j=0;j<=54;j++){const q=pendulumAt(215*(.25+j/108));if(j===0)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
-  c.strokeStyle='#eea9858c';c.lineWidth=.9;c.stroke();c.restore();
-  line(c,224,43,p.x,p.y,'#231e2d',2.6);line(c,224,43,p.x,p.y,'#bd986f',.9);
-  gear(c,224,43,5,.1,'#c79766');oval(c,p.x,p.y+2,8,3,'#110f1b88',true);
-  const x=p.x,y=p.y;
-  poly(c,[[x,y-12],[x+7,y-4],[x+7,y+2],[x,y+10],[x-7,y+2],[x-7,y-4]],'#ba7659');
-  poly(c,[[x,y-10],[x+4,y-3],[x,y+6],[x-3,y-2]],'#f4bc81');diamond(c,x,y-1,2.5,'#ffe3b0');
-}
-
-function mirrorKeeper(c,e,t) {
-  const x=Math.round(e.x),y=Math.round(e.y),b=Math.sin(t*.065)*1.5;
-  const metal=e.hit?'#fff0cf':'#bfa8e7';
-  oval(c,x,y+1,14,4,'#10102099',true);c.save();c.translate(x,y-16+b);
-  glow(c,0,0,22,'#b681ef31');
-  for(const s of [-1,1]){
-    poly(c,[[s*5,-9],[s*12,-15],[s*18,-16],[s*14,-5],[s*20,3],[s*12,13],[s*8,8],[s*11,1]],'#58466e');
-    line(c,s*8,-8,s*17,-15,metal,1.2);line(c,s*12,12,s*18,3,'#d18bad',1);
-  }
-  poly(c,[[0,-19],[9,-9],[8,4],[0,16],[-8,4],[-9,-9]],metal);
-  poly(c,[[0,-16],[7,-8],[6,3],[0,11],[-6,3],[-7,-8]],'#383952');
-  poly(c,[[-1,-14],[-5,-7],[-4,2],[0,8],[1,-2],[4,-7]],'#827caa');
-  line(c,-5,-5,-1,-3,'#ffe8df',1.5);line(c,2,-3,5,-6,'#ffb1bf',1.5);diamond(c,0,14,3,'#f4b9d7');c.restore();
-}
-
-function mirrorTrail(c,trace,t) {
-  const points=trace.frames;
-  if(!points.length)return;
-  const start=Math.max(0,trace.index-1), p=points[start],z=points[points.length-1];
-  c.save();c.setLineDash([3,3]);c.lineDashOffset=-t*.16;c.strokeStyle='#ff9bb0';c.lineWidth=1.4;c.beginPath();c.moveTo(p.x,p.y);
-  for(let i=start+1;i<points.length;i+=3)c.lineTo(points[i].x,points[i].y);
-  c.lineTo(z.x,z.y);c.stroke();c.setLineDash([]);
-  oval(c,p.x,p.y,8,5,'#ff9bb0',false,1);diamond(c,z.x,z.y,2.8,'#ffd0c0');c.restore();
-}
-
 export class Renderer {
   constructor(canvas) {
     this.canvas=canvas;canvas.width=W*2;canvas.height=H*2;
@@ -548,13 +490,6 @@ export class Renderer {
     for(const side of [-1,1]) {
       const edge=this.viewX+(side<0?0:this.viewWidth);
       const outside=e=>(e.x-edge)*side>2;
-      if(b.chord&&!b.chord.solved)for(const bell of b.plan.bells) {
-        if(!outside(bell))continue;
-        const x=edge-side*10,y=bell.y-10;
-        oval(c,x,y,7,7,'#121f2eeb',true);
-        for(let i=0;i<=bell.i;i++)line(c,x-bell.i*1.5+i*3,y-2,x-bell.i*1.5+i*3,y+2,bellInks[bell.i]);
-        poly(c,[[x+side*10,y],[x+side*6,y-3],[x+side*6,y+3]],bellInks[bell.i]);
-      }
       const nearest=b.enemies.filter(e=>e.alive&&e.mode!=='portal'&&outside(e))
         .sort((a,z)=>Math.abs(a.x-edge)-Math.abs(z.x-edge))[0];
       if(!nearest)continue;
@@ -564,7 +499,7 @@ export class Renderer {
   }
   background(b) {
     const arena=b.plan.arena;
-    const region=arena?'rooms/'+arena.image:b.chord?'music-hall':b.run.tower;
+    const region=arena?'rooms/'+arena.image:b.run.tower;
     if(!this.rooms.has(region)){const backdrop=new Image();backdrop.src='./assets/'+region+'.jpg';this.rooms.set(region,backdrop);}
     const roomImage=this.rooms.get(region);
     const c=this.c, key=[b.run.route,region,b.run.seed,b.run.floor,roomImage.naturalWidth].join('-');
@@ -579,7 +514,7 @@ export class Renderer {
         oval(p,W/2,H/2,53,53,'#68664b');
       }
       if(!arena&&(b.run.floor||b.run.tower!=='tower')){
-        p.save();p.globalCompositeOperation='color';p.globalAlpha=b.chord ? .50 : region==='tower' ? .34 : .09;
+        p.save();p.globalCompositeOperation='color';p.globalAlpha=region==='tower' ? .34 : .09;
         p.fillStyle=b.room.tint;p.fillRect(0,0,W,H);p.restore();
       }
       this.scenery=layer;
@@ -628,14 +563,6 @@ export class Renderer {
     if(b.resonance.charge>0&&!b.resonance.used){
       const [a,z]=b.plan.plates;line(c,a.x,a.y,z.x,z.y,'#abf3d07d',1);
     }
-    if(b.chord) {
-      if(b.chord.lit.some(Boolean)) {
-        for(const bell of b.plan.bells)if(b.chord.lit[bell.i])line(c,bell.x,bell.y,224,142,'#b1efd67a',1);
-      }
-      for(const bell of b.plan.bells)melodyBell(c,bell,b.chord,t);
-      if(b.pendulum)drawPendulum(c,b);
-      if(b.trace)mirrorTrail(c,b.trace,t);
-    }
     for(const f of b.effects)if(f.type==='clock')drawClock(c,f,b.enemies,this.reduced);
     for(const e of b.enemies) {
       if(!e.alive || t<e.at)continue;
@@ -647,18 +574,7 @@ export class Renderer {
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
     for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
-    if(b.room.boss && !b.chord.solved) {
-      const e=b.enemies[0];
-      if(e.mode!=='portal')stack.push({y:e.y+.01,draw:()=>{
-        c.save();c.setLineDash([5,2]);oval(c,e.x,e.y-15,20,23,'#d4b5fc',false,1);c.restore();
-      }});
-    }
-    const shade=b.trace?.pose;
     for(const g of b.echoes)if(g.shade&&!g.erased)stack.push({y:g.shade.y,draw:()=>{const p=g.shade;c.drawImage(sprites.shade,p.x-8,p.y-21);oval(c,p.x,p.y,8,3,'#ff91ab');}});
-    if(shade)stack.push({y:shade.y,draw:()=>{
-      c.save();c.translate(Math.round(shade.x),Math.round(shade.y));c.scale(Math.cos(shade.angle)<0?-1:1,1);
-      oval(c,0,1,8,3,'#ff90a3');glow(c,0,-8,13,'#ef5d8555');c.drawImage(sprites.shade,-8,-21);c.restore();
-    }});
     for(const g of b.echoes){
       if(g.build){
         if(g.pose)stack.push({y:g.pose.y-.25,draw:()=>fighter(c,g.pose,t,true,.92,g.pose.inv,this.reduced)});

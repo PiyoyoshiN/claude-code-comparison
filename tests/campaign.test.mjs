@@ -54,3 +54,13 @@ test('old saves migrate, equipment families and assist records respect their lim
   const b=battleFor(r);solveRoom(b);measure(meta,b,true);assert.equal(meta.ranks[b.room.id],undefined);
   assert.equal(meta.metrics[b.room.id].assisted,1);assert.equal(Tape.decode(b.tape.encode()).length,b.tape.length);
 });
+
+test('retired side-story saves are preserved without loading their obsolete rooms',()=>{
+  const scoreSlot={run:{seed:314,route:'score',floor:1,phase:'interlude'},tapes:['old-recording']};
+  const saved=readSave({version:2,meta:{bank:7,scoreWins:2},
+    slot:{run:{seed:8744,floor:2,phase:'choice'},tapes:[]},scoreSlot});
+  assert.equal(saved.slots.tower.run.seed,8744);
+  assert.equal(saved.meta.bank,7);
+  assert.equal(saved.meta.scoreWins,2);
+  assert.deepEqual(saved.slots.score,scoreSlot);
+});
