@@ -31,7 +31,8 @@ export function rehearseCompany(){
     const b=new CompanyBattle(run),lord=b.lord;
     if(lord)finale={save:structuredClone(run),inputs:[],shots:{},reclaims:0};
     for(let tick=0;tick<9000&&b.phase==='active';tick++){
-      const input=command(b);
+      // Collect all seven roles for the reunion replay without relying on a timeout.
+      const input=lord&&b.echoes.length<roles.length?{}:command(b);
       b.tick(input);
       if(!lord)continue;
       finale.inputs.push(input);

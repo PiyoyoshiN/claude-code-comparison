@@ -33,9 +33,8 @@ export function prepareHud(battle){
   boss.classList.toggle('lord',!!battle.lord);
   el('lord-words').hidden=true;
   const counter=el('foes').parentElement;
-  counter.classList.toggle('toll',!!battle.lord);
-  counter.classList.remove('urgent','returning');
-  counter.querySelector('span').textContent=battle.lord?'終鐘':'残敵';
+  counter.classList.remove('returning');
+  counter.querySelector('span').textContent=battle.lord?'帰還':'残敵';
   el('signal').parentElement.classList.remove('above');
   delete boss.dataset.form;
   if(battle.lord&&!el('lord-hp')){
@@ -88,15 +87,12 @@ export function renderHud(battle){
   const e=battle.lord,counter=el('foes').parentElement;
   if(e){
     const returning=e.returnTicks>0&&!suspended(e);
-    counter.classList.toggle('urgent',!e.erasureUsed&&e.bell<=10*HZ);
     counter.classList.toggle('returning',returning);
-    counter.hidden=e.erasureUsed&&!returning;
+    counter.hidden=!returning;
     if(returning){
-      const label=counter.querySelector('span');
-      if(label.textContent!=='帰還')label.textContent='帰還';
       counter.style.setProperty('--return-progress',100*(1-e.returnTicks/ECHO_ABSENCE)+'%');
+      text('foes',String(Math.ceil(e.returnTicks/HZ)).padStart(2,'0'));
     }
-    text('foes',String(Math.ceil((returning?e.returnTicks:e.bell)/HZ)).padStart(2,'0'));
   }else{
     counter.hidden=false;
     text('foes',String(battle.remaining).padStart(2,'0'));

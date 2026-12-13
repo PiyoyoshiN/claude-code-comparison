@@ -65,7 +65,6 @@ test('only the captured echoes return after 15 playable seconds, with their buil
     assert.equal(b.protectedAt(guard.actor),false);
     assert.equal(e.returnTicks,0);
     advance(b,ERASE);
-    const remaining=e.bell;
     assert.equal(e.returnTicks,15*HZ);
     advance(b,ECHO_ABSENCE-1);
     assert.equal(e.returnTicks,1);
@@ -86,7 +85,7 @@ test('only the captured echoes return after 15 playable seconds, with their buil
     b.strike(e,1,true,0);
     assert.equal(e.hp,e.maxHp/2-1);
     advance(b,HZ*2);
-    assert.ok(e.hp<e.maxHp/2-1);assert.equal(e.bell,remaining);
+    assert.ok(e.hp<e.maxHp/2-1);
     assert.deepEqual(b.run.company,roster);
   }
 });
@@ -153,7 +152,7 @@ test('the last spell rewinds two seconds of recorded footsteps and locks each ne
   advance(b,e.timer);assert.notEqual(e.attack,'reprise');
 });
 
-test('the last bell separates a three-quarter party of eight from a smaller or less equipped party',()=>{
+test('slower parties can fight past one minute and still finish both forms',()=>{
   for(const [power,n] of [[50,7],[75,6],[75,7],[100,7]]){
     const settings=settingsFor('?lord=1');
     const b=new CompanyBattle(createRun({...settings,power,allies:settings.allies.slice(0,n)}));
@@ -164,13 +163,8 @@ test('the last bell separates a three-quarter party of eight from a smaller or l
       const danger=b.bolts.some(q=>dist(q,p)<16)||e.timer<=6&&inDanger(e,p);
       b.tick({...movement(b,goal),attack:true,skill:gap<50,dash:!p.inv&&danger});
     }
-    if(n===7&&power>=75){
-      assert.equal(b.phase,'clear');assert.ok(e.erasureUsed);
-      assert.ok(b.echoes.every(g=>!g.erased));
-      if(power===75)assert.ok(e.bell>0&&e.bell<5*HZ);
-    }else{
-      assert.equal(b.phase,'fallen');assert.equal(e.bell,0);
-    }
+    assert.equal(b.phase,'clear');assert.ok(e.erasureUsed);
+    assert.ok(b.echoes.every(g=>!g.erased));
   }
 });
 

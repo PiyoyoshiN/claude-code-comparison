@@ -4,7 +4,7 @@ import {CompanyAudio} from './sound.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
 import {prepareLordArt} from './lord-art.mjs';
-import {ECHO_ABSENCE,LAST_BELL,suspended} from './lord.mjs';
+import {ECHO_ABSENCE,suspended} from './lord.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {RELICS,FAMILIES,setsFor,SET_EFFECTS} from '../content/relics.mjs';
@@ -233,8 +233,7 @@ function finaleGuide(){
   const pick=run.phase==='reward'&&loot(run)[0];
   const pending=pick?1+bonusLoot(run,pick).length:0;
   const label=run.phase==='inherit'?'残響の強化合計':pending?'報酬獲得後の強化合計':'今回の強化合計';
-  return copy((battle.lord?.bell<=0?'終鐘が鳴り、全員の時が尽きた。':'')+
-    '終鐘までの'+LAST_BELL/HZ+'秒で第二形態の体力を半分まで削ろう。消された残響は、一騎打ちを'+ECHO_ABSENCE/HZ+'秒しのぐと戻ります。'+
+  return copy('第二形態の体力が半分になると、残響が砂時計に吸い込まれます。一騎打ちを'+ECHO_ABSENCE/HZ+'秒しのぐと仲間が戻ります。'+
     ' 目安は残響7人と自分で強化'+(8*maxUpgrades*.75)+'以上。'+label+' '+(score+pending)+'（1人最大'+maxUpgrades+'）。');
 }
 function showResult(){
@@ -305,7 +304,7 @@ function enter(message,joinedBuild){
   canvas.focus({preventScroll:true});
   if(battle.lord){
     if(battle.lord.form===2)onEvent({type:'lord',form:2,cue:'awaken'});
-    else tell('終鐘までに第二形態の体力を半分に',2500);
+    else tell('予兆が金色に変わる瞬間に回避し、時を奪い返せ。',2500);
     return;
   }
   tell(message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
@@ -379,7 +378,7 @@ function onEvent(e){
   }
   if(e.type==='duel'){
     audio.setMusicPlaying(true);
-    tell(battle.lord.returnTicks?'残響の帰還まで、'+ECHO_ABSENCE/HZ+'秒しのげ。':'終鐘は止まった。時を取り戻せ。',2100);
+    tell(battle.lord.returnTicks?'残響の帰還まで、'+ECHO_ABSENCE/HZ+'秒しのげ。':'奪われた時を取り戻せ。',2100);
     return;
   }
   if(e.type==='echoesReturn'){

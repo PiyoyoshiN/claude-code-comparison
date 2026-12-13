@@ -337,6 +337,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       assert.ok(await evaluate("document.querySelector('#lantern-status').hidden&&!document.querySelector('#lord-words').hidden"));
     }else{
       assert.ok(await value('lord-move'));
+      assert.ok(await evaluate("document.querySelector('.foe-box').hidden"));
       await until("document.getElementById('boss-face').naturalWidth>0");
       if(shot==='form2'&&!interfaceOnly){
         await until("audioStarts.some(s=>Math.abs(s.offset-15.35)<.001 && s.end>178 && s.stitched)");

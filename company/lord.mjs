@@ -5,7 +5,7 @@ export const lordArena={image:'heart',backdrop:'heart',entry:[224,210],boss:[224
   left:13,right:435,top:61,bottom:241};
 export const SHATTER=120, ERASE=180, RELEASE=100, RECLAIM_WINDOW=10;
 export const LORD_HP=[13500,6800];
-export const LAST_BELL=60*HZ, ECHO_ABSENCE=15*HZ;
+export const ECHO_ABSENCE=15*HZ;
 const opening=['hands','debt','prison','hands','eclipse','debt'];
 const captive=['eclipse','hands','debt','prison','eclipse','debt','hands','prison'];
 const cue=(b,e,name)=>b.event('lord',{cue:name,form:e.form,move:e.cast?.voice??e.attack});
@@ -18,7 +18,7 @@ function formStats(form){
 }
 
 export function setupLord(b,e){
-  Object.assign(e,formStats(1),{mode:'arrive',timer:50,bell:LAST_BELL,erasureUsed:false,returnTicks:0});
+  Object.assign(e,formStats(1),{mode:'arrive',timer:50,erasureUsed:false,returnTicks:0});
 }
 
 export function awakenLord(b,e){
@@ -199,11 +199,6 @@ function strikeMarks(b,e){
 
 export function advanceLord(b,e){
   if(!e.alive||suspended(e))return;
-  if(!e.erasureUsed&&--e.bell<=0){
-    b.player.inv=0;b.hurt(b.player.hp,e);
-    b.event('toll');
-    return;
-  }
   if(e.hit)e.hit--;
   if(e.mode==='arrive'){
     if(e.timer===40)cue(b,e,'appear');
