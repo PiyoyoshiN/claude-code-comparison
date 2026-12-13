@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {HZ} from '../content/math.mjs';
 import {expedition,recordLife,settleRoom} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {awakenLord,insideMark,inDanger,ERASE,RELEASE,SHATTER} from '../company/lord.mjs';
+import {awakenLord,insideMark,inDanger,ECHO_ABSENCE,ERASE,RELEASE,SHATTER} from '../company/lord.mjs';
 import {createRun,settingsFor} from '../company/debug.mjs';
 import {angleTo,dist} from '../content/math.mjs';
 import {movement} from './campaign-inputs.mjs';
@@ -38,14 +38,69 @@ test('the cage and the erasure each intercept overkill once without recording an
   b.strike(e,9999,true,0);b.strike(e,9999,false,0);
   assert.equal(e.mode,'erase');assert.equal(e.hp,3400);
   assert.equal(b.events.filter(x=>x.cue==='erase').length,1);
-  assert.ok(b.recall.used&&b.echoes.every(g=>g.erased&&!g.pose));
+  assert.ok(!b.canRecall&&b.echoes.every(g=>g.erased&&!g.pose));
   advance(b,ERASE);assert.equal(b.events[0].type,'duel');
   assert.equal(b.run.kills,0);assert.deepEqual(b.run.company,roster);
   b.strike(e,9999,false,0);
   advance(b,RELEASE-1);
   assert.equal(b.phase,'active');assert.equal(b.run.mastery,4);
   b.tick();assert.equal(b.phase,'clear');assert.equal(b.run.kills,1);assert.equal(b.run.echoKills,0);
+  assert.ok(b.echoes.every(g=>!g.pose));
   assert.ok(settleRoom(b));assert.equal(b.run.mastery,5);assert.equal(b.run.phase,'won');
+});
+
+test('only the captured echoes return after 15 playable seconds, with their builds, HP and lantern charge intact',()=>{
+  for(const used of [false,true]){
+    const b=encounter(['ward','chime','smith']),e=b.lord;
+    const [guard,healer,fallen]=b.echoes,roster=structuredClone(b.run.company);
+    awakenLord(b,e);
+    Object.assign(b.player,{x:18,y:66,inv:20*HZ});
+    Object.assign(fallen.actor,{x:18,y:66,inv:0});
+    b.damageActor(fallen.actor,99,e);
+    b.recall.used=used;
+    b.tendLantern();
+    Object.assign(guard.actor,{hp:2,ward:60,dashLeft:3});
+    b.strike(e,e.hp/2,false,0);
+    assert.equal(b.recall.target,null);assert.equal(b.recall.ticks,0);
+    assert.equal(b.protectedAt(guard.actor),false);
+    assert.equal(e.returnTicks,0);
+    advance(b,ERASE);
+    const remaining=e.bell;
+    assert.equal(e.returnTicks,15*HZ);
+    advance(b,ECHO_ABSENCE-1);
+    assert.equal(e.returnTicks,1);
+    assert.ok(!b.canRecall&&b.echoes.every(g=>!g.pose));
+    assert.equal(b.recall.ticks,0);
+    b.tick();
+    assert.equal(e.returnTicks,0);
+    assert.deepEqual(b.events.filter(x=>x.type==='echoesReturn'),[{type:'echoesReturn',count:2}]);
+    assert.equal(guard.actor.hp,2);assert.equal(guard.actor.ward,0);assert.equal(guard.actor.dashLeft,0);
+    for(const g of [guard,healer]){
+      assert.equal(g.pose,g.actor);assert.equal(g.erased,false);assert.equal(g.previousPose,null);
+      assert.ok(g.actor.inv>0&&!b.blocked(g.pose.x,g.pose.y,g.actor.r));
+    }
+    assert.equal(fallen.pose,null);
+    assert.equal(b.recall.used,used);assert.equal(b.canRecall,!used);
+    for(let i=0;i<HZ;i++)b.tendLantern();
+    assert.equal(!!fallen.pose,!used);
+    b.strike(e,1,true,0);
+    assert.equal(e.hp,e.maxHp/2-1);
+    advance(b,HZ*2);
+    assert.ok(e.hp<e.maxHp/2-1);assert.equal(e.bell,remaining);
+    assert.deepEqual(b.run.company,roster);
+  }
+});
+
+test('a fatal blow on the last solo frame prevents an automatic return',()=>{
+  const b=encounter(['chime']),e=b.lord;
+  awakenLord(b,e);b.strike(e,e.hp/2,false,0);advance(b,ERASE);
+  e.returnTicks=1;b.player.hp=1;b.player.inv=0;
+  e.mode='tell';e.timer=1;e.attack='debt';e.step=0;
+  e.cast={marks:[{kind:'ring',x:b.player.x,y:b.player.y,outer:10,inner:0}]};
+  e.beats=[e.cast];
+  b.tick();assert.equal(b.phase,'fallen');assert.equal(b.echoes[0].pose,null);
+  assert.ok(!b.events.some(x=>x.type==='echoesReturn'));
+  advance(b,HZ);assert.equal(b.echoes[0].pose,null);
 });
 
 test('an entire cross of clock hands hits once, honors wards and rewards only a dash through the mark',()=>{
@@ -110,7 +165,8 @@ test('the last bell separates a three-quarter party of eight from a smaller or l
       b.tick({...movement(b,goal),attack:true,skill:gap<50,dash:!p.inv&&danger});
     }
     if(n===7&&power>=75){
-      assert.equal(b.phase,'clear');assert.ok(e.erased);
+      assert.equal(b.phase,'clear');assert.ok(e.erasureUsed);
+      assert.ok(b.echoes.every(g=>!g.erased));
       if(power===75)assert.ok(e.bell>0&&e.bell<5*HZ);
     }else{
       assert.equal(b.phase,'fallen');assert.equal(e.bell,0);

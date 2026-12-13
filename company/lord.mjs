@@ -5,7 +5,7 @@ export const lordArena={image:'heart',backdrop:'heart',entry:[224,210],boss:[224
   left:13,right:435,top:61,bottom:241};
 export const SHATTER=120, ERASE=180, RELEASE=100, RECLAIM_WINDOW=10;
 export const LORD_HP=[13500,6800];
-export const LAST_BELL=60*HZ;
+export const LAST_BELL=60*HZ, ECHO_ABSENCE=15*HZ;
 const opening=['hands','debt','prison','hands','eclipse','debt'];
 const captive=['eclipse','hands','debt','prison','eclipse','debt','hands','prison'];
 const cue=(b,e,name)=>b.event('lord',{cue:name,form:e.form,move:e.cast?.voice??e.attack});
@@ -18,7 +18,7 @@ function formStats(form){
 }
 
 export function setupLord(b,e){
-  Object.assign(e,formStats(1),{mode:'arrive',timer:50,bell:LAST_BELL,erased:false});
+  Object.assign(e,formStats(1),{mode:'arrive',timer:50,bell:LAST_BELL,erasureUsed:false,returnTicks:0});
 }
 
 export function awakenLord(b,e){
@@ -29,21 +29,40 @@ export function awakenLord(b,e){
 }
 
 export function eraseEchoes(b,e){
-  // The queen steals this performance only. Never alter the saved lives.
-  Object.assign(e,{mode:'erase',timer:ERASE,erased:true,hp:e.maxHp/2,
+  // The threshold stays spent even when the stolen echoes return.
+  Object.assign(e,{mode:'erase',timer:ERASE,erasureUsed:true,hp:e.maxHp/2,
     attack:'erase',enraged:true,cast:null,stunned:0,hit:0,impact:null,answer:null});
   b.bolts.length=0;b.effects.length=0;
-  Object.assign(b.recall,{used:true,target:null,ticks:0,pulse:null});
+  Object.assign(b.recall,{target:null,ticks:0,pulse:null});
   for(const g of b.echoes){
-    g.pose=null;g.actor.hp=0;g.actor.ward=0;g.erased=true;
+    if(!g.pose)continue;
+    g.pose=null;g.previousPose=null;g.erased=true;
+    g.actor.ward=0;g.actor.flags=0;g.actor.dashLeft=0;
   }
   cue(b,e,'erase');
 }
 
 export function duel(b,e){
   Object.assign(e,{mode:'recover',timer:33,from:null,x:224,y:144});
+  if(b.echoes.some(g=>g.erased))e.returnTicks=ECHO_ABSENCE;
   b.player.dashCd=0;
   b.event('duel');
+}
+
+export function returnEchoes(b){
+  const returning=b.echoes.filter(g=>g.erased);
+  // Keep the formation on the dial even when the keeper hugs a wall.
+  const {left,right,top,bottom}=b.plan.arena;
+  const x=clamp(b.player.x,left+40,right-40),y=clamp(b.player.y,top+30,bottom-30);
+  for(const [i,g] of returning.entries()){
+    const a=TAU*i/returning.length-TAU/4,p=g.actor;
+    p.x=x+34*Math.cos(a);p.y=y+24*Math.sin(a);
+    p.angle=angleTo(p,b.lord);
+    p.inv=Math.max(p.inv,HZ/2);
+    g.erased=false;g.pose=p;
+  }
+  b.markReturn(b.player);
+  b.event('echoesReturn',{count:returning.length});
 }
 
 export function breakLord(b,e,echo,angle){
@@ -167,7 +186,7 @@ function strikeMarks(b,e){
     for(const member of b.party())member.skillCd=Math.max(0,member.skillCd-HZ);
     e.answer={x:b.player.x,y:b.player.y,at:b.age};
     b.event('reclaim');
-    b.strike(e,e.erased?Math.round(e.maxHp*.03):75,false,angleTo(b.player,e),true);
+    b.strike(e,e.erasureUsed?Math.round(e.maxHp*.03):75,false,angleTo(b.player,e),true);
     if(suspended(e))return;
   }
   if(++e.step<e.beats.length){windUp(b,e);return;}
@@ -180,7 +199,7 @@ function strikeMarks(b,e){
 
 export function advanceLord(b,e){
   if(!e.alive||suspended(e))return;
-  if(!e.erased&&--e.bell<=0){
+  if(!e.erasureUsed&&--e.bell<=0){
     b.player.inv=0;b.hurt(b.player.hp,e);
     b.event('toll');
     return;

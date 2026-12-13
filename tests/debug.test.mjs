@@ -16,8 +16,10 @@ test('finale shortcuts start the chosen form, and allow half health within eithe
     assert.equal(settings.power,75);
     assert.deepEqual(settings.allies,['blade','ward','chime','weaver','smith','archer','tide']);
     for(const secondHalf of [false,true]){
-      const b=new CompanyBattle(createRun(settings));
-      prepareBattle(b,{...settings,secondHalf});
+      const preset=settingsFor('?debug=1&lord='+form+(secondHalf?'&half=1':''));
+      assert.equal(preset.secondHalf,secondHalf);
+      const b=new CompanyBattle(createRun(preset));
+      prepareBattle(b,preset);
       assert.equal(b.echoes.length,7);
       const chief=b.enemies.find(e=>e.kind==='lord');
       assert.equal(chief.form,form);

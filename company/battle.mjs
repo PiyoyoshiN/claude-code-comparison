@@ -6,7 +6,7 @@ import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
 import {launchAttack,advanceAttack} from './attacks.mjs';
-import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,inDanger,lordArena,setupLord,suspended} from './lord.mjs';
+import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,inDanger,lordArena,returnEchoes,setupLord,suspended} from './lord.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
 export const LANTERN_RADIUS=22;
@@ -54,10 +54,15 @@ export class CompanyBattle extends Battle {
     }
   }
   // Keep the first zero-HP frame out of the shared death/reward path. Stop
-  // simulation during both cutaways, including skills and lingering attacks.
+  // simulation during cutaways, including skills and lingering attacks.
   tick(input){
     const e=this.lord;
-    if(!suspended(e)||this.phase!=='active')return super.tick(input);
+    if(!suspended(e)||this.phase!=='active'){
+      super.tick(input);
+      // Resolve the last solo frame (including fatal hits) before rejoining.
+      if(e?.returnTicks>0&&this.phase==='active'&&!suspended(e)&&--e.returnTicks===0)returnEchoes(this);
+      return;
+    }
     this.events.length=0;
     this.age++;this.shake*=.78;this.hitFlash=0;
     this.waves.length=0;this.effects.length=0;
@@ -70,7 +75,7 @@ export class CompanyBattle extends Battle {
   strike(e,damage,echo,angle,heavy,role){
     if(e===this.lord){
       if(suspended(e)||!this.player.hp)return;
-      if(e.form===2&&!e.erased&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
+      if(e.form===2&&!e.erasureUsed&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
     super.strike(e,damage,echo,angle,heavy,role);
@@ -112,7 +117,7 @@ export class CompanyBattle extends Battle {
     else super.stepWave(w);
   }
   enemyStep(e) {
-    if(e===this.lord&&e.form===2&&!e.erased&&e.hp<=e.maxHp/2){
+    if(e===this.lord&&e.form===2&&!e.erasureUsed&&e.hp<=e.maxHp/2){
       eraseEchoes(this,e);return;
     }
     if(e.alive&&e.major&&!e.enraged&&e.hp>0&&e.hp<=e.maxHp/2){
@@ -170,9 +175,12 @@ export class CompanyBattle extends Battle {
   markReturn(actor) {
     this.recall.pulse={x:actor.x,y:actor.y,at:this.age};
   }
+  get canRecall(){
+    return !this.recall.used&&!this.lord?.returnTicks&&!suspended(this.lord)&&this.player.hp>0;
+  }
   tendLantern() {
     const recall=this.recall;
-    if(recall.used||!this.player.hp)return;
+    if(!this.canRecall)return;
     // Keep tending the same light while in range, even if two allies fell together.
     if(!recall.target||dist(this.player,recall.target.actor)>LANTERN_RADIUS){
       recall.target=null;recall.ticks=0;
@@ -212,7 +220,7 @@ export class CompanyBattle extends Battle {
     return false;
   }
   useSkill(actor,stats,echo) {
-    if(actor.skillCd||actor.hp<=0)return false;
+    if(actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
     actor.skillCd=ROLES[role].cooldown;actor.artAttackUntil=this.age+9;

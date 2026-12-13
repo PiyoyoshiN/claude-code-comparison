@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {angleTo,dist} from '../content/math.mjs';
+import {angleTo,dist,HZ} from '../content/math.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {expedition,advanceRoom,loot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {inDanger,suspended} from '../company/lord.mjs';
@@ -38,6 +38,8 @@ export function rehearseCompany(){
       if(b.events.some(e=>e.type==='reclaim'))finale.reclaims++;
       if(lord.mode==='tell'&&lord.timer===22)finale.shots['form'+lord.form]??=b.age;
       if(suspended(lord)&&lord.timer===50)finale.shots[lord.mode]=b.age;
+      if(lord.returnTicks===5*HZ-5)finale.shots.duel=b.age;
+      if(b.events.some(e=>e.type==='echoesReturn'))finale.shots.reunion=b.age+10;
     }
     assert.notEqual(b.phase,'active','Stalled at '+b.room.name);assert.ok(settleRoom(b));
     run=readExpedition(JSON.parse(JSON.stringify({version:1,run})));

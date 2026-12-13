@@ -59,7 +59,7 @@ export class CompanyRenderer extends Renderer {
     this.floorOverlay?.(this.c,battle);
     const c=this.c,recall=battle.recall;
     if(recall.pulse)drawReturn(c,recall.pulse,battle.age,this.reduced);
-    if(recall.used)return;
+    if(!battle.canRecall)return;
     for(const ghost of battle.echoes){
       if(ghost.pose)continue;
       const {x,y}=ghost.actor;

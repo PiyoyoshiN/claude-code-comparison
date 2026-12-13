@@ -1,6 +1,6 @@
 import {HZ} from '../content/math.mjs';
 import {ROLES,roleArt} from './roles.mjs';
-import {RECLAIM_WINDOW,suspended} from './lord.mjs';
+import {ECHO_ABSENCE,RECLAIM_WINDOW,suspended} from './lord.mjs';
 
 const el=id=>document.getElementById(id);
 const ratio=(a,b)=>Math.min(1,Math.max(0,a/b));
@@ -32,8 +32,10 @@ export function prepareHud(battle){
   const boss=el('boss');
   boss.classList.toggle('lord',!!battle.lord);
   el('lord-words').hidden=true;
-  el('foes').parentElement.classList.toggle('toll',!!battle.lord);
-  el('foes').parentElement.querySelector('span').textContent=battle.lord?'終鐘':'残敵';
+  const counter=el('foes').parentElement;
+  counter.classList.toggle('toll',!!battle.lord);
+  counter.classList.remove('urgent','returning');
+  counter.querySelector('span').textContent=battle.lord?'終鐘':'残敵';
   el('signal').parentElement.classList.remove('above');
   delete boss.dataset.form;
   if(battle.lord&&!el('lord-hp')){
@@ -83,27 +85,34 @@ function cooldown(kind,ticks,total){
 export function renderHud(battle){
   const p=battle.player,recall=battle.recall;
   vitals(p.hp,battle.stats.hp);
-  const e=battle.lord;
+  const e=battle.lord,counter=el('foes').parentElement;
   if(e){
-    el('foes').parentElement.classList.toggle('urgent',!e.erased&&e.bell<=10*HZ);
-    el('foes').parentElement.hidden=e.erased;
-    text('foes',String(Math.ceil(e.bell/HZ)).padStart(2,'0'));
+    const returning=e.returnTicks>0&&!suspended(e);
+    counter.classList.toggle('urgent',!e.erasureUsed&&e.bell<=10*HZ);
+    counter.classList.toggle('returning',returning);
+    counter.hidden=e.erasureUsed&&!returning;
+    if(returning){
+      const label=counter.querySelector('span');
+      if(label.textContent!=='帰還')label.textContent='帰還';
+      counter.style.setProperty('--return-progress',100*(1-e.returnTicks/ECHO_ABSENCE)+'%');
+    }
+    text('foes',String(Math.ceil((returning?e.returnTicks:e.bell)/HZ)).padStart(2,'0'));
   }else{
-    el('foes').parentElement.hidden=false;
+    counter.hidden=false;
     text('foes',String(battle.remaining).padStart(2,'0'));
   }
   const alive=battle.echoes.filter(g=>g.pose).length;
   text('allies',alive+' / '+battle.echoes.length+'人');
   const slots=el('companions').children;
-  battle.echoes.forEach(({actor,pose},i)=>{
+  battle.echoes.forEach(({actor,pose,erased},i)=>{
     const tile=slots[i];
     tile.classList.toggle('down',!pose);
     tile.style.setProperty('--health',100*ratio(actor.hp,actor.maxHp)+'%');
-    tile.classList.toggle('erased',!!e?.erased);
-    tile.title=ROLES[actor.role].name+'　'+(pose?actor.hp+' / '+actor.maxHp:e?.erased?'消失':'離脱');
+    tile.classList.toggle('erased',!!erased);
+    tile.title=ROLES[actor.role].name+'　'+(pose?actor.hp+' / '+actor.maxHp:erased?'帰還待ち':'離脱');
   });
   const lamp=el('lantern-status');
-  lamp.hidden=alive===battle.echoes.length||recall.used||suspended(battle.lord);
+  lamp.hidden=alive===battle.echoes.length||!battle.canRecall;
   if(!lamp.hidden){
     text('lantern-status',recall.target?ROLES[recall.target.build.role].name+'を呼び戻し中':'魂灯の輪へ');
     lamp.style.setProperty('--recall',100*ratio(recall.ticks,HZ)+'%');

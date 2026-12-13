@@ -272,6 +272,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const {rehearseCompany}=await import('./company-inputs.mjs');
   const {finale}=rehearseCompany();
   await setSave(finale.save);
+  await watchSprites();
   // Replay key changes against the real focused game, batching only the
   // intervening frames when movement and all held buttons stay unchanged.
   const keys=finale.inputs.map(({x,y,attack,dash,skill})=>
@@ -295,12 +296,38 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(const [shot,phase,name,hint] of [
     ['form1','第一形態','残刻の主'],['shatter','第一形態','残刻の主','天球の檻'],
     ['form2','第二形態','永劫の囚人'],['erase','第二形態','永劫の囚人','残響消去'],
+    ['duel','第二形態','永劫の囚人'],['reunion','第二形態','永劫の囚人'],
     ['release','第二形態','永劫の囚人','時の解放']
   ]){
     await playUntil(finale.shots[shot]);
     assert.equal(await value('boss-phase'),phase);
     assert.equal(await value('boss-name'),name);
-    if(hint){
+    if(shot==='duel'){
+      assert.equal(await value('foes'),'05');
+      assert.equal(await value('allies'),'0 / 7人');
+      assert.ok(await evaluate("document.querySelector('.foe-box.returning span')?.textContent==='帰還'&&document.querySelector('#lantern-status').hidden"));
+      assert.equal(await evaluate("document.querySelectorAll('#companions .erased').length"),7);
+      await evaluate('returnFrames.clear()');
+      if(!interfaceOnly)await evaluate(`(async()=>{
+        const {CompanyAudio}=await import('./company/sound.mjs'),cue=CompanyAudio.prototype.cue;
+        const start=AudioBufferSourceNode.prototype.start;
+        let answer;
+        window.heardReunion=false;
+        CompanyAudio.prototype.cue=function(name,...rest){
+          if(name==='answer')this.samples.get(name)?.then(buffer=>{answer=buffer});
+          return cue.call(this,name,...rest);
+        };
+        AudioBufferSourceNode.prototype.start=function(...args){
+          if(this.buffer===answer)window.heardReunion=true;
+          return start.apply(this,args);
+        };
+      })()`);
+    }else if(shot==='reunion'){
+      assert.equal(await value('allies'),'7 / 7人');
+      assert.ok(await evaluate("document.querySelector('.foe-box').hidden&&!document.querySelector('#companions .erased')&&returnFrames.size>0"));
+      assert.match(await value('signal'),/残響7人が帰還/);
+      if(!interfaceOnly)assert.ok(await evaluate('heardReunion'));
+    }else if(hint){
       assert.equal(await value('lord-hint'),hint);
       if(shot==='erase'){
         const [hp,max]=(await value('lord-hp')).split('/').map(Number);

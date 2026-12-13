@@ -79,7 +79,7 @@ test('tending a soul lantern takes a continuous second and returns one equipped 
 });
 test('an expedition can finish all thirty rooms with real combat inputs, joined lives and resumed rewards',()=>{
   const {run,wins,finale}=rehearseCompany();
-  assert.deepEqual(Object.keys(finale.shots),['form1','shatter','form2','erase','release']);
+  assert.deepEqual(Object.keys(finale.shots),['form1','shatter','form2','erase','duel','reunion','release']);
   assert.equal(fieldCompany(finale.save).length,7);
   assert.deepEqual(run.company,finale.save.company);
   assert.ok(finale.reclaims>0);

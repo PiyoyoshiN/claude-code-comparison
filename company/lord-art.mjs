@@ -192,8 +192,9 @@ function silence(c,b,width,reduced){
     c.save();c.globalAlpha=.55;
     sprite(c,2,pull<1?1:2,140);c.restore();
   }
-  for(const [i,g] of b.echoes.entries()){
-    const a=i*TAU/b.echoes.length-TAU/4+(reduced?0:pull*1.5);
+  const captured=b.echoes.filter(g=>g.erased);
+  for(const [i,g] of captured.entries()){
+    const a=i*TAU/captured.length-TAU/4+(reduced?0:pull*1.5);
     const t=clamp((pull*1.4-i*.05),0,1);
     const radius=r*(reduced?1:1-t*t),x=radius*Math.cos(a),y=radius*Math.sin(a);
     const face=portraits.get(g.actor.role);
@@ -267,7 +268,7 @@ export function drawLordOverlay(c,b,left,width,reduced){
       line(c,0,0,e.x-e.answer.x,e.y-e.answer.y-28,'#f9ffda',1.7);
       c.restore();
     }
-    if(!e.erased&&b.echoes.some(g=>g.pose)){
+    if(b.echoes.some(g=>g.pose)){
       const {x,y}=b.player;
       c.save();c.translate(x,y-39);
       c.beginPath();c.moveTo(-4,-1);c.lineTo(0,3);c.lineTo(4,-1);

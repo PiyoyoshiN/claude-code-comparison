@@ -34,6 +34,12 @@
 .foe-box.toll{color:#fff2bf;gap:4px;min-width:54px;justify-content:center}
 .foe-box.toll .gem{background:url('../assets/company/stolen-time.png') center/contain no-repeat;image-rendering:pixelated}
 .foe-box.toll.urgent{color:#ff9a8e;border-color:#ff7669;background:#300712f5}
+.foe-box.toll.returning{color:#baffea;border-color:#60bfa9;background:#082429f2}
+.foe-box.toll.returning::after{content:"";position:absolute;inset:auto 0 0;height:3px;width:var(--return-progress);background:var(--sea)}
+@media(max-width:580px){
+  .foe-box.toll.returning .gem{display:none}
+  .foe-box.toll.returning span{display:block;font-size:11px}
+}
 #companions span.erased{opacity:.22}
 #companions span.erased::after{content:""}
 .relic-choices .bonus-loot{color:var(--gold);margin-top:5px}

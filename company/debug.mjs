@@ -9,10 +9,10 @@ const upgrades='edge heart tempo vigor reach glide split edge tempo heart vigor 
 const powers=[0,50,75,100];
 
 export function settingsFor(search){
-  const form=new URLSearchParams(search).get('lord');
+  const params=new URLSearchParams(search),form=params.get('lord');
   const finale=form==='1'||form==='2';
   return {position:finale?ROOMS.length-1:4,role:'blade',allies:finale?Object.keys(ROLES).filter(role=>role!=='conductor'):[],
-    power:finale?75:0,secondForm:form==='2',secondHalf:false,showFloor:false};
+    power:finale?75:0,secondForm:form==='2',secondHalf:finale&&params.get('half')==='1',showFloor:false};
 }
 export const initialSettings=settingsFor(globalThis.location?.search);
 const sounds={

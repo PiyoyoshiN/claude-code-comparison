@@ -4,7 +4,7 @@ import {CompanyAudio} from './sound.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
 import {prepareLordArt} from './lord-art.mjs';
-import {LAST_BELL,suspended} from './lord.mjs';
+import {ECHO_ABSENCE,LAST_BELL,suspended} from './lord.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {RELICS,FAMILIES,setsFor,SET_EFFECTS} from '../content/relics.mjs';
@@ -234,7 +234,7 @@ function finaleGuide(){
   const pending=pick?1+bonusLoot(run,pick).length:0;
   const label=run.phase==='inherit'?'残響の強化合計':pending?'報酬獲得後の強化合計':'今回の強化合計';
   return copy((battle.lord?.bell<=0?'終鐘が鳴り、全員の時が尽きた。':'')+
-    '終鐘までの'+LAST_BELL/HZ+'秒で第二形態の体力を半分まで削ると、残響が消えて一騎打ちになります。'+
+    '終鐘までの'+LAST_BELL/HZ+'秒で第二形態の体力を半分まで削ろう。消された残響は、一騎打ちを'+ECHO_ABSENCE/HZ+'秒しのぐと戻ります。'+
     ' 目安は残響7人と自分で強化'+(8*maxUpgrades*.75)+'以上。'+label+' '+(score+pending)+'（1人最大'+maxUpgrades+'）。');
 }
 function showResult(){
@@ -378,7 +378,13 @@ function onEvent(e){
     audio.playEvent(e);return;
   }
   if(e.type==='duel'){
-    audio.setMusicPlaying(true);tell('終鐘は止まった。最後の一人で、時を取り戻せ。',2100);return;
+    audio.setMusicPlaying(true);
+    tell(battle.lord.returnTicks?'残響の帰還まで、'+ECHO_ABSENCE/HZ+'秒しのげ。':'終鐘は止まった。時を取り戻せ。',2100);
+    return;
+  }
+  if(e.type==='echoesReturn'){
+    tell('残響'+e.count+'人が帰還。最後の鐘を、共に。',1800);
+    audio.cue('answer','joined');return;
   }
   if(e.type==='reclaim'){
     tell('時を奪還　固有技の待ち時間 −1秒',1000);
