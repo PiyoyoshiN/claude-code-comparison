@@ -20,7 +20,7 @@ export function contactReach(role){
 export function waveRadius(w){
   const base=ATTACKS[w.role].radius;
   const spread=w.role==='chime'?Math.min(6,w.distance*.1):0;
-  return (base+spread)*(w.heavy?1.35:1);
+  return (base+spread)*(w.heavy?1.35:1)*(w.area??1);
 }
 
 // First contact of a swept disc with a circle. Resolve along the flight path,
@@ -49,6 +49,8 @@ function valid(e,touched){
 
 export function launchAttack(b,pose,echo,stats,relics,heavy,damage){
   const {x,y,angle,role}=pose,shape=ATTACKS[role].melee?.(heavy);
+  const actor=echo?b.echoes[pose.slot]?.actor:b.player,area=stats.area??1,skill=!!pose.skillStrike;
+  if(shape)for(const key of ['reach','half','radius'])if(shape[key])shape[key]*=area;
   b.effect('attack',x,y,11,{angle,role,heavy,echo,shape});
   if(!echo)b.event(heavy?'heavy':'swing',{role});
   // The close strike and all three branches of a split attack share one hit set.
@@ -58,11 +60,11 @@ export function launchAttack(b,pose,echo,stats,relics,heavy,damage){
     const d=Math.hypot(e.x-x,e.y-y);
     if(d&&b.plan.props.some(o=>contact(pose,(e.x-x)/d,(e.y-y)/d,o,0)<d-e.r))continue;
     touched.add(e.id);
-    b.strike(e,damage,echo,angle,heavy,role);
+    b.strike(e,damage,echo,angle,heavy,role,{actor,kind:skill?'skill':'normal'});
   }
   const range=stats.reach*(echo?stats.echoReach:1)*(heavy?1.24+(relics.dial?.20:0):1);
   for(const offset of heavy&&stats.split?[-.32,0,.32]:[0]){
-    b.waves.push({x,y,angle:angle+offset,role,heavy,damage,echo,touched,range,distance:0,dead:false});
+    b.waves.push({x,y,angle:angle+offset,role,heavy,damage,echo,touched,range,actor,skill,area,distance:0,dead:false});
   }
 }
 
@@ -91,7 +93,7 @@ export function advanceAttack(b,w){
   }
   for(const {d,e} of hits.sort((a,b)=>a.d-b.d)){
     w.touched.add(e.id);
-    b.strike(e,w.damage,w.echo,w.angle,w.heavy,w.role);
+    b.strike(e,w.damage,w.echo,w.angle,w.heavy,w.role,{actor:w.actor,kind:w.skill?'skill':'normal'});
     if(!w.heavy&&!profile.pierce){stop=d;break;}
   }
   const step=Math.min(stop,travel);

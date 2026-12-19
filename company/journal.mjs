@@ -2,8 +2,9 @@ import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
 import {fieldCompany,gearIds,retryPosition} from './campaign.mjs';
-import {RELICS,FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
-import {relicIcon,setPreview} from '../ui/relics.mjs';
+import {gear,companySets,label,weights} from './gear.mjs';
+import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
+import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
 
 const regions=TOWERS.map(t=>({...t,rooms:ROOMS.filter(room=>room.tower===t.id)}));
@@ -20,27 +21,57 @@ const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'
 export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
 
 const collections=Object.keys(FAMILIES).map(family=>({
-  family,items:gearIds.filter(id=>RELICS[id].family===family)
-})).filter(group=>group.items.length);
+  family,items:gearIds.filter(id=>gear[id].family===family)
+}));
 
 export function gearPreview(owned,id){
-  const {family,max}=RELICS[id];
-  if(collections.find(group=>group.family===family).items.length>=3)return setPreview(owned,id);
-  return FAMILIES[family]+'の遺物　Lv.'+((owned[id]||0)+1)+' / '+max;
+  const {family}=gear[id],count=companySets(owned)[family];
+  if(count===undefined)return FAMILIES[family]+'の遺物';
+  if(count>=3)return FAMILIES[family]+'の揃い発動中';
+  if(count===2&&!owned[id])return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
+  return FAMILIES[family]+'の揃い　'+(count+(owned[id]?0:1))+' / 3種';
+}
+const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
+export function rewardCard(owned,id,extra){
+  const {tier,name,desc,icon,max}=gear[id],level=owned[id]||0;
+  const progress=max===1?'':level?'Lv.'+level+' → '+(level+1):'Lv.1 / '+max;
+  return '<button class="choice-btn" data-item="'+id+'" data-tier="'+tier+'">'+
+    '<div class="reward-art">'+relicIcon(icon)+'</div><span class="reward-body">'+
+    '<span class="reward-meta">'+badge(tier)+'<em>'+progress+'</em></span>'+
+    '<strong class="'+(name?'named':'plain')+'">'+label(id)+'</strong>'+
+    (name?'<small>'+desc+'</small>':'')+
+    '<small class="set-info">'+gearPreview(owned,id)+'</small>'+
+    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(x=>
+      '<span>'+badge(gear[x].tier)+label(x)+(gear[x].name?'　'+gear[x].desc:'')+'</span>').join('')+'</small>':'')+
+    '</span></button>';
 }
 
 export function gearList(owned={}){
   const groups=collections.map(({family,items})=>{
     const count=items.filter(id=>owned[id]).length;
-    const effect=items.length<3?'':(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family];
+    const effect=family in companySets(owned)?(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family]:'';
     return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
       items.map(id=>{
-        const item=RELICS[id];
-        return '<div class="gear-entry">'+relicIcon(id)+'<div><strong>'+item.name+'</strong>'+
-          (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+'<small>'+item.desc+'</small></div></div>';
+        const item=gear[id];
+        return '<div class="gear-entry" data-tier="'+item.tier+'" data-equipped="'+!!owned[id]+'">'+relicIcon(item.icon)+
+          '<div>'+badge(item.tier)+'<strong>'+label(id)+'</strong>'+
+          (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'')+'</div></div>';
       }).join('')+'</section>';
   }).join('');
-  return '<details class="gear-list"><summary>共闘の遺物　全'+gearIds.length+'種</summary>'+groups+'</details>';
+  return '<details class="gear-list"><summary>共闘の遺物　全'+gearIds.length+'種</summary>'+
+    '<div class="gear-filters">'+['全て',...Object.keys(weights),'所持'].map((key,i)=>
+      '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
+    groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p></details>';
+}
+
+export function filterGear(button){
+  const list=button.closest('.gear-list'),filter=button.dataset.filter;
+  for(const option of list.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(button===option));
+  for(const row of list.querySelectorAll('.gear-entry')){
+    row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter!=='全て'&&row.dataset.tier!==filter;
+  }
+  for(const group of list.querySelectorAll('section'))group.hidden=!group.querySelector('.gear-entry:not([hidden])');
+  list.querySelector('.empty-gear').hidden=!!list.querySelector('section:not([hidden])');
 }
 
 export function renderMap(save){

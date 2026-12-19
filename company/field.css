@@ -197,3 +197,18 @@
   .touch-buttons .slot{width:43px}#touch-attack .slot{width:50px}
   .touch-buttons button{gap:1px}.squad-label{top:1px}
 }
+
+#shield{margin-left:6px;font:700 12px/1.3 var(--text);color:#9de5ff}
+#hp b{color:var(--paper);font:700 13px/1.3 var(--text);margin-left:4px;white-space:nowrap}
+#sacrifice{padding:6px 9px;color:#ffd7b3;border:1px solid #ab7958;background:#452a23;font:600 12px/1.2 var(--text)}
+#sacrifice:hover{background:#6a3d2e}
+@media(max-width:940px),(pointer:coarse){
+  #sacrifice kbd{display:none}
+  #sacrifice{padding:6px 8px}
+}
+@media(max-width:380px){
+  .squad-label:has(#sacrifice:not([hidden])) .gem{display:none}
+  .squad-label{gap:3px;left:2%}
+  #companions span{width:17px}
+  #hp b,#shield{font-size:11px}
+}

@@ -1,3 +1,4 @@
+import {suspended} from './lord.mjs';
 import {Renderer} from '../art.mjs';
 import {clamp,HZ,TAU} from '../content/math.mjs';
 import {LANTERN_RADIUS} from './battle.mjs';
@@ -48,6 +49,63 @@ function drawReturn(c,pulse,age,reduced){
   c.restore();
 }
 
+// Floor markings use the same coordinates, radii and simulation clock as combat.
+function drawGearFloor(c,b,reduced){
+  const k=b.perks;
+  if(!k||suspended(b.lord))return;
+  const t=k.time;
+  c.save();c.lineWidth=1;
+  for(const f of k.fields){
+    c.globalAlpha=Math.min(1,(f.until-t)/20);
+    c.beginPath();c.arc(f.x,f.y,f.radius,0,TAU);
+    c.fillStyle='#66fcd515';c.fill();c.strokeStyle='#81efd8ac';c.stroke();
+    c.setLineDash([1,4]);c.beginPath();c.arc(f.x,f.y,f.radius-3,0,TAU);c.stroke();c.setLineDash([]);
+  }
+  for(const path of k.paths){
+    c.globalAlpha=Math.min(1,(path.until-t)/25);
+    c.lineCap='round';c.lineJoin='round';
+    c.beginPath();for(const q of path.points)c.lineTo(q.x,q.y);
+    c.strokeStyle='#9772e344';c.lineWidth=18;c.stroke();
+    c.strokeStyle='#d6b6fb';c.lineWidth=1;c.stroke();
+  }
+  c.globalAlpha=1;
+  for(const {x,y} of k.shards){
+    c.save();c.translate(x,y);
+    c.fillStyle='#ffc97145';c.beginPath();c.ellipse(0,1,8,3,0,0,TAU);c.fill();
+    c.translate(0,-7+(reduced?0:Math.sin(t*.12)));
+    c.fillStyle='#ffe394';c.strokeStyle='#6b4226';c.beginPath();
+    c.moveTo(0,-6);c.lineTo(4,0);c.lineTo(0,6);c.lineTo(-4,0);c.closePath();c.stroke();c.fill();
+    c.fillStyle='#ffffef';c.fillRect(-1,-3,2,5);c.restore();
+  }
+  if(b.player.shield>0){
+    const {x,y}=b.player;
+    c.strokeStyle='#90d6ff';c.beginPath();c.ellipse(x,y,10,4,0,0,TAU);c.stroke();
+  }
+  for(const e of b.enemies){
+    if(!e.alive||e.mode==='portal')continue;
+    const freeze=k.team.freeze&&t<=2*HZ;
+    if(freeze||e.slowUntil>t||k.mark===e&&k.markEnd>t){
+      c.strokeStyle=freeze?'#c8f5ff':k.mark===e&&k.markEnd>t?'#ffca6e':'#8facff';
+      c.setLineDash([3,2]);c.beginPath();c.ellipse(e.x,e.y,e.r+5,e.r*.6+2,0,0,TAU);c.stroke();c.setLineDash([]);
+    }
+  }
+  for(const f of k.pending)if(f.kind==='timer'&&f.e.alive){
+    c.strokeStyle='#ffdc88';c.lineWidth=1.5;c.beginPath();
+    c.arc(f.e.x,f.e.y,f.e.r+3,-TAU/4,TAU*((f.due-t)/(3*HZ)-.25));c.stroke();
+  }
+  for(const f of b.effects){
+    if(f.type!=='link'&&f.type!=='critSpark')continue;
+    c.globalAlpha=f.left/f.duration;c.strokeStyle='#fff5bc';c.lineWidth=1.2;c.beginPath();
+    if(f.type==='link'){
+      c.moveTo(f.x,f.y);c.lineTo((f.x+f.toX)/2+3,(f.y+f.toY)/2-3);c.lineTo(f.toX,f.toY);
+    }else{
+      c.moveTo(f.x-4,f.y-5);c.lineTo(f.x+4,f.y+5);c.moveTo(f.x+4,f.y-5);c.lineTo(f.x-4,f.y+5);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
 export class CompanyRenderer extends Renderer {
   draw(battle){
     super.draw(battle);
@@ -55,13 +113,14 @@ export class CompanyRenderer extends Renderer {
   }
   background(battle){
     super.background(battle);
+    drawGearFloor(this.c,battle,this.reduced);
     if(battle.lord)drawLordFloor(this.c,battle,this.reduced);
     this.floorOverlay?.(this.c,battle);
     const c=this.c,recall=battle.recall;
     if(recall.pulse)drawReturn(c,recall.pulse,battle.age,this.reduced);
     if(!battle.canRecall)return;
     for(const ghost of battle.echoes){
-      if(ghost.pose)continue;
+      if(ghost.pose||ghost.sacrificed||ghost.erased)continue;
       const {x,y}=ghost.actor;
       const marker=clamp(x,this.viewX+7,this.viewX+this.viewWidth-7);
       if(marker!==x){

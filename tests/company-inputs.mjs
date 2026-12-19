@@ -51,7 +51,7 @@ export function rehearseCompany(){
     }
     wins.add(run.position);
     if(run.phase==='reward'){
-      const options=loot(run),item=['edge','tempo','spine','split','heart'].find(id=>options.includes(id))||options[0]||'rest';
+      const options=loot(run),item=['heart','barrier','doubleDash','edge','tempo','spine','split'].find(id=>options.includes(id))||options[0]||'rest';
       const n=run.position;assert.ok(advanceRoom(run,item));assert.equal(advanceRoom(run,item),false);assert.equal(run.position,n+1);
     }
   }

@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HZ,random,shuffled} from '../content/math.mjs';
+import {RELICS} from '../content/relics.mjs';
+import {gear,gearIds,originalIds,drawGear,label,weights} from '../company/gear.mjs';
+import {rewardCard,gearList} from '../company/journal.mjs';
+import {expedition,recordLife,lifeStats,loot,advanceRoom,bonusLoot,readExpedition,settleRoom} from '../company/campaign.mjs';
+import {CompanyBattle} from '../company/battle.mjs';
+import {createRun,settingsFor} from '../company/debug.mjs';
+import {ROLES} from '../company/roles.mjs';
+
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
+const restore=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
+function fight(relics={},allies=[]){
+  const r=expedition(42);
+  r.relics=relics;r.hp=lifeStats(r).hp;
+  r.company=allies.map((items,i)=>recordLife({...r,role:['ward','archer'][i],relics:items}));
+  const b=new CompanyBattle(r);
+  b.plan.props=[];
+  Object.assign(b.player,{x:210,y:150,inv:0});
+  for(const {actor} of b.echoes)Object.assign(actor,{x:210,y:150,inv:0});
+  const e=Object.assign(b.enemies[0],{x:222,y:150,mode:'recover',timer:500,hp:500,maxHp:500,at:0});
+  b.enemies=[e];return b;
+}
+const hit=(b,p=b.player,e=b.enemies[0],kind='normal')=>b.strike(e,10,p!==b.player,0,false,p.role,{actor:p,kind});
+const step=(b,ticks)=>{for(let i=0;i<ticks;i++)b.perks.step();};
+
+test('56 new abilities, only SR and higher have a title in the co-op UI',()=>{
+  assert.equal(Object.keys(RELICS).length,32);
+  assert.equal(gearIds.length,70);
+  const added=gearIds.filter(id=>!originalIds.includes(id));
+  assert.deepEqual(Object.keys(weights).map(t=>added.filter(id=>gear[id].tier===t).length),[9,16,18,9,4]);
+  assert.equal(gearIds.filter(id=>!gear[id].name).length,38);
+  assert.deepEqual(originalIds.filter(id=>gear[id].name),['split']);
+  const list=gearList();
+  for(const id of gearIds){
+    const g=gear[id],card=rewardCard({},id,[]);
+    assert.ok(RELICS[g.icon]);assert.ok(g.desc);
+    assert.equal(!!g.name,!['N','R'].includes(g.tier));
+    assert.equal(card.split(g.desc).length,2);
+    assert.ok(list.includes(label(id)));
+    if(!g.name&&RELICS[id])assert.ok(!list.includes(RELICS[id].name));
+  }
+});
+
+test('tier odds apply per slot, including lucky offers and a nearly empty pool',()=>{
+  for(const lucky of [false,true]){
+    const counts={},seen=new Set(),rng=random(281);
+    for(let i=0;i<12000;i++){
+      const three=drawGear(gearIds,3,rng,lucky);
+      assert.equal(new Set(three).size,3);
+      for(const id of three){
+        const tier=gear[id].tier;seen.add(id);counts[tier]=(counts[tier]||0)+1;
+      }
+    }
+    assert.equal(seen.size,70);
+    for(const [t,n] of Object.entries(lucky?{N:20,R:30,SR:30,SSR:16,UR:4}:weights)){
+      assert.ok(Math.abs(counts[t]/360-n)<1);
+    }
+  }
+  assert.deepEqual(drawGear(['vessel'],3,random(123)),['vessel']);
+});
+
+test('legacy pending reward preserves its original order and bundle until the next room',()=>{
+  const r=expedition(171,'blade',4,23);
+  r.phase='reward';delete r.legacyOffer;
+  const save=restore(r),seed=r.seed^Math.imul(24,785347);
+  const options=shuffled(originalIds,random(seed)).slice(0,3);
+  assert.deepEqual(loot(save),options);
+  const chosen=options[0],bundle=shuffled(originalIds.filter(x=>x!==chosen),
+    random(seed^Math.imul(originalIds.indexOf(chosen)+1,0x85ebca6b))).slice(0,2);
+  assert.deepEqual(bonusLoot(save,chosen),bundle);
+  assert.ok(advanceRoom(save,chosen));assert.equal(restore(save).legacyOffer,false);
+  assert.deepEqual(Object.keys(save.relics),[chosen,...bundle]);
+});
+
+test('fast clear, fractional health, kill progress and bank survive save/load without granting the skipped bundle',()=>{
+  const r=expedition(24,'blade',4,23);
+  r.relics={drain:1,sand:1,bank:1,restHeal:1};
+  assert.ok(settleRoom({run:r,age:30*HZ,phase:'clear',player:{hp:1,drainCount:9}}));
+  const save=restore(r);assert.ok(save.lucky);assert.deepEqual(loot(save),loot(r));
+  assert.equal(save.drainCount,9);close(save.hp,2.15);
+  assert.ok(advanceRoom(save,'skip'));assert.equal(save.lucky,false);
+  assert.deepEqual(save.relics,r.relics);assert.equal(save.skips,1);
+  close(restore(save).hp,2.63);close(lifeStats(save).hp,4*1.12);
+  const b=new CompanyBattle(restore(save));
+  b.player.hp=1;b.perks.killed(b.player);close(b.player.hp,1+.03*4*1.12);
+  assert.equal(b.player.drainCount,0);
+});
+
+test('a party uses the highest shared rank once, and personal bonuses belong to their respective owners',()=>{
+  const b=fight({memory:1,formation:1,sturdy:1,normal:1},[{memory:2},{memory:2}]);
+  const g=b.echoes[0],old=structuredClone(g.build);
+  close(g.actor.maxHp,g.build.stats.hp*1.3);
+  const e=b.enemies[0];hit(b);hit(b,g.actor);
+  close(e.hp,500-10*1.15*1.15-10*1.4*1.15);
+  b.damageActor(b.echoes[1].actor,500,{});
+  close(b.perks.power(g.actor,e),1.4);
+  assert.deepEqual(g.build,old);
+});
+
+test('first strike, synchronized crit, lightning, five-hit pulse and fixed delayed hits do not trigger recursively',()=>{
+  const b=fight({opener:1,sync:1,lightning:1,critPower:1,pulse:1,decay:1,timer:1},[{}]);
+  const e=b.enemies[0],other={...e,id:100,x:e.x+5};b.enemies.push(other);
+  hit(b);close(e.hp,477);close(other.hp,488.5);
+  hit(b,b.echoes[0].actor);close(e.hp,457);
+  for(let i=0;i<4;i++)hit(b);
+  close(e.hp,414);close(other.hp,485.5);assert.equal(b.perks.pending.length,6);
+  step(b,3*HZ);close(e.hp,394);assert.deepEqual(b.perks.pending,[]);
+  assert.equal(b.player.hits,5);
+});
+
+test('barrier, oath, healing and a single survival per room respect fractional damage',()=>{
+  const b=fight({vessel:1,barrier:1,survive:1,oath:1,shareHeal:1},[{},{}]),p=b.player;
+  assert.equal(p.maxHp,29);close(p.shield,5.8);
+  b.damageActor(p,9.8,{});close(p.hp,26);
+  for(const {actor} of b.echoes)close(actor.hp,actor.maxHp-.5);
+  b.perks.heal(p,1);
+  for(const {actor} of b.echoes)close(actor.hp,actor.maxHp-.5+actor.maxHp/29);
+  p.inv=0;b.damageActor(p,900,{});assert.equal(p.hp,1);assert.equal(p.inv,2*HZ);
+  p.inv=0;b.damageActor(p,5,{});assert.equal(p.hp,0);
+});
+
+test('sacrifice is deliberate, works on one living ally, and lasts only for this room',()=>{
+  const b=fight({sacrifice:1,crystal:1,bomb:1},[{},{}]),p=b.player;
+  p.hp=1;p.skillCd=100;b.echoes[1].actor.skillCd=100;
+  assert.ok(b.perks.sacrifice(0));assert.equal(b.perks.sacrifice(0),false);
+  close(p.hp,2.2);assert.equal(p.skillCd,0);assert.equal(b.echoes[1].actor.skillCd,0);
+  assert.equal(b.enemies[0].hp,500);assert.equal(b.perks.shards.length,1);
+  b.perks.step();assert.equal(b.perks.picked,1);
+  for(let i=0;i<=HZ;i++)b.tendLantern();
+  assert.equal(b.echoes[0].pose,null);assert.ok(!b.recall.used);
+  b.damageActor(b.echoes[1].actor,100,{});
+  close(b.enemies[0].hp,500-3*b.echoes[1].actor.maxHp);
+  assert.ok(new CompanyBattle(b.run).echoes.every(g=>g.pose));
+});
+
+test('evade and skill effects expire on the combat clock, with two recoverable dash charges',()=>{
+  const b=fight({doubleDash:1,rift:1,command:1,engine:1,field:1,iframe:1,counter:1},[{}]),p=b.player;
+  b.control({dash:true,x:1});assert.equal(p.dashStock,1);assert.equal(p.inv,20);
+  assert.ok(b.echoes[0].actor.rush);
+  b.damageActor(p,10,{});assert.ok(p.counter);
+  b.control({dash:true,x:1});assert.equal(p.dashStock,0);assert.ok(p.dashCd>0);
+  assert.ok(b.useSkill(p,p.base,false));close(p.hp,p.maxHp*.97);
+  assert.equal(p.skillCd,Math.round(ROLES.blade.cooldown*.6));assert.equal(b.perks.fields.length,1);
+  assert.equal(b.perks.paths.length,2);step(b,3*HZ);
+  assert.equal(b.perks.paths.length,0);assert.equal(p.dashStock,2);
+  step(b,2*HZ);assert.equal(b.perks.fields.length,0);
+});
+
+test('all 70 test loadout choices can run together across all eight classes without mutating recorded stats',()=>{
+  for(const role of Object.keys(ROLES)){
+    const r=createRun({...settingsFor('?debug=1&lord=1'),power:0,gear:gearIds,role});
+    assert.equal(Object.keys(r.relics).length,70);
+    const saved=structuredClone(r.company),b=new CompanyBattle(r);
+    for(let i=0;i<300&&b.phase==='active';i++)b.tick({attack:true,skill:i%50===0,dash:i%60===0});
+    for(const a of b.party())assert.ok([a.hp,a.x,a.y,a.cd,a.skillCd,a.dashCd].every(Number.isFinite));
+    assert.deepEqual(r.company,saved);
+  }
+});

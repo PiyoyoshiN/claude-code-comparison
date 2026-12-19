@@ -4,7 +4,8 @@ import {ROOMS} from '../content/rooms.mjs';
 import {RELICS} from '../content/relics.mjs';
 import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {ROLES} from '../company/roles.mjs';
-import {gearIds,lifeLevel,lifeStats} from '../company/campaign.mjs';
+import {originalIds as gearIds} from '../company/gear.mjs';
+import {lifeLevel,lifeStats} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {createRun,initialSettings,prepareBattle,settingsFor} from '../company/debug.mjs';
 
@@ -36,7 +37,7 @@ test('finale shortcuts start the chosen form, and allow half health within eithe
   assert.equal(b.enemies.find(e=>e.major).kind,'boss');
 });
 
-test('the finale debug party shares the chosen percentage of all 208 available upgrades',()=>{
+test('the finale debug party shares the chosen percentage of the original 208 upgrades',()=>{
   const settings=settingsFor('?debug=1&lord=1');
   assert.equal(initialSettings.power,0);
   for(const power of [0,50,75,100]){

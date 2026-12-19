@@ -14,21 +14,20 @@ export function castSkill(b,actor,stats,echo) {
       if(!target||member.hp/member.maxHp<target.hp/target.maxHp)target=member;
     }
     if(!target)return false;
-    target.hp=Math.min(target.maxHp,target.hp+2);
-    b.effect('heal',target.x,target.y,20,{echo:true});
+    b.perks.heal(target,2);
   }else if(role==='ward'){
     actor.ward=2*HZ;
   }else if(role==='archer'){
     for(const offset of [-.17,0,.17]){
       b.waves.push({x,y,angle:angle+offset,distance:0,range:Math.max(range,stats.reach),
-        heavy:true,damage:stats.power+1,echo,touched:new Set(),dead:false,role,tint:ROLES.archer.color});
+        heavy:true,actor,skill:true,area:stats.area,damage:stats.power+1,echo,touched:new Set(),dead:false,role,tint:ROLES.archer.color});
     }
   }else if(role==='conductor'){
     for(const member of b.party()){
       const target=b.closestEnemy(member);
       const companion=member===b.player?null:b.echoes[member.slot];
-      b.act({...member,angle:target?angleTo(member,target):member.angle,flags:FRAME.swing|FRAME.heavy},!!companion,
-        companion?.i??-1,companion?.build.stats??b.stats,companion?.build.relics??b.run.relics);
+      b.act({...member,angle:target?angleTo(member,target):member.angle,skillStrike:true,flags:FRAME.swing|FRAME.heavy},!!companion,
+        companion?.i??-1,member.base,companion?.build.relics??b.run.relics);
       b.effect('conductor',member.x,member.y,23,{originX:x,originY:y,radius:14});
     }
   }else if(role==='tide'){
@@ -39,16 +38,16 @@ export function castSkill(b,actor,stats,echo) {
     };
     for(const e of b.enemies){
       if(!e.alive||e.mode==='portal'||!inLane(e,e.r))continue;
-      b.strike(e,stats.power+stats.heavy,echo,angle);
+      b.strike(e,stats.power+stats.heavy,echo,angle,true,role,{actor,kind:'skill'});
       if(e.alive&&!e.major)b.move(e,dx*850,dy*850,e.r);
     }
     for(const bolt of b.bolts)if(inLane(bolt,bolt.size))bolt.dead=true;
   }else{
     for(const e of b.enemies){
       if(!inReach(e,actor,range))continue;
-      if(role==='weaver')e.stunned=Math.max(e.stunned,e.major?25:80);
+      if(role==='weaver'){e.stunned=Math.max(e.stunned,e.major?25:80);b.perks.markEnemy(e,actor);}
       else{
-        b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(actor,e));
+        b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(actor,e),true,role,{actor,kind:'skill'});
         if(role==='smith'&&e.alive)e.stunned=Math.max(e.stunned,e.major?8:26);
       }
     }

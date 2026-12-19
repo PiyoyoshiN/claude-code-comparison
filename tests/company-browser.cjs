@@ -48,7 +48,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   },0)`);
   assert.equal(roomCount,30);await action('close');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),14);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),70);
+  await evaluate("document.querySelector('[data-filter=UR]').click()");
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),4);
+  await evaluate("document.querySelector('[data-filter=R]').click()");
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden]) small').length"),0);
   await snap('company-journal');await action('home');
   await click('bestiary');
   await evaluate("(()=>{const r=document.querySelector('[data-region]');r.value='heart';r.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-foe=shade]').click()})()");
@@ -206,6 +210,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(retry.company[0].origin,8);assert.equal(retry.mastery,1);
   assert.equal(await value('room-name'),'蒸気弁の踊場');
   await snap('inheritance-region-retry');
+  await setSave({...expedition(253,'blade',4,28),phase:'reward',relics:{bank:1}});
+  await action('skip');assert.equal((await stored()).skips,1);
+  assert.deepEqual((await stored()).relics,{bank:1});
   await setSave({...expedition(253,'blade',4,28),phase:'reward'});
   assert.equal(await evaluate("document.querySelectorAll('.bonus-loot').length"),3);
   assert.ok((await value('panel')).includes('報酬獲得後の強化合計 3（'));
@@ -405,6 +412,15 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<22&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(120);
   assert.equal(await value('dialog-heading'),'戦闘終了');
   await action('debug-retry');await click('pause');await action('debug-settings');
+  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),70);
+  await evaluate("for(const id of ['sacrifice','vessel','barrier'])document.querySelector('[name=gear][value='+id+']').checked=true");
+  await startTest();await advance(3);
+  assert.ok(await evaluate("!!document.querySelector('#hp b')&&!document.querySelector('#shield').hidden"));
+  await click('sacrifice');
+  await evaluate("document.querySelector('[data-sacrifice]').click()");await advance(6);
+  assert.equal(await value('allies'),'0 / 1人');
+  assert.ok(await evaluate("document.querySelector('#lantern-status').hidden"));
+  await click('debug-settings');
   await evaluate("document.querySelector('#debug-form a').click()");await until(isReady);
   assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);

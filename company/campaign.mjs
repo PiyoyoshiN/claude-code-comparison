@@ -1,17 +1,18 @@
 import {newRun} from '../engine.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {RELICS,statsFor} from '../content/relics.mjs';
-import {clamp,random,shuffled} from '../content/math.mjs';
+import {gear,gearIds,originalIds,companySets,drawGear} from './gear.mjs';
+import {statsFor,setsFor} from '../content/relics.mjs';
+import {clamp,random,shuffled,HZ} from '../content/math.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
 import {contactReach} from './attacks.mjs';
 export {ROLES} from './roles.mjs';
 
 export const SAVE_KEY='afterbell.inheritance.v1';
-export const gearIds=['edge','heart','reach','tempo','glide','split','fang','arc','brake','coil','ribbon','spine','heel','spring'];
+export {gearIds};
 const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
-export const lifeLevel=build=>1+build.vigor+Object.values(build.relics).reduce((a,b)=>a+b,0);
-export const maxUpgrades=3+gearIds.reduce((sum,id)=>sum+RELICS[id].max,0);
+export const lifeLevel=build=>1+build.vigor+(build.skips||0)+Object.values(build.relics).reduce((a,b)=>a+b,0);
+export const maxUpgrades=ROOMS.length-1+2*6+3; // 29 choices, six bonus pairs and three vigor ranks
 export const currentRoom=run=>ROOMS[run.position];
 export function retryPosition(run){
   const {tower}=currentRoom(run);
@@ -26,7 +27,12 @@ export function fieldCompany(run) {
   return [...best.values()];
 }
 export function lifeStats(build) {
-  const s=statsFor({relics:build.relics,marks:{}});
+  const r=build.relics;
+  const original=Object.fromEntries(originalIds.filter(id=>r[id]).map(id=>[id,r[id]]));
+  const s=statsFor({relics:original,marks:{}});
+  const old=setsFor(original),counts=companySets(r);
+  if(!old.blade&&counts.blade>=3)s.power++;
+  if(!old.gear&&counts.gear>=3)s.dashCd=Math.round(s.dashCd*.85);
   const reach=contactReach(build.role);
   if(reach)s.reach=s.reach/79*reach;
   s.hp+=build.vigor;
@@ -38,10 +44,21 @@ export function lifeStats(build) {
   if(build.role==='archer'){s.hp--;s.reach+=64;s.speed+=3;s.cooldown-=2;}
   if(build.role==='tide'){s.hp++;s.reach+=18;}
   if(build.role==='conductor'){s.reach+=32;s.cooldown+=2;}
+  const factor=1+.12*(build.skips||0);
+  const size=1+.15*(r.wide||0);
+  s.hp=(s.hp+25*(r.vessel||0))*factor;
+  s.power*=factor;s.heavy*=factor;s.reach*=size*factor;
+  s.speed*=(1+.12*(r.stride||0))*factor;
+  s.cooldown=Math.max(1,Math.round(s.cooldown/((1+.12*(r.haste||0))*factor)));
+  s.dashCd=Math.max(1,Math.round(s.dashCd/factor));
+  s.area=size*factor;
+  s.crit=.1*(r.crit||0)*factor;
+  s.critMultiplier=(2+.3*(r.critPower||0))*factor;
   return s;
 }
 function equipLife(run,role) {
   run.role=role;run.relics={};run.vigor=0;run.cleanRooms=0;
+  run.skips=0;run.drainCount=0;run.lucky=false;run.legacyOffer=false;
   run.hp=lifeStats(run).hp;
 }
 function locate(run) {
@@ -52,7 +69,7 @@ function locate(run) {
 }
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
-  run.bonus=false;run.changedRole=false;locate(run);
+  run.bonus=false;run.changedRole=false;run.lucky=false;run.legacyOffer=false;locate(run);
 }
 export function expedition(seed,role='blade',mastery=0,position=0) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
@@ -63,7 +80,7 @@ export function expedition(seed,role='blade',mastery=0,position=0) {
   return run;
 }
 export function recordLife(run,stats=lifeStats(run)) {
-  return {role:run.role,vigor:run.vigor,relics:{...run.relics},stats:{...stats},origin:run.position};
+  return {role:run.role,vigor:run.vigor,skips:run.skips||0,relics:{...run.relics},stats:{...stats},origin:run.position};
 }
 export function practice(role='blade') {
   const run=expedition(1212,role,GUARDIAN_JOBS.length);
@@ -90,7 +107,9 @@ export function settleRoom(battle) {
     if(run.cleanRooms%3===0 && run.vigor<3){run.vigor++;run.bonus=true;}
   }
   const maxHp=lifeStats(run).hp;
-  run.hp=room.rest||room.guardian?maxHp:clamp(battle.player.hp+1,1,maxHp);
+  run.hp=room.rest||room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
+  run.drainCount=battle.player.drainCount||0;
+  run.lucky=!!run.relics.sand&&battle.age<=30*HZ;
   run.phase=run.position===ROOMS.length-1?'won':'reward';
   return true;
 }
@@ -106,35 +125,41 @@ export function adoptGuardianRole(run) {
   const role=GUARDIAN_JOBS.find(job=>job.tower===room.tower)?.role;
   if(!role||run.role===role||!availableRoles(run.mastery).includes(role))return false;
   const fraction=run.hp/lifeStats(run).hp;
-  run.role=role;run.hp=Math.max(1,Math.ceil(fraction*lifeStats(run).hp));run.changedRole=true;
+  run.role=role;
+  const max=lifeStats(run).hp;
+  run.hp=Math.min(max,Math.max(1,Math.ceil(fraction*max)));run.changedRole=true;
   return true;
 }
 function availableGear(run){
-  return gearIds.filter(key=>(run.relics[key]||0)<RELICS[key].max);
+  return (run.legacyOffer?originalIds:gearIds).filter(key=>(run.relics[key]||0)<gear[key].max);
 }
 function lootSeed(run){
   // A new life changes the offers, while reloading a reward keeps the same choices.
   return run.seed^Math.imul(run.position+1,785347)^Math.imul(run.company.length,0x9e3779b1);
 }
 export function loot(run) {
-  return shuffled(availableGear(run),random(lootSeed(run))).slice(0,3);
+  const pool=availableGear(run),rng=random(lootSeed(run));
+  return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky);
 }
 export function bonusLoot(run,item){
   const room=currentRoom(run);
   if(room.tower!=='heart'||room.guardian||!loot(run).includes(item))return [];
   const pool=availableGear(run).filter(id=>id!==item);
   const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
-  return shuffled(pool,random(seed)).slice(0,2);
+  return run.legacyOffer?shuffled(pool,random(seed)).slice(0,2):drawGear(pool,2,random(seed));
 }
 export function advanceRoom(run,item) {
   if(run.phase!=='reward')return false;
   const options=loot(run);
-  if(options.length?!options.includes(item):item!=='rest')return false;
+  const skip=item==='skip'&&run.relics.bank&&options.length;
+  if(!skip&&(options.length?!options.includes(item):item!=='rest'))return false;
   const previous=lifeStats(run).hp;
-  if(options.length){
+  if(skip)run.skips++;
+  else if(options.length){
     for(const id of [item,...bonusLoot(run,item)])run.relics[id]=(run.relics[id]||0)+1;
   }
-  run.hp+=lifeStats(run).hp-previous;
+  const after=lifeStats(run).hp;
+  run.hp=Math.min(after,run.hp+(after-previous));
   enterRoom(run,run.position+1);
   return true;
 }
@@ -142,10 +167,10 @@ function readBuild(raw) {
   if(!raw||!Object.hasOwn(ROLES,raw.role))return null;
   const relics={};
   for(const id of gearIds){
-    const count=whole(raw.relics?.[id],RELICS[id].max);
+    const count=whole(raw.relics?.[id],gear[id].max);
     if(count)relics[id]=count;
   }
-  return {role:raw.role,relics,vigor:whole(raw.vigor,3)};
+  return {role:raw.role,relics,vigor:whole(raw.vigor,3),skips:relics.bank?whole(raw.skips,ROOMS.length-1):0};
 }
 function readCompanion(raw) {
   const build=readBuild(raw);
@@ -175,6 +200,10 @@ export function readExpedition(raw) {
   run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(readCompanion).filter(Boolean);
   run.changedRole=r.changedRole===true;
   if(run.phase==='inherit'&&!run.company.length)return null;
-  run.hp=clamp(whole(r.hp),1,lifeStats(run).hp);
+  run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);
+  run.drainCount=whole(r.drainCount,9);
+  run.lucky=run.phase==='reward'&&!!run.relics.sand&&r.lucky===true;
+  // A pending pre-expansion choice keeps the original seeded item order and bundle.
+  run.legacyOffer=run.phase==='reward'&&r.legacyOffer!==false&&Object.keys(run.relics).every(id=>originalIds.includes(id));
   locate(run);return run;
 }

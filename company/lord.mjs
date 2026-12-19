@@ -25,6 +25,7 @@ export function awakenLord(b,e){
   Object.assign(e,formStats(2),{name:'永劫の囚人',mode:'recover',timer:34,
     x:224,y:144,from:null});
   b.player.dashCd=0;
+  if(b.player.gear.doubleDash){b.player.dashStock=2;b.player.refill=0;}
   cue(b,e,'awaken');
 }
 
@@ -32,6 +33,7 @@ export function eraseEchoes(b,e){
   // The threshold stays spent even when the stolen echoes return.
   Object.assign(e,{mode:'erase',timer:ERASE,erasureUsed:true,hp:e.maxHp/2,
     attack:'erase',enraged:true,cast:null,stunned:0,hit:0,impact:null,answer:null});
+  b.perks.pending.length=0;b.perks.mark=null;
   b.bolts.length=0;b.effects.length=0;
   Object.assign(b.recall,{target:null,ticks:0,pulse:null});
   for(const g of b.echoes){
@@ -46,6 +48,7 @@ export function duel(b,e){
   Object.assign(e,{mode:'recover',timer:33,from:null,x:224,y:144});
   if(b.echoes.some(g=>g.erased))e.returnTicks=ECHO_ABSENCE;
   b.player.dashCd=0;
+  if(b.player.gear.doubleDash){b.player.dashStock=2;b.player.refill=0;}
   b.event('duel');
 }
 
@@ -69,6 +72,7 @@ export function breakLord(b,e,echo,angle){
   e.mode=e.form===1?'shatter':'release';
   Object.assign(e,{hp:0,timer:e.form===1?SHATTER:RELEASE,cast:null,stunned:0,hit:0,
     impact:null,answer:null,finish:{echo,angle}});
+  b.perks.pending.length=0;b.perks.mark=null;
   b.bolts.length=0;
   b.effects.length=0;
   b.shake=5;
@@ -186,7 +190,7 @@ function strikeMarks(b,e){
     for(const member of b.party())member.skillCd=Math.max(0,member.skillCd-HZ);
     e.answer={x:b.player.x,y:b.player.y,at:b.age};
     b.event('reclaim');
-    b.strike(e,e.erasureUsed?Math.round(e.maxHp*.03):75,false,angleTo(b.player,e),true);
+    b.strike(e,e.erasureUsed?Math.round(e.maxHp*.03):75,false,angleTo(b.player,e),true,null,{actor:b.player,kind:'extra'});
     if(suspended(e))return;
   }
   if(++e.step<e.beats.length){windUp(b,e);return;}

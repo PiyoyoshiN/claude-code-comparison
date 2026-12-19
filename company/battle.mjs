@@ -1,3 +1,4 @@
+import {GearEffects} from './effects.mjs';
 import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
 import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
@@ -52,6 +53,7 @@ export class CompanyBattle extends Battle {
       if(e.kind==='shade')e.attacks=['rush','cleave'];
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
     }
+    this.perks=new GearEffects(this);
   }
   // Keep the first zero-HP frame out of the shared death/reward path. Stop
   // simulation during cutaways, including skills and lingering attacks.
@@ -72,21 +74,36 @@ export class CompanyBattle extends Battle {
     super.strike(e,0,e.finish.echo,e.finish.angle);
     this.phase='clear';this.event('clear');
   }
-  strike(e,damage,echo,angle,heavy,role){
+  strike(e,damage,echo,angle,heavy,role,hit){
+    if(!e.alive||suspended(this.lord)||e===this.lord&&!this.player.hp)return;
+    if(this.guarded(e,angle))return super.strike(e,damage,echo,angle,heavy,role);
+    // Bare strikes are used for crosscuts and the lord's scripted counter.
+    hit??={actor:echo?this.echoes.find(g=>g.pose)?.actor:this.player,kind:'shock'};
+    const direct=hit.actor&&hit.kind!=='extra';
+    if(direct)damage=this.perks.modify(e,damage,hit);
     if(e===this.lord){
-      if(suspended(e)||!this.player.hp)return;
       if(e.form===2&&!e.erasureUsed&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
     super.strike(e,damage,echo,angle,heavy,role);
+    if(!e.alive&&hit.actor)this.perks.killed(hit.actor);
+    if(direct)this.perks.afterHit(e,damage,hit);
   }
   control(input) {
     if(input.skill&&!Number.isFinite(input.aim)&&['archer','tide'].includes(this.player.role)){
       const target=this.closestEnemy(this.player);
       if(target)input={...input,aim:angleTo(this.player,target)};
     }
+    const p=this.player,perks=this.perks;
+    perks.step();
+    if(Number.isInteger(input.sacrifice))perks.sacrifice(input.sacrifice);
+    const speed=this.stats.speed;
+    this.stats.speed*=perks.movement(p);
     super.control(input);
-    const p=this.player;p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
+    this.stats.speed=speed;
+    if(p.flags&FRAME.dashStart)perks.evade(p);
+    if(p.flags&FRAME.swing)p.cd=perks.interval(p);
+    p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
     if(input.skill)this.useSkill(p,this.stats,false);
   }
   // In this campaign a shadow is a live combatant. Hostile shades and eaters
@@ -100,7 +117,8 @@ export class CompanyBattle extends Battle {
     if(e.major)this.event('guardianTell',{tower:this.room.tower});
   }
   act(pose,echo,performer=-1,stats=this.stats,relics=this.run.relics){
-    super.act(pose,echo,performer,stats,relics);
+    const owner=echo?this.echoes[performer]?.actor:this.player;
+    super.act(pose,echo,performer,owner?.base??stats,relics);
     if(pose.flags&FRAME.swing){
       const actor=echo?this.echoes[performer]?.actor:this.player;
       if(actor){
@@ -113,10 +131,14 @@ export class CompanyBattle extends Battle {
     launchAttack(this,pose,echo,stats,relics,heavy,damage);
   }
   stepWave(w){
-    if(w.role)advanceAttack(this,w);
+    if(w.role){advanceAttack(this,w);this.perks.trace(w);}
     else super.stepWave(w);
   }
   enemyStep(e) {
+    const {time,team}=this.perks;
+    // Allow portal arrivals to materialize so the frozen enemies can be hit.
+    if(team.freeze&&time<=2*HZ&&e.mode!=='portal')return;
+    if(e.slowUntil>time&&time%10<3)return;
     if(e===this.lord&&e.form===2&&!e.erasureUsed&&e.hp<=e.maxHp/2){
       eraseEchoes(this,e);return;
     }
@@ -129,6 +151,8 @@ export class CompanyBattle extends Battle {
     super.enemyStep(e);
   }
   closestThreat(actor) {
+    const {mark,markEnd,time}=this.perks;
+    if(mark&&markEnd>time&&targetable(mark))return mark;
     let chosen=null,best=Infinity;
     for(const e of this.enemies){
       if(!targetable(e))continue;
@@ -143,7 +167,9 @@ export class CompanyBattle extends Battle {
     let target=this.player,best=dist(this.player,e)-(this.player.role==='ward'?12:0);
     for(const g of this.echoes){
       if(!g.pose)continue;
-      const d=dist(g.pose,e)-(g.build.role==='ward'?24:0);
+      const gap=dist(g.pose,e);
+      const lure=this.perks.team.vanguard&&this.perks.time<=3*HZ&&gap<=100;
+      const d=gap-(g.build.role==='ward'?24:0)-(lure?200:0);
       if(d<best){target=g.pose;best=d;}
     }
     return target;
@@ -159,18 +185,27 @@ export class CompanyBattle extends Battle {
     return false;
   }
   damageActor(actor,damage,source) {
+    if(!actor.hp||suspended(this.lord))return;
+    if(actor.gear.counter&&actor.dodgeUntil>=this.perks.time&&actor.inv)actor.counter=true;
     if(this.protectedAt(actor)){
       this.effect('ward',actor.x,actor.y-9,10);this.event('ward-hit');return;
     }
-    if(actor===this.player){this.hurt(damage,source);return;}
-    if(actor.inv||actor.hp<=0)return;
-    const ghost=this.echoes[actor.slot];
-    actor.hp=Math.max(0,actor.hp-damage);actor.inv=ghost.build.stats.grace;
-    this.effect('hit',actor.x,actor.y-6,12,{echo:true});
-    if(!actor.hp){
-      ghost.pose=null;this.effect('break',actor.x,actor.y-5,25,{echo:true});
-      this.event('allyDown',{role:actor.role});
+    if(actor.inv)return;
+    this.takeHit(actor,this.perks.incoming(actor,damage),source);
+  }
+  takeHit(actor,damage,source,shared=false){
+    if(damage<=0||!actor.hp)return;
+    if(actor===this.player){
+      super.hurt(damage,source);
+      this.perks.onHurt(actor);
+      return;
     }
+    const ghost=this.echoes[actor.slot];
+    actor.hp=Math.max(0,actor.hp-damage);
+    if(!shared)actor.inv=ghost.build.stats.grace;
+    this.effect('hit',actor.x,actor.y-6,12,{echo:true});
+    this.perks.onHurt(actor);
+    if(!actor.hp)this.perks.fallen(ghost);
   }
   markReturn(actor) {
     this.recall.pulse={x:actor.x,y:actor.y,at:this.age};
@@ -186,15 +221,15 @@ export class CompanyBattle extends Battle {
       recall.target=null;recall.ticks=0;
       let nearest=Infinity;
       for(const ghost of this.echoes){
-        if(ghost.pose)continue;
+        if(ghost.pose||ghost.sacrificed)continue;
         const gap=dist(this.player,ghost.actor);
         if(gap<=LANTERN_RADIUS&&gap<nearest){recall.target=ghost;nearest=gap;}
       }
     }
     if(!recall.target||++recall.ticks<HZ)return;
     const ghost=recall.target,p=ghost.actor;
-    p.hp=Math.ceil(p.maxHp/2);p.inv=Math.max(ghost.build.stats.grace,HZ/2);
-    p.flags=0;p.dashLeft=0;p.artAttackUntil=0;
+    p.hp=Math.min(p.maxHp,Math.ceil(p.maxHp/2));p.inv=Math.max(ghost.build.stats.grace,HZ/2);
+    p.flags=0;p.dashLeft=0;p.rush=null;p.artAttackUntil=0;
     ghost.pose=p;ghost.previousPose=null;
     recall.used=true;recall.target=null;recall.ticks=0;
     this.markReturn(p);this.event('allyReturn',{role:p.role});
@@ -223,7 +258,7 @@ export class CompanyBattle extends Battle {
     if(actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
-    actor.skillCd=ROLES[role].cooldown;actor.artAttackUntil=this.age+9;
+    this.perks.onSkill(actor);actor.artAttackUntil=this.age+9;
     if(role!=='conductor')actor.artAttackAngle=actor.angle;
     this.event('skill',{role,echo});return true;
   }
@@ -244,7 +279,7 @@ export class CompanyBattle extends Battle {
       const gap=dist(p,other);
       if(gap>0&&gap<10){dx+=(p.x-other.x)/gap*(10-gap)*.1;dy+=(p.y-other.y)/gap*(10-gap)*.1;}
     }
-    const speed=ghost.build.stats.speed/Math.max(1,Math.hypot(dx,dy));
+    const speed=ghost.actor.base.speed*this.perks.movement(p)/Math.max(1,Math.hypot(dx,dy));
     this.move(p,dx*speed,dy*speed,5);p.flags|=FRAME.walking;
   }
   supportAnchor(p) {
@@ -256,7 +291,7 @@ export class CompanyBattle extends Battle {
     return anchor===p?this.player:anchor;
   }
   evade(ghost,foe) {
-    const p=ghost.actor,s=ghost.build.stats;
+    const p=ghost.actor,s=p.base;
     p.dashCd=Math.max(0,p.dashCd-1);
     if(!p.dashLeft&&!p.dashCd&&!p.ward){
       const danger=this.bolts.find(b=>{
@@ -271,6 +306,7 @@ export class CompanyBattle extends Battle {
       let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);
       if(this.blocked(p.x+23*Math.cos(a),p.y+23*Math.sin(a),5))a+=Math.PI;
       p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd;p.inv=Math.max(p.inv,12);
+      this.perks.evade(p);
       this.effect('dash',p.x,p.y,10,{angle:a,echo:true});
     }
     if(!p.dashLeft)return false;
@@ -280,12 +316,12 @@ export class CompanyBattle extends Battle {
   updateEchoes() {
     for(const g of this.echoes){
       if(!g.pose)continue;
-      const p=g.actor,s=g.build.stats;
+      const p=g.actor,s=p.base;
       g.previousPose={x:p.x,y:p.y};p.flags=0;
       p.inv=Math.max(0,p.inv-1);p.cd=Math.max(0,p.cd-1);
       p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
       const foe=this.closestThreat(p);
-      if(this.evade(g,foe))continue;
+      if(this.perks.rush(p)||this.evade(g,foe))continue;
       const anchor=p.role==='chime'?this.supportAnchor(p):this.player;
       const a=g.i*2.39996+(p.role==='ward'?-.8:.8);
       let goal={x:anchor.x+20*Math.cos(a),y:anchor.y+17*Math.sin(a)};
@@ -303,7 +339,7 @@ export class CompanyBattle extends Battle {
         p.angle=angleTo(p,foe);
         if(!p.cd&&dist(p,foe)<=s.reach+foe.r&&!firstPillar(p,foe,this.plan.props)){
           p.flags|=FRAME.swing;if(++p.combo%3===0)p.flags|=FRAME.heavy;
-          p.cd=s.cooldown;this.act(p,true,g.i,s,g.build.relics);
+          p.cd=this.perks.interval(p);this.act(p,true,g.i,s,g.build.relics);
         }
         if(p.role==='chime'||distance<ROLES[p.role].range+foe.r||p.role==='ward'&&this.bolts.some(b=>dist(p,b)<40)){
           this.useSkill(p,s,true);

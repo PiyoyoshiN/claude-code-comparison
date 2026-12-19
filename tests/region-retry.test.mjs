@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
-import {RELICS} from '../content/relics.mjs';
+import {gear as RELICS} from '../company/gear.mjs';
 import {advanceRoom,bonusLoot,expedition,gearIds,lifeLevel,lifeStats,loot,maxUpgrades,
   readExpedition,retryPosition,settleRoom,succeedLife} from '../company/campaign.mjs';
 
@@ -62,7 +62,7 @@ test('six heart rooms rebuild a fresh life by 18 relic ranks and two vigor, with
       run=copy;
     }
     assert.equal(run.position,29);assert.equal(run.vigor,2);
-    assert.equal(lifeLevel(run)-1,20);assert.equal(maxUpgrades,26);
+    assert.equal(lifeLevel(run)-1,20);assert.equal(maxUpgrades,29+12+3);
   }
   assert.ok(offers.size>1);
   assert.ok(run.company.slice(1).every(echo=>echo.origin===29&&lifeLevel(echo)===21));
@@ -84,7 +84,7 @@ test('bonus relics only appear before the final guardian and respect remaining r
   assert.deepEqual(bonusLoot(run,'edge'),['heart']);
   assert.deepEqual(bonusLoot(run,'split'),[]);
   assert.ok(advanceRoom(run,'edge'));assert.deepEqual(run.relics,full);
-  assert.equal(run.hp,lifeStats(run).hp-1);
+  assert.equal(run.hp,lifeStats(run).hp-1+.45);
   clear(run);assert.deepEqual(loot(run),[]);assert.deepEqual(bonusLoot(run,'rest'),[]);
   assert.ok(advanceRoom(run,'rest'));assert.deepEqual(run.relics,full);
 });

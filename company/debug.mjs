@@ -1,3 +1,4 @@
+import {gear,gearIds,label} from './gear.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
@@ -44,6 +45,7 @@ export function createRun(settings){
   const run=expedition(412,settings.role,GUARDIAN_JOBS.length,settings.position);
   const power=settings.position===ROOMS.length-1&&powers.includes(settings.power)?settings.power:0;
   Object.assign(run,gearFor(power,0));
+  for(const id of settings.gear||[])if(Object.hasOwn(gear,id))run.relics[id]=Math.min(gear[id].max,(run.relics[id]||0)+1);
   run.hp=lifeStats(run).hp;
   run.company=settings.allies.map((role,i)=>recordLife({...run,role,...gearFor(power,i+1)}));
   return run;
@@ -78,10 +80,14 @@ export function formMarkup(inBattle){
   return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+
     '<div class="debug-audio"><label class="debug-select">操作する職<select name="role">'+
       roles.map(([id,r])=>'<option value="'+id+'">'+r.name+'</option>').join('')+'</select></label>'+
-    '<label class="debug-select" title="全員の遺物と生命力">全員の強化<select name="power">'+
+    '<label class="debug-select" title="全員の遺物と生命力">全員の従来装備・生命力<select name="power">'+
       powers.map(n=>'<option value="'+n+'">'+n+'%</option>').join('')+'</select></label></div>'+
     '<fieldset><legend>連れていく残響</legend><div class="debug-allies">'+roles.map(([id,r])=>
       '<label><input type="checkbox" name="ally" value="'+id+'">'+r.name+'</label>').join('')+'</div></fieldset>'+
+    '<details class="gear-list"><summary>自分に遺物を追加（各1段階）</summary><div class="debug-gear">'+
+      gearIds.map(id=>'<label><input type="checkbox" name="gear" value="'+id+'">'+
+        '<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
+        (gear[id].name?'　'+gear[id].desc:'')+'</span></label>').join('')+'</div></details>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondForm">残刻の主を第二形態から開始</label>'+
     '<label><input type="checkbox" name="secondHalf">番人の体力を半分にして開始</label>'+
     '<label><input type="checkbox" name="showFloor">床境界を表示（足元が届く範囲）</label></div>'+
@@ -99,6 +105,7 @@ export function bindForm(form,settings,start){
   secondForm.checked=settings.secondForm;power.value=String(settings.power);
   secondHalf.checked=settings.secondHalf;showFloor.checked=settings.showFloor;
   for(const box of form.querySelectorAll('[name="ally"]'))box.checked=settings.allies.includes(box.value);
+  for(const box of form.querySelectorAll('[name="gear"]'))box.checked=!!settings.gear?.includes(box.value);
   function updatePhase(){
     for(const option of [secondForm,power]){
       option.disabled=Number(position.value)!==ROOMS.length-1;
@@ -111,7 +118,7 @@ export function bindForm(form,settings,start){
   updatePhase();position.onchange=updatePhase;
   form.onsubmit=event=>{
     event.preventDefault();
-    start({position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
+    start({gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
       power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,
       secondHalf:!secondHalf.disabled&&secondHalf.checked,showFloor:showFloor.checked});
   };

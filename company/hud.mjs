@@ -14,18 +14,23 @@ const lordStates={arrive:'直前の回避で時を奪い返せ',shatter:'天球�
 const lastWords={shatter:'「すべての時を集めて、何が欲しかった……？」',erase:'「あなたを呼ぶ声も、わたしに頂戴。」',release:'「……やっと、一秒が過ぎた。」'};
 
 export function hearts(hp,max){
-  return Array.from({length:max},(_,i)=>{
+  return Array.from({length:Math.ceil(max)},(_,i)=>{
     const value=ratio(hp-i,1);
-    return '<i aria-hidden="true" class="heart-unit" style="--life:'+value*100+'%"></i>';
+    return '<i aria-hidden="true" class="heart-unit" style="--life:'+Math.round(value*100)+'%"></i>';
   }).join('');
 }
-function vitals(hp,max){
+const value=n=>n>0&&n<.01?'<0.01':String(Number(n.toFixed(2)));
+function vitals(hp,max,shield){
+  const ward=el('shield');
+  ward.hidden=!shield;
+  if(shield)text('shield','盾 '+value(shield));
   const node=el('hp');
   if(Number(node.getAttribute('aria-valuenow'))===hp&&Number(node.getAttribute('aria-valuemax'))===max)return;
   node.setAttribute('aria-valuenow',hp);node.setAttribute('aria-valuemax',max);
-  node.setAttribute('aria-valuetext',hp+' / '+max);
+  node.setAttribute('aria-valuetext',value(hp)+' / '+value(max));
   node.classList.toggle('low',hp>0&&hp<=max*.25);
-  node.innerHTML=hearts(hp,max);
+  node.innerHTML=max>13?hearts(hp>0?1:0,1)+'<b></b>':hearts(hp,max);
+  if(max>13)node.lastChild.textContent=value(hp)+' / '+value(max);
 }
 
 export function prepareHud(battle){
@@ -83,7 +88,7 @@ function cooldown(kind,ticks,total){
 
 export function renderHud(battle){
   const p=battle.player,recall=battle.recall;
-  vitals(p.hp,battle.stats.hp);
+  vitals(p.hp,battle.stats.hp,p.shield);
   const e=battle.lord,counter=el('foes').parentElement;
   if(e){
     const returning=e.returnTicks>0&&!suspended(e);
@@ -98,6 +103,7 @@ export function renderHud(battle){
     text('foes',String(battle.remaining).padStart(2,'0'));
   }
   const alive=battle.echoes.filter(g=>g.pose).length;
+  el('sacrifice').hidden=!battle.run.relics.sacrifice||!alive||suspended(e);
   text('allies',alive+' / '+battle.echoes.length+'人');
   const slots=el('companions').children;
   battle.echoes.forEach(({actor,pose,erased},i)=>{
@@ -105,16 +111,17 @@ export function renderHud(battle){
     tile.classList.toggle('down',!pose);
     tile.style.setProperty('--health',100*ratio(actor.hp,actor.maxHp)+'%');
     tile.classList.toggle('erased',!!erased);
-    tile.title=ROLES[actor.role].name+'　'+(pose?actor.hp+' / '+actor.maxHp:erased?'帰還待ち':'離脱');
+    tile.title=ROLES[actor.role].name+'　'+(pose?value(actor.hp)+' / '+value(actor.maxHp):erased?'帰還待ち':'離脱');
   });
   const lamp=el('lantern-status');
-  lamp.hidden=alive===battle.echoes.length||!battle.canRecall;
+  lamp.hidden=!battle.canRecall||!battle.echoes.some(g=>!g.pose&&!g.sacrificed&&!g.erased);
   if(!lamp.hidden){
     text('lantern-status',recall.target?ROLES[recall.target.build.role].name+'を呼び戻し中':'魂灯の輪へ');
     lamp.style.setProperty('--recall',100*ratio(recall.ticks,HZ)+'%');
   }
-  cooldown('skill',p.skillCd,ROLES[p.role].cooldown);
+  cooldown('skill',p.skillCd,p.skillTotal||ROLES[p.role].cooldown);
   cooldown('dash',p.dashCd,battle.stats.dashCd);
+  if(p.gear.doubleDash&&p.dashStock)text('dash-time',p.dashStock+' / 2回');
   const chief=battle.enemies.find(e=>e.major&&e.alive);
   if(!chief)el('lord-words').hidden=true;
   el('boss').hidden=!chief;
