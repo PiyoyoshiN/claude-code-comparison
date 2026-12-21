@@ -2,7 +2,6 @@ import {FIELD_GUIDE} from '../content/field-guide.mjs';
 import {TYPES} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
-import {head,button,buttons} from './layout.mjs';
 
 function speciesIn(region){
   const rooms=ROOMS.filter(room=>room.tower===region);
@@ -40,10 +39,6 @@ export function guidePages(region,notes=FIELD_GUIDE){
     '<label class="field-select">出現地域<select data-region>'+TOWERS.map(t=>
       '<option value="'+t.id+'"'+(region===t.id?' selected':'')+'>'+t.name+'</option>'
     ).join('')+'</select></label><div class="field-pages">'+pages(region,notes)+'</div></section>';
-}
-
-export function fieldGuideHTML(region,inBattle){
-  return head('魔物手帳','book','鐘守の観察記録')+guidePages(region)+buttons(button('close',inBattle?'一時停止に戻る':'詰所に戻る'));
 }
 
 export function bindFieldGuide(dialog,notes=FIELD_GUIDE){

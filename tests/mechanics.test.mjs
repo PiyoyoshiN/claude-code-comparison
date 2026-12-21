@@ -7,7 +7,6 @@ import {sync,playbackRate} from '../mechanics/water.mjs';
 import {updateEcho} from '../mechanics/chorus.mjs';
 import {echoHunter,copyEnemy} from '../mechanics/eater.mjs';
 import {scaleEnemy} from '../content/enemies.mjs';
-import {freshMeta,fallenTapes,leaveEcho,readSave,createExpedition,battleFor,visit} from '../ui/progress.mjs';
 
 function battle(tower,floor=0,tapes=[]){
   const r=newRun(301);r.tower=tower;r.floor=floor;return new Battle(r,tapes);
@@ -50,16 +49,4 @@ test('eaters erase one recording until rewind and hostile shades use actual tape
   const shade=mob('shade');b.age=13;assert.ok(copyEnemy(b,shade));assert.equal(shade.x,t.at(13).x);
   const eater=mob('greater');for(let i=0;i<41;i++)echoHunter(b,eater);assert.ok(b.echoes[0].erased);
   b.reset();assert.equal(b.echoes[0].erased,undefined);assert.equal(b.echoes[0].tape.length,t.length);
-});
-test('death preserves the fatal movement for the same room and the last boss reloads the same form',()=>{
-  const meta=freshMeta(),b=battle('tower');
-  while(b.phase==='active'&&b.age<8000)b.tick({x:b.age<45?1:0});
-  assert.equal(b.phase,'fallen');leaveEcho(meta,b);const saved=readSave({version:2,meta});
-  const next=createExpedition(saved.meta,'tower',0,999);
-  const ghost=fallenTapes(saved.meta,next)[0];assert.deepEqual(ghost.at(35),b.tape.at(35));
-  next.floor++;assert.equal(fallenTapes(saved.meta,next).length,0);
-  const r=newRun(9);r.tower='heart';r.floor=6;r.form=1;
-  const after=readSave({version:2,meta,slot:{run:r,tapes:[tape(242,131).encode()]}});
-  assert.equal(battleFor(after.slots.tower.run).final.form,1);assert.equal(after.slots.tower.tapes.length,1);
-  r.floor=4;visit(meta,r);assert.equal(meta.shortcuts.heart,4);
 });

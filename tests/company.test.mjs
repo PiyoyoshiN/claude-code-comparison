@@ -7,7 +7,6 @@ import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,f
 import {availableRoles,GUARDIAN_JOBS} from '../company/roles.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {rehearseCompany} from './company-inputs.mjs';
-import {SAVE_KEY as CLASSIC_KEY} from '../ui/progress.mjs';
 
 const restore=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 function idle(b,max=4500){for(let i=0;i<max&&b.phase==='active';i++)b.tick();return b.phase;}
@@ -22,7 +21,7 @@ test('a real death stores that exact build once, including after closing and reo
   assert.equal(g.actor.hp,expected.hp);assert.equal(g.build.role,'chime');assert.deepEqual(g.build.relics,r.relics);
   assert.notEqual(next.stats.power,expected.power);assert.deepEqual(loaded.relics,{});assert.equal(loaded.position,r.position);
   loaded.relics.reach=1;assert.equal(g.build.relics.reach,3);
-  assert.equal(SAVE_KEY===CLASSIC_KEY,false);
+  assert.equal(SAVE_KEY,'afterbell.inheritance.v1');
   assert.equal(readExpedition({version:1,run:{...loaded,phase:'inherit',company:[]}}),null);
 });
 test('an heir independently changes target and uses the late life’s range, power and attack interval',()=>{

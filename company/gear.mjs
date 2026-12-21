@@ -1,4 +1,3 @@
-// The classic shelf shares the original sprites and stat IDs, never the new loot table.
 import {RELICS} from '../content/relics.mjs';
 
 export const weights={N:45,R:30,SR:17,SSR:7,UR:1};

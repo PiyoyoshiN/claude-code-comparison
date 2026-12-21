@@ -35,12 +35,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const desktop={width:1280,height:820,deviceScaleFactor:1,mobile:false};
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await rpc('Page.navigate',{url});await until(isReady);
   assert.equal(await evaluate("document.querySelectorAll('#route [data-area]').length"),5);
-  await click('classic-link');await until("document.querySelector('.inherit-entry canvas')?.width===24");
-  const classic=await evaluate("localStorage.getItem('afterbell.belfry.save.v1')");
-  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  await evaluate("document.querySelector('.inherit-entry').click()");await until(isReady);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#landing a')].map(a=>a.getAttribute('href'))"),['./attacks.html']);
   await evaluate("document.querySelector('#route [data-area]').click()");
   const roomCount=await evaluate(`[...document.querySelectorAll('.area-tabs button')].reduce((total,button)=>{
     document.querySelector('#panel [data-area="'+button.dataset.area+'"]').click();
@@ -51,6 +49,46 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("!document.querySelector('.gear-list')"));
   await action('home');
   await click('bestiary');
+  const allSpecies=await evaluate(`(()=>{
+    const found=new Set(),region=document.querySelector('[data-region]');
+    for(const option of region.options){
+      region.value=option.value;region.dispatchEvent(new Event('change',{bubbles:true}));
+      for(const button of document.querySelectorAll('[data-foe]')){
+        button.click();found.add(button.dataset.foe);
+        if(document.querySelector('.specimen-notes h3').textContent!==button.textContent)throw Error('Wrong species');
+      }
+    }
+    return [...found];
+  })()`);
+  assert.equal(allSpecies.length,12);
+  const completeSheet=await evaluate(`(async()=>{
+    const {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES}=await import('./content/field-guide.mjs');
+    const sheet=new Image();sheet.src=FOE_SHEET;await sheet.decode();
+    const entries=Object.values(FIELD_GUIDE);
+    if(sheet.width!==FOE_CELL*FOE_POSES||sheet.height!==FOE_CELL*entries.length)return false;
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=FOE_CELL;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    return entries.every(({row})=>{
+      const poses=new Set();
+      for(let i=0;i<FOE_POSES;i++){
+        ctx.clearRect(0,0,FOE_CELL,FOE_CELL);
+        ctx.drawImage(sheet,i*FOE_CELL,row*FOE_CELL,FOE_CELL,FOE_CELL,0,0,FOE_CELL,FOE_CELL);
+        if(!ctx.getImageData(0,0,FOE_CELL,FOE_CELL).data.some((v,n)=>n%4===3&&v))return false;
+        poses.add(canvas.toDataURL());
+      }
+      return poses.size>1;
+    });
+  })()`);
+  assert.ok(completeSheet);
+  await evaluate("document.querySelector('[data-pose]').click()");
+  assert.equal(await evaluate("document.querySelector('[data-pose]').getAttribute('aria-pressed')"),'true');
+  await snap('field-guide-desktop');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await evaluate("(()=>{const el=document.querySelector('[data-species]');el.value='greater';el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'刻を呑むもの');
+  assert.ok(await evaluate("document.querySelector('[data-species]').clientWidth>0&&document.querySelector('#company-dialog').scrollWidth===document.querySelector('#company-dialog').clientWidth"));
+  await snap('field-guide-mobile');
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await evaluate("(()=>{const r=document.querySelector('[data-region]');r.value='heart';r.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-foe=shade]').click()})()");
   assert.equal(await evaluate("document.querySelector('.foe-attacks').textContent"),'突進・薙ぎ払い');
   await action('back');
@@ -410,7 +448,6 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await snap('inheritance-return');await action('home');await click('depart');
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
-  assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
   assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   const snapshot=await stored();
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});
@@ -472,7 +509,6 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('debug-settings');
   await evaluate("document.querySelector('#debug-form a').click()");await until(isReady);
   assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
-  assert.equal(await evaluate("localStorage.getItem('afterbell.belfry.save.v1')"),classic);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await rpc('Page.navigate',{url:new URL('attacks.html',url).href});
