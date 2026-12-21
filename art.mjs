@@ -503,13 +503,16 @@ export class Renderer {
     const region=arena?.backdrop??(arena?'rooms/'+arena.image:b.run.tower);
     if(!this.rooms.has(region)){const backdrop=new Image();backdrop.src='./assets/'+region+'.jpg';this.rooms.set(region,backdrop);}
     const roomImage=this.rooms.get(region);
-    const c=this.c, key=[b.run.route,region,b.run.seed,b.run.floor,roomImage.naturalWidth].join('-');
+    // JPEG dimensions can arrive before the floor is drawable. Rebuild the
+    // layer once the complete image replaces the temporary floor.
+    const ready=roomImage.complete&&roomImage.naturalWidth>0;
+    const c=this.c, key=[b.run.route,region,b.run.seed,b.run.floor,ready].join('-');
     if(key!==this.floorKey){
       this.floorKey=key;
       const layer=document.createElement('canvas');layer.width=W*2;layer.height=H*2;
       const p=layer.getContext('2d');p.scale(2,2);
       p.fillStyle='#243535';p.fillRect(0,0,W,H);
-      if(roomImage.naturalWidth)p.drawImage(roomImage,0,0,W,H);
+      if(ready)p.drawImage(roomImage,0,0,W,H);
       else {
         for(let y=0;y<H;y+=13)for(let x=-16;x<W;x+=32){p.strokeStyle='#354443';p.strokeRect(x+((y/13)%2)*16,y,31,12);}
         oval(p,W/2,H/2,53,53,'#68664b');

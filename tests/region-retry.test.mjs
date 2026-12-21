@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
 import {gear as RELICS} from '../company/gear.mjs';
-import {advanceRoom,bonusLoot,expedition,gearIds,lifeLevel,lifeStats,loot,maxUpgrades,
+import {advanceRoom,bonusLoot,expedition,gearIds,lifeLevel,lifeStats,loot,inheritanceFor,
   readExpedition,retryPosition,settleRoom,succeedLife} from '../company/campaign.mjs';
 
 const reload=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
@@ -62,7 +62,7 @@ test('six heart rooms rebuild a fresh life by 18 relic ranks and two vigor, with
       run=copy;
     }
     assert.equal(run.position,29);assert.equal(run.vigor,2);
-    assert.equal(lifeLevel(run)-1,20);assert.equal(maxUpgrades,29+12+3);
+    assert.equal(lifeLevel(run)-1,20);
   }
   assert.ok(offers.size>1);
   assert.ok(run.company.slice(1).every(echo=>echo.origin===29&&lifeLevel(echo)===21));
@@ -87,4 +87,39 @@ test('bonus relics only appear before the final guardian and respect remaining r
   assert.equal(run.hp,lifeStats(run).hp-1+.45);
   clear(run);assert.deepEqual(loot(run),[]);assert.deepEqual(bonusLoot(run,'rest'),[]);
   assert.ok(advanceRoom(run,'rest'));assert.deepEqual(run.relics,full);
+});
+
+test('inheritance counts rooms in the donor life and retains only one rank per selection',()=>{
+  for(const [position,limit] of [[0,0],[1,1],[5,1],[6,2],[11,2],[12,3],[17,3],[18,4],[23,4],[24,5],[29,5]]){
+    const run=expedition(453,'blade',4,position);
+    run.relics={edge:2,heart:3,tempo:2,normal:1,vessel:1,bank:1};run.vigor=3;run.skips=2;
+    fall(run);
+    const loaded=reload(run),offer=inheritanceFor(loaded,'blade');
+    assert.equal(offer?.limit??0,limit);
+    assert.equal(inheritanceFor(loaded,'ward'),null);
+    const picks=['heart','vessel','edge','normal','bank'].slice(0,limit);
+    const original=structuredClone(loaded.company);
+    assert.ok(succeedLife(loaded,'blade',picks));
+    assert.deepEqual(loaded.relics,Object.fromEntries(picks.map(id=>[id,1])));
+    assert.equal(loaded.vigor,0);assert.equal(loaded.skips,0);assert.equal(loaded.hp,lifeStats(loaded).hp);
+    assert.deepEqual(reload(loaded).company,original);
+    assert.deepEqual(reload(loaded).relics,loaded.relics);
+  }
+});
+
+test('an intervening class keeps the eligible same-role echo and cannot pool other lives',()=>{
+  const run=expedition(123,'ward',4,28);
+  run.relics={reach:1};fall(run);succeedLife(run,'blade');
+  run.relics={vessel:1,bank:1,normal:1};run.position=25;fall(run);
+  assert.equal(inheritanceFor(run,'blade').limit,1);
+  assert.ok(succeedLife(run,'chime'));run.position=26;run.relics={glide:1};fall(run);
+  const next=reload(run),before=structuredClone(next);
+  for(const picks of [['bank','vessel'],['normal','normal'],['reach'],['glide'],['toString'],null]){
+    assert.equal(succeedLife(next,'blade',picks),false);assert.deepEqual(next,before);
+  }
+  assert.equal(inheritanceFor(next,'blade').generation,2);
+  assert.ok(succeedLife(next,'blade',['vessel']));
+  assert.deepEqual(next.relics,{vessel:1});assert.equal(next.position,23);
+  assert.equal(next.hp,29);
+  assert.equal(succeedLife(next,'blade',['bank']),false);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {scaleEnemy} from '../content/enemies.mjs';
-import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,fieldCompany,adoptGuardianRole,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,fieldCompany,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {availableRoles,GUARDIAN_JOBS} from '../company/roles.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {rehearseCompany} from './company-inputs.mjs';
@@ -103,23 +103,27 @@ test('each role fields its highest level life, breaking ties by recency and pres
   b.echoes[0].actor.hp=1;assert.equal(new CompanyBattle(restored).echoes[0].actor.hp,r.company[3].stats.hp);
 });
 
-test('every guardian unlocks its own role at victory, keeping equipment on a voluntary transfer',()=>{
+test('every guardian unlocks a future role without transferring the current equipment',()=>{
   assert.throws(()=>expedition(45,'weaver'));
   const r=expedition(45);r.relics={heart:1,edge:1};r.vigor=1;
   for(const [i,room] of ROOMS.filter(room=>room.guardian).entries()){
-    r.position=room.index;r.phase='battle';r.changedRole=false;
+    r.position=room.index;r.phase='battle';
     const fight={run:r,phase:'active',player:{hp:1},stats:lifeStats(r)};
     assert.equal(settleRoom(fight),false);assert.equal(r.mastery,i);
     fight.phase='clear';assert.ok(settleRoom(fight));assert.equal(r.mastery,i+1);
     const role=GUARDIAN_JOBS[i].role;
     assert.ok(availableRoles(r.mastery).includes(role));
+    const loaded=restore(r);
+    assert.equal(loaded.role,'blade');assert.equal(loaded.hp,lifeStats(loaded).hp);
+    assert.deepEqual(loaded.relics,{heart:1,edge:1});
+    assert.equal(succeedLife(loaded,role),false);
     if(i<4){
-      const vigor=r.vigor;
-      assert.ok(adoptGuardianRole(r));assert.equal(r.role,role);assert.equal(r.hp,lifeStats(r).hp);
-      assert.deepEqual(r.relics,{heart:1,edge:1});assert.equal(r.vigor,vigor);
-      const loaded=restore(r);assert.equal(loaded.changedRole,true);assert.equal(adoptGuardianRole(loaded),false);
+      loaded.phase='battle';loaded.position++;
+      assert.ok(settleRoom({run:loaded,phase:'fallen',stats:lifeStats(loaded)}));
+      assert.ok(succeedLife(loaded,role));
+      assert.deepEqual(loaded.relics,{});assert.equal(loaded.role,role);
     }else{
-      assert.equal(r.phase,'won');assert.equal(adoptGuardianRole(r),false);
+      assert.equal(r.phase,'won');
       assert.equal(expedition(46,role,restore(r).mastery).role,'conductor');
     }
   }

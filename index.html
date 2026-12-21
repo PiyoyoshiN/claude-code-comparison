@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./company/style.css">
   <link rel="stylesheet" href="./company/dialog.css">
   <link rel="stylesheet" href="./company/field.css">
+  <link rel="stylesheet" href="./company/party.css">
 </head>
 <body class="company-page">
 <main class="company-shell">
@@ -62,7 +63,10 @@
     </div>
     <div class="stage company-stage">
       <canvas id="arena" tabindex="0" aria-label="戦場。WASDで移動、Jで攻撃、スペースで回避、Eで固有技。"></canvas>
-      <div class="foe-box"><i class="gem skull"></i><span>残敵</span><strong id="foes"></strong></div>
+      <div id="control-meter" role="progressbar" aria-label="制圧率" aria-valuemin="0" aria-valuemax="100" hidden>
+        <span>制圧率</span><strong id="control-value"></strong><i></i>
+      </div>
+      <div class="foe-box returning" hidden><span>帰還</span><strong id="foes"></strong></div>
       <div id="boss" hidden><img id="boss-face" alt=""><div><span id="boss-name"></span><small id="boss-phase"></small><div class="meter" role="meter" aria-valuemin="0" aria-label="番人の体力"><i></i></div></div></div>
       <div class="battle-caption">
         <small id="lantern-status" role="status" hidden></small>

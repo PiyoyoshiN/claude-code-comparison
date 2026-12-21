@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
-import {expedition,gearIds} from '../company/campaign.mjs';
-import {hearts} from '../company/hud.mjs';
+import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
+import {memberText,profile} from '../company/party.mjs';
+import {hearts,controlRate} from '../company/hud.mjs';
 
 test('health keeps a slot for every heart, including fractional health and empty slots',()=>{
   const values=(hp,max)=>[...hearts(hp,max).matchAll(/--life:(\d+)%/g)].map(m=>Number(m[1]));
@@ -30,4 +31,25 @@ test('the journal counts the completed room before choosing its reward and keeps
   assert.match(report(run),/30 \/ 30/);
   assert.match(report(run),/8 \/ 8/);
   assert.doesNotMatch(mapDetails(run,4),/aria-current/);
+});
+
+test('room control only reaches 100 percent once the last enemy falls',()=>{
+  assert.equal(controlRate(0,0),0);
+  assert.equal(controlRate(7,7),0);
+  assert.equal(controlRate(7,4),42);
+  assert.equal(controlRate(7,0),100);
+});
+
+test('each party member has their own ranked inventory and export with detailed stats',()=>{
+  const run=expedition(61);
+  run.company.push(recordLife({...run,relics:{tempo:2,crit:2,vessel:1}}));
+  run.role='ward';run.relics={bank:1};
+  const html=profile(run,0),full=memberText(run,0);
+  assert.ok(html.indexOf('data-tier="UR"')<html.indexOf('data-tier="R"'));
+  assert.ok(html.indexOf('data-tier="R"')<html.indexOf('data-tier="N"'));
+  assert.doesNotMatch(html,/時の貯金箱/);
+  assert.match(full,/初代 剣士/);assert.match(full,/射程 .*攻撃間隔/);
+  assert.match(full,/刻の器/);assert.match(full,/×2/);
+  assert.match(memberText(run,1),/第2代 盾衛/);
+  assert.doesNotMatch(memberText(run,1),/刻の器/);
 });

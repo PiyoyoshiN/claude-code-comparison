@@ -33,13 +33,12 @@
 #company-dialog:is([data-screen=start],[data-screen=inherit],[data-screen=codex],[data-screen=reward]){width:min(1000px,95vw)}
 #company-dialog[data-screen=guide]{width:min(870px,95vw)}
 #company-dialog[data-screen=debug]{width:min(730px,95vw)}
-#company-dialog[data-screen=roster]{width:min(690px,95vw)}
 .choice-btn,.codex-card,.roster-row{border:1px solid var(--line);background:#0c1b22eb;display:flex;align-items:center;text-align:left;color:#deece4}
 .choice-btn:hover,.codex-card:hover{border-color:var(--ink,var(--gold));background:#1d3339}
 :is(.choice-btn,.codex-card,.roster-row) strong,.unlock-banner strong{font:700 21px/1.4 var(--serif);color:var(--ink,var(--gold))}
 :is(.choice-btn,.roster-row) small,.codex-info span{display:block;color:#cbd8d7;font-size:13px;line-height:1.55}
 .portrait{object-fit:cover;object-position:center 28%;display:block;flex:none;background:#122b2b}
-.choices,.codex-grid,.roster-list{display:grid;gap:12px}
+.choices,.codex-grid{display:grid;gap:12px}
 .role-grid{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
 .role-choice{align-items:stretch;flex-direction:column;overflow:hidden}
 .role-choice .portrait{width:100%;height:clamp(130px,20vh,204px);object-position:center 27%;border-bottom:2px solid var(--ink)}
@@ -49,7 +48,6 @@
 .role-numbers .gem{width:15px}
 .role-body small:first-of-type{margin-bottom:12px}
 .role-body b{margin-top:auto;display:block;padding-top:10px;border-top:1px solid #35484b;font-size:14px;color:var(--ink);margin-bottom:4px}
-.roster-list{gap:7px;max-height:51dvh;overflow:auto;scrollbar-width:thin}
 .roster-row{gap:14px;padding:10px 14px;margin-bottom:6px}
 .roster-row .portrait{width:54px;height:66px;border:1px solid var(--ink)}
 .roster-row strong{font-size:17px}.roster-row strong b{font:700 16px var(--display);margin-left:7px}

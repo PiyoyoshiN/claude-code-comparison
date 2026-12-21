@@ -31,7 +31,7 @@ export function gearPreview(owned,id){
   if(count===2&&!owned[id])return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
   return FAMILIES[family]+'の揃い　'+(count+(owned[id]?0:1))+' / 3種';
 }
-const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
+export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
 export function rewardCard(owned,id,extra){
   const {tier,name,desc,icon,max}=gear[id],level=owned[id]||0;
   const progress=max===1?'':level?'Lv.'+level+' → '+(level+1):'Lv.1 / '+max;
@@ -58,7 +58,7 @@ export function gearList(owned={}){
           (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'')+'</div></div>';
       }).join('')+'</section>';
   }).join('');
-  return '<details class="gear-list"><summary>共闘の遺物　全'+gearIds.length+'種</summary>'+
+  return '<details class="gear-list"><summary>能力図鑑　全'+gearIds.length+'種</summary>'+
     '<div class="gear-filters">'+['全て',...Object.keys(weights),'所持'].map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
     groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p></details>';

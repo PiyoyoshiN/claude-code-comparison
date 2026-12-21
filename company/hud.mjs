@@ -1,16 +1,10 @@
 import {HZ} from '../content/math.mjs';
 import {ROLES,roleArt} from './roles.mjs';
-import {ECHO_ABSENCE,RECLAIM_WINDOW,suspended} from './lord.mjs';
+import {ECHO_ABSENCE,suspended} from './lord.mjs';
 
 const el=id=>document.getElementById(id);
 const ratio=(a,b)=>Math.min(1,Math.max(0,a/b));
 const text=(id,s)=>{const node=el(id);if(node.textContent!==s)node.textContent=s;};
-const lordMoves={
-  hands:['断刻の針','針の間へ','斜線を避けろ'],debt:['時の取り立て','足跡から離れろ'],
-  prison:['逆巻く時牢','輪を踏むな','外へ逃げろ'],eclipse:['十二時の蝕','扇の隙間へ','隣の扇へ'],
-  reprise:['永劫回帰','時計と線を避けろ','一秒前の足跡','二秒前の十字']
-};
-const lordStates={arrive:'直前の回避で時を奪い返せ',shatter:'天球の檻',erase:'残響消去',release:'時の解放',recover:'反撃の好機'};
 const lastWords={shatter:'「すべての時を集めて、何が欲しかった……？」',erase:'「あなたを呼ぶ声も、わたしに頂戴。」',release:'「……やっと、一秒が過ぎた。」'};
 
 export function hearts(hp,max){
@@ -29,24 +23,19 @@ function vitals(hp,max,shield){
   node.setAttribute('aria-valuenow',hp);node.setAttribute('aria-valuemax',max);
   node.setAttribute('aria-valuetext',value(hp)+' / '+value(max));
   node.classList.toggle('low',hp>0&&hp<=max*.25);
-  node.innerHTML=max>13?hearts(hp>0?1:0,1)+'<b></b>':hearts(hp,max);
-  if(max>13)node.lastChild.textContent=value(hp)+' / '+value(max);
+  node.title=value(hp)+' / '+value(max);
+  node.innerHTML=max>13?hearts(hp>0?1:0,1)+'<span class="life-bar" aria-hidden="true"><i></i></span>':hearts(hp,max);
+  if(max>13)node.style.setProperty('--health',100*ratio(hp,max)+'%');
 }
 
 export function prepareHud(battle){
   const boss=el('boss');
   boss.classList.toggle('lord',!!battle.lord);
   el('lord-words').hidden=true;
-  const counter=el('foes').parentElement;
-  counter.classList.remove('returning');
-  counter.querySelector('span').textContent=battle.lord?'帰還':'残敵';
+  el('foes').parentElement.hidden=true;
+  el('control-meter').hidden=!!battle.lord||!battle.enemies.length||!!battle.room.guardian;
   el('signal').parentElement.classList.remove('above');
   delete boss.dataset.form;
-  if(battle.lord&&!el('lord-hp')){
-    boss.querySelector('.meter').insertAdjacentHTML('afterend',
-      '<span id="lord-hp" aria-hidden="true"></span><span id="lord-cast" role="status">'+
-      '<b id="lord-move"></b><i aria-hidden="true"></i><b id="lord-hint"></b></span>');
-  }
   el('hero-face').src=roleArt(battle.player.role);
   el('companions').innerHTML=battle.echoes.map(g=>'<span><img src="'+roleArt(g.actor.role)+'" alt="'+ROLES[g.actor.role].name+'"><i></i></span>').join('');
   for(const kind of ['dash','skill']){
@@ -62,17 +51,21 @@ function renderLord(e){
     el('boss-face').src=roleArt('lord-'+form);
     text('boss-phase',e.form===2?'第二形態':'第一形態');
   }
-  text('lord-hp',Math.max(0,Math.ceil(e.hp))+' / '+e.maxHp);
-  const cast=el('lord-cast'),move=e.mode==='tell'&&lordMoves[e.attack];
-  const step=move&&e.beats.length>1?[' Ⅰ',' Ⅱ',' Ⅲ'][e.step]:'';
-  text('lord-move',move?move[0]+step:'');
-  text('lord-hint',move?move[1+e.step]:lordStates[e.mode]??'');
-  cast.classList.toggle('casting',!!move);
-  cast.classList.toggle('reclaim',!!move&&e.timer<=RECLAIM_WINDOW);
-  if(move){
-    cast.style.setProperty('--cast',100*(1-ratio(e.timer,e.tellLength))+'%');
-    cast.style.setProperty('--window',100*ratio(RECLAIM_WINDOW,e.tellLength)+'%');
-  }
+}
+
+export function controlRate(total,remaining){
+  if(!total)return 0;
+  return Math.floor(100*Math.max(0,Math.min(total,total-remaining))/total);
+}
+
+function renderControl(battle){
+  const node=el('control-meter');
+  if(node.hidden)return;
+  const progress=controlRate(battle.enemies.length,battle.remaining);
+  if(node.getAttribute('aria-valuenow')===String(progress))return;
+  node.setAttribute('aria-valuenow',progress);
+  node.style.setProperty('--claimed',progress+'%');
+  text('control-value',progress+'%');
 }
 
 function cooldown(kind,ticks,total){
@@ -92,16 +85,12 @@ export function renderHud(battle){
   const e=battle.lord,counter=el('foes').parentElement;
   if(e){
     const returning=e.returnTicks>0&&!suspended(e);
-    counter.classList.toggle('returning',returning);
     counter.hidden=!returning;
     if(returning){
       counter.style.setProperty('--return-progress',100*(1-e.returnTicks/ECHO_ABSENCE)+'%');
       text('foes',String(Math.ceil(e.returnTicks/HZ)).padStart(2,'0'));
     }
-  }else{
-    counter.hidden=false;
-    text('foes',String(battle.remaining).padStart(2,'0'));
-  }
+  }else renderControl(battle);
   const alive=battle.echoes.filter(g=>g.pose).length;
   el('sacrifice').hidden=!battle.run.relics.sacrifice||!alive||suspended(e);
   text('allies',alive+' / '+battle.echoes.length+'人');

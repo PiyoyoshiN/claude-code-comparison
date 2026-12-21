@@ -20,8 +20,14 @@
 #pause{width:40px;min-height:38px;border:1px solid #59706b;color:var(--paper);font:bold 19px/1 var(--text)}
 .company-stage{aspect-ratio:16/9;background:#0b171e}
 .foe-box,#boss,.battle-caption{position:absolute;pointer-events:none;text-shadow:0 1px 4px #000}
-.foe-box{top:11px;right:12px;padding:4px 11px;background:#071117df;gap:8px;border:1px solid #ad9c776e}
-.foe-box span{font-size:12px}.foe-box strong{font:700 23px var(--display)}.foe-box .gem{width:20px}
+.foe-box,#control-meter{position:absolute;top:11px;right:12px;padding:5px 10px;gap:7px;border:1px solid #8395848c;background:#09181ee8;pointer-events:none}
+.foe-box span,#control-meter span{font-size:12px;color:#d6e4dc}
+.foe-box strong,#control-meter strong{font:700 20px/1 var(--display);color:var(--sea)}
+#control-meter{display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 11px;min-width:107px}
+#control-meter strong{text-align:right}
+#control-meter i{grid-column:1/-1;background:#34474e;height:4px}
+#control-meter i::after{content:"";display:block;height:100%;width:var(--claimed,0%);background:linear-gradient(90deg,#469d98,#a4f3d3);box-shadow:0 0 5px #6de1bf77}
+@media(prefers-reduced-motion:no-preference){#control-meter i::after{transition:width .28s ease-out}}
 #boss{background:linear-gradient(90deg,#180f14f7,#18181aeb);width:clamp(250px,35%,425px);border:1px solid #a4835b;left:50%;top:10px;transform:translateX(-50%);gap:10px;padding:5px 12px 5px 6px}
 #boss-face{width:44px;height:44px;border:1px solid #9a7947;object-fit:cover;object-position:50% 23%}
 #boss>div{flex:1}#boss-name{font:700 15px/1.5 var(--serif)}
@@ -30,12 +36,9 @@
 #boss .meter{height:7px;background:#514043;position:relative;margin:5px 0 3px}
 #boss .meter::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#f8db96;box-shadow:0 0 2px #271814}
 #boss .meter i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#d44947,#ff9967);transform-origin:left}
-#lord-hp,#lord-cast{display:none}
 .foe-box.returning{color:#baffea;border-color:#60bfa9;background:#082429f2;gap:4px;min-width:54px;justify-content:center}
-.foe-box.returning .gem{background:url('../assets/company/stolen-time.png') center/contain no-repeat;image-rendering:pixelated}
 .foe-box.returning::after{content:"";position:absolute;inset:auto 0 0;height:3px;width:var(--return-progress);background:var(--sea)}
 @media(max-width:580px){
-  .foe-box.returning .gem{display:none}
   .foe-box.returning span{display:block;font-size:11px}
 }
 #companions span.erased{opacity:.22}
@@ -50,23 +53,14 @@
 #boss.lord.enraged{border-color:var(--flame)}
 .lord #boss-face{width:42px;height:42px;border-radius:50%;object-position:center;background:#180b15;border-color:var(--brass)}
 #boss.lord>div{
-  display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:9px;row-gap:3px;
+  display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:9px;row-gap:6px;
   white-space:nowrap;line-height:1
 }
 .lord #boss-name{line-height:1.1;letter-spacing:.1em}
 .lord #boss-phase{color:var(--brass);font-weight:600;letter-spacing:.05em}
-.lord #lord-hp{display:block;grid-area:1/3;font:700 16px/1 var(--display);color:var(--paper);letter-spacing:.04em}
 #boss.lord .meter{grid-area:2/1/3/-1;margin:0;height:6px;background:#48262b}
 #boss.lord .meter i{background:linear-gradient(90deg,#ae223d,#e04346 55%,var(--flame));box-shadow:inset 0 1px #fff5}
 #boss.lord .meter::after{width:1px;top:-1px;bottom:-1px;background:#ffe2aa}
-.lord #lord-cast{display:flex;align-items:center;grid-area:3/1/4/-1;gap:8px;height:14px;font-size:13px;color:#f4d5ac}
-#lord-cast b:empty{display:none}
-#lord-cast i{flex:1;height:1px;background:linear-gradient(90deg,#865d42,#553642)}
-#lord-cast.casting i{position:relative;height:4px;background:linear-gradient(90deg,#e2713f,#fff1ae var(--cast),#603734 var(--cast))}
-#lord-cast.casting i::after{content:"";position:absolute;right:var(--window);top:-2px;bottom:-2px;width:2px;background:#ffdf93}
-#lord-cast.reclaim i{background:linear-gradient(90deg,#ffcb65,#fff4ce var(--cast),#603734 var(--cast));box-shadow:0 0 5px #ffb85a}
-#lord-hint{color:var(--sea)}
-#lord-cast.casting #lord-hint{color:#fff6d9}
 #lord-words{
   position:absolute;inset:auto 0 9%;margin:0;text-align:center;pointer-events:none;
   font:700 clamp(12px,2cqw,24px)/1.5 var(--serif);letter-spacing:.05em;color:var(--paper);
@@ -83,10 +77,8 @@
   .lord #boss-face{width:32px;height:32px}
   #boss.lord>div{column-gap:7px;row-gap:2px}
   .lord #boss-name{font:700 12px/1.1 var(--text)}
-  .lord #lord-hp{font-size:13px}
   #boss.lord .meter{height:4px}
   .lord #boss-phase{font-size:10px;letter-spacing:0}
-  .lord #lord-cast{font-size:11px;height:12px;gap:4px}
 }
 @media(max-width:580px){
   #boss.lord{width:min(calc(100% - 72px),320px)}
@@ -175,7 +167,9 @@
   #hp:has(:nth-child(8)) .heart-unit{width:11px}
   .company-stage{height:clamp(220px,calc(100dvh - 233px - env(safe-area-inset-top)),108vw)}
   body:has(#debug-tools:not([hidden])) .company-stage{height:clamp(200px,calc(100dvh - 290px),105vw)}
-  .foe-box{right:5px;top:6px;padding:3px 6px;gap:5px}.foe-box .gem{width:15px}.foe-box strong{font-size:18px}.foe-box span{display:none}
+  .foe-box,#control-meter{right:5px;top:6px;padding:4px 7px;gap:3px 6px;min-width:0}
+  .foe-box strong,#control-meter strong{font-size:16px}
+  #control-meter span{font-size:10px}
   #boss{left:6px;top:6px;transform:none;width:min(72%,270px);padding:3px 6px;gap:7px}
   #boss-face{width:29px;height:29px}#boss-name{font:700 12px var(--text)}
   #boss-phase{font-size:10px}#boss .meter{height:4px;margin:3px 0}
@@ -199,7 +193,10 @@
 }
 
 #shield{margin-left:6px;font:700 12px/1.3 var(--text);color:#9de5ff}
-#hp b{color:var(--paper);font:700 13px/1.3 var(--text);margin-left:4px;white-space:nowrap}
+#hp:has(.life-bar){display:flex;gap:5px}
+.life-bar{width:clamp(78px,13vw,190px);height:10px;box-shadow:0 0 0 1px #ae7660;background:#382125}
+.life-bar i{display:block;height:100%;width:var(--health);background:linear-gradient(#ff9986,#dd3a50 70%)}
+#hp.low .life-bar{box-shadow:0 0 6px #ff5a42}
 #sacrifice{padding:6px 9px;color:#ffd7b3;border:1px solid #ab7958;background:#452a23;font:600 12px/1.2 var(--text)}
 #sacrifice:hover{background:#6a3d2e}
 @media(max-width:940px),(pointer:coarse){
@@ -210,5 +207,5 @@
   .squad-label:has(#sacrifice:not([hidden])) .gem{display:none}
   .squad-label{gap:3px;left:2%}
   #companions span{width:17px}
-  #hp b,#shield{font-size:11px}
+  #shield{font-size:11px}
 }

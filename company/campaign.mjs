@@ -12,7 +12,6 @@ export {gearIds};
 const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+(build.skips||0)+Object.values(build.relics).reduce((a,b)=>a+b,0);
-export const maxUpgrades=ROOMS.length-1+2*6+3; // 29 choices, six bonus pairs and three vigor ranks
 export const currentRoom=run=>ROOMS[run.position];
 export function retryPosition(run){
   const {tower}=currentRoom(run);
@@ -69,13 +68,13 @@ function locate(run) {
 }
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
-  run.bonus=false;run.changedRole=false;run.lucky=false;run.legacyOffer=false;locate(run);
+  run.bonus=false;run.lucky=false;run.legacyOffer=false;locate(run);
 }
 export function expedition(seed,role='blade',mastery=0,position=0) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,changedRole:false});
+  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery});
   equipLife(run,role);locate(run);
   return run;
 }
@@ -113,21 +112,31 @@ export function settleRoom(battle) {
   run.phase=run.position===ROOMS.length-1?'won':'reward';
   return true;
 }
-export function succeedLife(run,role) {
-  if(run.phase!=='inherit'||!availableRoles(run.mastery).includes(role))return false;
-  equipLife(run,role);
-  enterRoom(run,retryPosition(run));
-  return true;
+// Each recorded origin is the room where that life ended. The previous
+// fall tells us which regional entrance it started at, even in older saves.
+export function inheritanceFor(run,role){
+  if(run.phase!=='inherit')return null;
+  const donor=fieldCompany(run).find(build=>build.role===role);
+  if(!donor)return null;
+  const index=run.company.indexOf(donor);
+  const start=index?retryPosition({position:run.company[index-1].origin}):0;
+  const cleared=donor.origin-start;
+  const items=gearIds.filter(id=>donor.relics[id]>0);
+  if(cleared<1||!items.length)return null;
+  const limit=Math.min(items.length,5,1+Math.floor(cleared/6));
+  return {generation:index+1,cleared,items,limit};
 }
-export function adoptGuardianRole(run) {
-  const room=currentRoom(run);
-  if(run.phase!=='reward'||!room.guardian||run.changedRole)return false;
-  const role=GUARDIAN_JOBS.find(job=>job.tower===room.tower)?.role;
-  if(!role||run.role===role||!availableRoles(run.mastery).includes(role))return false;
-  const fraction=run.hp/lifeStats(run).hp;
-  run.role=role;
-  const max=lifeStats(run).hp;
-  run.hp=Math.min(max,Math.max(1,Math.ceil(fraction*max)));run.changedRole=true;
+export function succeedLife(run,role,picks=[]) {
+  if(run.phase!=='inherit'||!availableRoles(run.mastery).includes(role)||!Array.isArray(picks))return false;
+  if(picks.length){
+    const offer=inheritanceFor(run,role);
+    if(!offer||picks.length>offer.limit||new Set(picks).size!==picks.length||
+       picks.some(id=>!offer.items.includes(id)))return false;
+  }
+  equipLife(run,role);
+  for(const id of picks)run.relics[id]=1;
+  run.hp=lifeStats(run).hp;
+  enterRoom(run,retryPosition(run));
   return true;
 }
 function availableGear(run){
@@ -198,7 +207,6 @@ export function readExpedition(raw) {
   const run=Object.assign(expedition(r.seed,build.role,mastery),build);
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
   run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(readCompanion).filter(Boolean);
-  run.changedRole=r.changedRole===true;
   if(run.phase==='inherit'&&!run.company.length)return null;
   run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);
   run.drainCount=whole(r.drainCount,9);
