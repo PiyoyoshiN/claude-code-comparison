@@ -57,11 +57,18 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       for(const button of document.querySelectorAll('[data-foe]')){
         button.click();found.add(button.dataset.foe);
         if(document.querySelector('.specimen-notes h3').textContent!==button.textContent)throw Error('Wrong species');
+        if(['goldwing','memory'].includes(button.dataset.foe)){
+          const canvas=document.querySelector('.specimen-stage canvas'),rest=canvas.toDataURL();
+          document.querySelector('[data-pose]').click();
+          if(rest===canvas.toDataURL())throw Error('Missing visitor pose');
+          document.querySelector('[data-pose]').click();
+        }
       }
     }
     return [...found];
   })()`);
-  assert.equal(allSpecies.length,12);
+  assert.equal(allSpecies.length,14);
+  assert.ok(allSpecies.includes('goldwing')&&allSpecies.includes('memory'));
   const completeSheet=await evaluate(`(async()=>{
     const {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES}=await import('./content/field-guide.mjs');
     const sheet=new Image();sheet.src=FOE_SHEET;await sheet.decode();
@@ -84,6 +91,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await evaluate("document.querySelector('[data-pose]').click()");
   assert.equal(await evaluate("document.querySelector('[data-pose]').getAttribute('aria-pressed')"),'true');
   await snap('field-guide-desktop');
+  await evaluate("document.querySelector('[data-foe=goldwing]').click()");
+  await snap('goldwing-guide');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await evaluate("(()=>{const el=document.querySelector('[data-species]');el.value='greater';el.dispatchEvent(new Event('change',{bubbles:true}));})()");
   assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'刻を呑むもの');
@@ -251,6 +260,20 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await rpc('Page.reload');await until(isReady);await click('depart');
   };
   const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  // Star and bird rewards can coexist. Reopening the pending choice must
+  // never grant the first item twice or silently equip a cursed second item.
+  await setSave({...expedition(35,'blade',0,1),phase:'reward',stars:true,bird:true});
+  assert.equal(await evaluate("document.querySelectorAll('.bonus-loot').length"),3);
+  await evaluate("document.querySelector('[data-item]').click()");
+  assert.equal(await value('dialog-heading'),'星の遺物をひとつ');
+  const stars=await evaluate("[...document.querySelectorAll('[data-item]')].map(b=>b.dataset.item)");
+  assert.equal(stars.length,3);await action('back');
+  assert.deepEqual((await stored()).relics,{});
+  await evaluate("document.querySelector('[data-item]').click()");
+  await snap('star-offer');
+  await evaluate("document.querySelector('[data-item]').click()");
+  assert.equal((await stored()).position,2);assert.equal((await stored()).relics[stars[0]],1);
+  assert.equal(Object.keys((await stored()).relics).length,3);
   // The eighth room is a rest stop. Fall in the next fight and resume the
   // class picker after a reload, checking both the map and actual spawn.
   const forge=expedition(1729,'blade',1,8);
@@ -264,9 +287,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),70);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),94);
   await evaluate("document.querySelector('[data-filter=UR]').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),4);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
+  await evaluate("document.querySelector('[data-filter=星降り]').click()");
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),24);
   await evaluate("document.querySelector('[data-filter=R]').click()");
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden]) small').length"),0);
   await snap('company-journal');await action('home');
@@ -556,7 +581,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<22&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(120);
   assert.equal(await value('dialog-heading'),'戦闘終了');
   await action('debug-retry');await click('pause');await action('debug-settings');
-  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),70);
+  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),94);
   await evaluate("for(const id of ['sacrifice','vessel','barrier'])document.querySelector('[name=gear][value='+id+']').checked=true");
   await startTest();await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')&&!document.querySelector('#shield').hidden"));
@@ -569,6 +594,46 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  for(const scene of ['stars','observer']){
+    const save=await evaluate("localStorage.getItem('afterbell.inheritance.v1')");
+    await rpc('Page.navigate',{url:new URL('index.html?trial='+scene,url).href});
+    await until("document.querySelector('#company-dialog[data-screen=sample]')?.open");
+    await snap('visit-'+scene);
+    if(scene==='stars'){
+      await action('browse-stars');
+      const ids=new Set();
+      for(let i=0;i<8;i++){
+        const page=await evaluate("Array.from(document.querySelectorAll('#panel [data-item]'),b=>b.dataset.item)");
+        assert.equal(page.length,3);
+        for(const id of page)ids.add(id);
+        await action('next-stars');
+      }
+      assert.equal(ids.size,24);
+    }
+    await action('sample');
+    await until("document.querySelector('#arena').width>100");
+    await advance(92);
+    if(scene==='observer'){
+      assert.equal(await value('boss-name'),'天球儀の観測者');
+      if(!interfaceOnly){
+        await until("audioStarts.some(s=>Math.abs(s.duration-119.52)<.2&&s.end>119)");
+        assert.ok(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/score-observer.mp3'))"));
+      }
+    }else assert.ok(await evaluate("!!document.querySelector('.star-chamber')"));
+    await snap('field-'+scene);
+    if(scene==='stars'){
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
+      for(let i=0;i<30&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(50);
+      assert.equal(await value('dialog-heading'),'星の遺物で再挑戦');
+      await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      await snap('star-retry-mobile');
+      await evaluate("document.querySelector('[data-item]').click()");
+      assert.equal(await value('room-name'),'青錆の振子廊');
+      await rpc('Emulation.setDeviceMetricsOverride',desktop);
+    }
+    await click('pause');await action('home');
+    assert.equal(await evaluate("localStorage.getItem('afterbell.inheritance.v1')"),save);
+  }
   await rpc('Page.navigate',{url:new URL('attacks.html',url).href});
   await until("document.querySelectorAll('#lanes article').length===8");
   const frames=await evaluate(`(async()=>{

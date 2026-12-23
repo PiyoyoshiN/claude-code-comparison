@@ -1,3 +1,4 @@
+import {regularIds} from '../company/gear.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
@@ -77,7 +78,7 @@ test('bonus relics only appear before the final guardian and respect remaining r
     if(room.guardian&&room.tower==='heart')continue;
     assert.ok(advanceRoom(run,item));assert.deepEqual(run.relics,{[item]:1});
   }
-  const full=Object.fromEntries(gearIds.map(id=>[id,RELICS[id].max]));
+  const full=Object.fromEntries(regularIds.map(id=>[id,RELICS[id].max]));
   const run=expedition(77,'blade',4,23);
   run.relics={...full,heart:2,edge:2};run.hp=lifeStats(run).hp-2;
   clear(run);

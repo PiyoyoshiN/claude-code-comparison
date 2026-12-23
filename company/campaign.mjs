@@ -1,6 +1,6 @@
 import {newRun} from '../engine.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {gear,gearIds,originalIds,companySets,drawGear} from './gear.mjs';
+import {gear,gearIds,regularIds,starIds,originalIds,companySets,drawGear} from './gear.mjs';
 import {statsFor,setsFor} from '../content/relics.mjs';
 import {clamp,random,shuffled,HZ} from '../content/math.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
@@ -13,6 +13,20 @@ const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+(build.skips||0)+Object.values(build.relics).reduce((a,b)=>a+b,0);
 export const currentRoom=run=>ROOMS[run.position];
+export const mayHaveBird=room=>room.index>0&&!room.guardian&&!room.rest;
+export const companyFoes=room=>room.foes[0]==='observer'?['observer','memory','memory']:room.foes;
+const chambers=ROOMS.filter(mayHaveBird);
+export const dodgeLevel=build=>Math.min(5,1+Math.floor((build.training||0)/2));
+// Room, bird and loot use independent draws. Neither reloading nor another
+// attempt in the same region changes which encounters are waiting there.
+export function encounter(run){
+  const room=currentRoom(run);
+  if(run.practice||!chambers.includes(room))return {stars:false,bird:false};
+  const area=chambers.filter(r=>r.tower===room.tower);
+  const starRoll=random(run.seed^Math.imul(area[0].index,0x165667b1))();
+  const birdRoll=random(run.seed^Math.imul(1+room.index,0x27d4eb2f))();
+  return {stars:room===area[Math.floor(area.length*starRoll)],bird:birdRoll<(run.relics.lure?.3:.1)};
+}
 export function retryPosition(run){
   const {tower}=currentRoom(run);
   return ROOMS.findIndex(room=>room.tower===tower);
@@ -51,6 +65,13 @@ export function lifeStats(build) {
   s.cooldown=Math.max(1,Math.round(s.cooldown/((1+.12*(r.haste||0))*factor)));
   s.dashCd=Math.max(1,Math.round(s.dashCd/factor));
   s.area=size*factor;
+  if(r.blood)s.hp/=2;
+  if(r.chorus)s.hp-=2;
+  s.hp=Math.max(1,s.hp);
+  if(r.giant)s.speed/=10;
+  if(r.anvil)s.cooldown=Math.round(s.cooldown*1.4);
+  if(r.eclipse){s.cooldown*=2;s.area*=2;s.reach*=2;}
+  if(r.horizon)s.reach*=3;
   s.crit=.1*(r.crit||0)*factor;
   s.critMultiplier=(2+.3*(r.critPower||0))*factor;
   return s;
@@ -68,28 +89,41 @@ function locate(run) {
 }
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
+  run.stars=false;run.bird=false;run.flawless=false;
   run.bonus=false;run.lucky=false;run.legacyOffer=false;locate(run);
 }
 export function expedition(seed,role='blade',mastery=0,position=0,reprise=false) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,
+  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,flawless:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
   equipLife(run,role);locate(run);
   return run;
 }
 export function recordLife(run,stats=lifeStats(run)) {
-  return {role:run.role,vigor:run.vigor,skips:run.skips||0,relics:{...run.relics},stats:{...stats},origin:run.position};
+  return {role:run.role,vigor:run.vigor,skips:run.skips||0,relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
 }
 export function practice(role='blade') {
   const run=expedition(1212,role,GUARDIAN_JOBS.length);
-  run.position=1;locate(run);
+  run.practice=true;run.position=1;locate(run);
   const partners=[['ward',{heart:1}],['chime',{reach:1}],['blade',{edge:1}]];
   for(const [partner,relics] of partners.filter(([id])=>id!==role).slice(0,2)){
-    run.company.push(recordLife({...run,role:partner,relics}));
+    run.company.push({...recordLife({...run,role:partner,relics}),training:8});
   }
   return run;
+}
+// Standalone trials use the real rooms and seed rolls, with no checkpoint.
+export function starTrial(scene,star){
+  const observer=scene==='observer';
+  const r=expedition(35,'archer',5,observer?16:1);
+  r.sample=scene;
+  r.relics={heart:observer?2:1};
+  if(starIds.includes(star))r.relics[star]=1;
+  r.hp=lifeStats(r).hp;
+  r.company=['ward','chime'].map(role=>
+    ({...recordLife({...r,role,relics:{heart:1}}),training:observer?4:0}));
+  return r;
 }
 export function settleRoom(battle) {
   const run=battle.run;
@@ -100,6 +134,12 @@ export function settleRoom(battle) {
   }
   if(battle.phase!=='clear')return false;
   const room=currentRoom(run);
+  if(!room.rest&&run.position<ROOMS.length-1){
+    for(const g of battle.echoes||[])if(g.pose)g.build.training=Math.min(8,(g.build.training||0)+1);
+  }
+  run.stars=!!battle.encounter?.stars;
+  run.bird=!!battle.enemies?.some(e=>e.kind==='goldwing'&&!e.alive);
+  run.flawless=!!(run.relics.flawless&&!room.rest&&battle.wounded===false);
   if(room.guardian)run.mastery=Math.max(run.mastery,GUARDIAN_JOBS.findIndex(x=>x.tower===room.tower)+1);
   run.bonus=false;
   if(!room.rest && !run.fallsHere){
@@ -107,7 +147,8 @@ export function settleRoom(battle) {
     if(run.cleanRooms%3===0 && run.vigor<3){run.vigor++;run.bonus=true;}
   }
   const maxHp=lifeStats(run).hp;
-  run.hp=room.rest||room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
+  run.hp=room.rest?maxHp:run.relics.flawless?Math.min(battle.player.hp>0?battle.player.hp:1,maxHp):
+    room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
   run.drainCount=battle.player.drainCount||0;
   run.lucky=!!run.relics.sand&&battle.age<=30*HZ;
   run.phase=run.position===ROOMS.length-1?'won':'reward';
@@ -141,7 +182,7 @@ export function succeedLife(run,role,picks=[]) {
   return true;
 }
 function availableGear(run){
-  return (run.legacyOffer?originalIds:gearIds).filter(key=>(run.relics[key]||0)<gear[key].max);
+  return (run.legacyOffer?originalIds:regularIds).filter(key=>(run.relics[key]||0)<gear[key].max);
 }
 function lootSeed(run){
   // A new life changes the offers, while reloading a reward keeps the same choices.
@@ -151,25 +192,38 @@ export function loot(run) {
   const pool=availableGear(run),rng=random(lootSeed(run));
   return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky);
 }
+export function starLoot(run){
+  if(!run.stars||run.phase!=='reward')return [];
+  return shuffled(starIds.filter(id=>!run.relics[id]),random(lootSeed(run)^0x234af19)).slice(0,3);
+}
 export function bonusLoot(run,item){
   const room=currentRoom(run);
-  if(room.tower!=='heart'||room.guardian||!loot(run).includes(item))return [];
+  const late=room.tower==='heart'&&!room.guardian;
+  if((!late&&!run.bird&&!run.flawless)||!loot(run).includes(item))return [];
   const pool=availableGear(run).filter(id=>id!==item);
   const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
-  return run.legacyOffer?shuffled(pool,random(seed)).slice(0,2):drawGear(pool,2,random(seed));
+  if(run.legacyOffer)return shuffled(pool,random(seed)).slice(0,2);
+  const result=[],rng=random(seed);
+  if(run.bird){
+    const high=pool.filter(id=>!['N','R'].includes(gear[id].tier));
+    result.push(...drawGear(high.length?high:pool,1,rng));
+  }
+  return result.concat(drawGear(pool.filter(id=>!result.includes(id)),(late?2:0)+Number(!!run.flawless),rng));
 }
-export function advanceRoom(run,item) {
+export function advanceRoom(run,item,star=null) {
   if(run.phase!=='reward')return false;
   const options=loot(run);
   const skip=item==='skip'&&run.relics.bank&&options.length;
   if(!skip&&(options.length?!options.includes(item):item!=='rest'))return false;
+  if(star!==null&&(skip||!starLoot(run).includes(star)))return false;
   const previous=lifeStats(run).hp;
   if(skip)run.skips++;
   else if(options.length){
     for(const id of [item,...bonusLoot(run,item)])run.relics[id]=(run.relics[id]||0)+1;
   }
+  if(star)run.relics[star]=1;
   const after=lifeStats(run).hp;
-  run.hp=Math.min(after,run.hp+(after-previous));
+  run.hp=Math.min(after,run.hp+Math.max(0,after-previous));
   enterRoom(run,run.position+1);
   return true;
 }
@@ -194,7 +248,7 @@ function readCompanion(raw) {
     if(typeof fallback==='boolean'&&typeof saved==='boolean')stats[key]=saved;
     if(typeof fallback==='number'&&Number.isFinite(saved)&&saved>=0&&saved<=2000&&(fallback===0||saved>0))stats[key]=saved;
   }
-  return {...build,stats,origin:whole(raw.origin,ROOMS.length-1)};
+  return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
 }
 export function readExpedition(raw) {
   const r=raw?.run,build=readBuild(r);
@@ -212,6 +266,11 @@ export function readExpedition(raw) {
   run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);
   run.drainCount=whole(r.drainCount,9);
   run.lucky=run.phase==='reward'&&!!run.relics.sand&&r.lucky===true;
+  if(run.phase==='reward'){
+    const seen=encounter(run);
+    run.stars=seen.stars&&r.stars===true;run.bird=seen.bird&&r.bird===true;
+    run.flawless=!!run.relics.flawless&&!currentRoom(run).rest&&r.flawless===true;
+  }
   // A pending pre-expansion choice keeps the original seeded item order and bundle.
   run.legacyOffer=run.phase==='reward'&&r.legacyOffer!==false&&Object.keys(run.relics).every(id=>originalIds.includes(id));
   locate(run);return run;

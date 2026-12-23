@@ -5,12 +5,12 @@ import {clockCue} from './clock.mjs';
 const inReach=(enemy,actor,range)=>enemy.alive&&enemy.mode!=='portal'&&dist(actor,enemy)<=range+enemy.r;
 const visual={blade:'crosscut',ward:'pulse',chime:'resonance'};
 
-export function castSkill(b,actor,stats,echo) {
-  const {role,angle,x,y}=actor,range=ROLES[role].range;
+export function castSkill(b,actor,stats,echo,origin=actor) {
+  const {role}=actor,{angle,x,y}=origin,range=ROLES[role].range;
   if(role==='chime'){
     let target=null;
     for(const member of b.party()){
-      if(member.hp<=0||member.hp>=member.maxHp||dist(actor,member)>range)continue;
+      if(member.hp<=0||member.hp>=member.maxHp||dist(origin,member)>range)continue;
       if(!target||member.hp/member.maxHp<target.hp/target.maxHp)target=member;
     }
     if(!target)return false;
@@ -44,16 +44,16 @@ export function castSkill(b,actor,stats,echo) {
     for(const bolt of b.bolts)if(inLane(bolt,bolt.size))bolt.dead=true;
   }else{
     for(const e of b.enemies){
-      if(!inReach(e,actor,range))continue;
+      if(!inReach(e,origin,range))continue;
       if(role==='weaver'){e.stunned=Math.max(e.stunned,e.major?25:80);b.perks.markEnemy(e,actor);}
       else{
-        b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(actor,e),true,role,{actor,kind:'skill'});
+        b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(origin,e),true,role,{actor,kind:'skill'});
         if(role==='smith'&&e.alive)e.stunned=Math.max(e.stunned,e.major?8:26);
       }
     }
-    if(role!=='smith')for(const bolt of b.bolts)if(dist(actor,bolt)<=range)bolt.dead=true;
+    if(role!=='smith')for(const bolt of b.bolts)if(dist(origin,bolt)<=range)bolt.dead=true;
   }
-  if(role==='weaver')clockCue(b,actor,range,{echo});
+  if(role==='weaver')clockCue(b,origin,range,{echo});
   else if(role!=='conductor')b.effect(visual[role]||role,x,y,24,{radius:range,angle,echo});
   return true;
 }

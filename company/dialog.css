@@ -30,7 +30,11 @@
 .panel-actions:has(>:only-child){justify-content:center}
 .panel-actions .plain-action{font-size:13px;padding-inline:12px}
 .panel-actions .plain-action:last-child:not(:only-child){margin-left:auto}
-#company-dialog:is([data-screen=start],[data-screen=inherit],[data-screen=codex],[data-screen=reward]){width:min(1000px,95vw)}
+#company-dialog:is([data-screen=start],[data-screen=inherit],[data-screen=codex],[data-screen=reward],[data-screen=stars]){width:min(1000px,95vw)}
+.star-prize{padding:8px 12px;background:#60421f55;color:#ffda8f;border-left:2px solid #dbaa59;font-size:14px}
+#company-dialog[data-screen=stars] #panel{background:radial-gradient(ellipse at 90% 0%,#47366b,#181f38 48%,#0b1723);border-color:#d7bdff}
+#company-dialog[data-screen=stars] .dialog-kicker{color:#e6cafd}
+#company-dialog[data-screen=stars] .reward-art{filter:drop-shadow(0 0 9px #9481e68c)}
 #company-dialog[data-screen=guide]{width:min(870px,95vw)}
 #company-dialog[data-screen=debug]{width:min(730px,95vw)}
 .choice-btn,.codex-card,.roster-row{border:1px solid var(--line);background:#0c1b22eb;display:flex;align-items:center;text-align:left;color:#deece4}
@@ -208,4 +212,21 @@
   .honours ul{grid-template-columns:1fr}
   .reprise-option{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
   .reprise-option span{grid-column:1/-1}
+}
+
+.return-scene.sky-sample,.return-scene.star-sample{min-height:216px;justify-content:center;padding:20px}
+.return-scene.sky-sample{
+  background:linear-gradient(90deg,#0d0c1c 3%,#101326ce 33%,#0d0c1833 76%),url('../assets/company/guardian-sky.webp') right center / auto 118% no-repeat,url('../assets/rooms/03_observatory.jpg') center/cover
+}
+.return-scene.star-sample{
+  background:linear-gradient(90deg,#071326ef,#10142544),url('../assets/rooms/arena.jpg') center 32%/cover;
+  position:relative;isolation:isolate
+}
+.return-scene.star-sample::after{
+  content:"";position:absolute;right:0;top:0;height:100%;aspect-ratio:1;z-index:-1;
+  background:url('../assets/company/goldwing.png') 33.33% 33.33% / 400% 400%;mix-blend-mode:screen
+}
+#company-dialog[data-screen=sample] #dialog-heading{text-shadow:0 2px 5px #01000a}
+@media(max-width:520px){
+  .return-scene.sky-sample,.return-scene.star-sample{min-height:170px;justify-content:flex-end;padding:14px}
 }

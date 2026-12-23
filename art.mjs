@@ -4,6 +4,7 @@ import {drawMechanisms} from './ui/mechanisms.mjs';
 import {nearbyPartner,CROSS_REACH} from './mechanics/crosscut.mjs';
 import {ROLES} from './company/roles.mjs';
 import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
+import {drawStarBeam,drawStarBurst,drawVisitor} from './company/star-art.mjs';
 import {drawAttack,drawWave} from './company/attack-art.mjs';
 import {drawClock} from './company/clock.mjs';
 import {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES} from './content/field-guide.mjs';
@@ -288,6 +289,7 @@ function towerGuardian(c,e,t,form){
   c.restore();
 }
 function creature(c,e,t,run,reduced) {
+  if(e.kind==='goldwing'||e.kind==='memory')return drawVisitor(c,e,t,reduced);
   if(run.route==='company'&&e.major&&drawGuardianSprite(c,e,t,reduced))return;
   if(e.kind==='boss'){boss(c,e,t);return;}
   if(e.major){towerGuardian(c,e,t,run.form);return;}
@@ -351,6 +353,7 @@ function prop(c,o,t,accent) {
 }
 function warning(c,e,t) {
   const x=e.x,y=e.y,a=e.angle, pct=1-e.timer/e.tellLength;
+  if(e.attack==='starlight'&&e.starEnd)return drawStarBeam(c,e,e.starEnd,pct,true);
   const ink=pct>.72?'#ffc7a5':'#ff8068';
   c.save(); c.globalAlpha=.55+pct*.4;
   if(e.attack==='beam') {
@@ -395,7 +398,11 @@ function effects(c,f,reduced=false,opacity=1) {
   const k=1-f.left/f.duration, x=f.x,y=f.y,echo=f.echo;
   const ink=echo?mint:gold,hi=echo?pale:light;
   c.save(); c.globalAlpha=opacity*clamp((1-k)*1.5,0,1);
-  if(f.type==='crosscut'){
+  if(f.type==='starBurst')drawStarBurst(c,f,reduced);
+  else if(f.type==='starlight')drawStarBeam(c,f,{x:f.toX,y:f.toY},k,false);
+  else if(f.type==='miss'){
+    c.font='bold 8px sans-serif';c.textAlign='center';c.fillStyle='#f8e9da';c.fillText('MISS',x,y-10*k);
+  }else if(f.type==='crosscut'){
     const sweep=reduced ? .8 : 1-(1-k)**3,span=11+(CROSS_REACH-11)*sweep;
     oval(c,x,y,span,span*.56,'#9cebd478',false,.9);
     c.translate(x,y-5);c.rotate(f.angle);

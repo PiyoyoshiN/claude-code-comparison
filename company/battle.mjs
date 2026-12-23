@@ -1,9 +1,10 @@
 import {GearEffects} from './effects.mjs';
+import {PLAYER_RADIUS} from '../content/arenas.mjs';
 import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
 import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
 import {crosscut} from '../mechanics/crosscut.mjs';
-import {fieldCompany,lifeStats,ROLES} from './campaign.mjs';
+import {fieldCompany,lifeStats,ROLES,encounter,dodgeLevel,companyFoes} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
 import {launchAttack,advanceAttack} from './attacks.mjs';
@@ -37,19 +38,23 @@ function newAlly(build,i,leader) {
 export class CompanyBattle extends Battle {
   constructor(run) {
     const room={...roomFor(run),mechanics:[],step:0,steps:1};
-    const plan={...floorPlan(run),plates:[]};
+    room.foes=companyFoes(room);
+    const visit=encounter(run),plan={...floorPlan(run,{room,bird:visit.bird}),plates:[]};
     if(room.foes[0]==='lord'){
       plan.arena=lordArena;plan.props=[];
       [plan.spawns[0].x,plan.spawns[0].y]=lordArena.boss;
     }
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
+    this.encounter=visit;this.wounded=false;
     this.lockRewind=true;
-    Object.assign(this.player,{role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
+    Object.assign(this.player,{r:PLAYER_RADIUS,role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
     this.echoes=fieldCompany(run).map((build,i)=>newAlly(build,i,this.player));
     for(const g of this.echoes)this.move(g.actor,0,0,g.actor.r);
     this.recall={used:false,target:null,ticks:0,pulse:null};
     for(const e of this.enemies){
       if(e.kind==='lord'){this.lord=e;setupLord(this,e);}
+      if(e.kind==='goldwing')Object.assign(e,{wind:24,recover:41,near:108});
+      if(e.kind==='memory')Object.assign(e,{wind:49,recover:63,near:182,at:e.id===1?0:55});
       if(e.kind==='shade')e.attacks=['rush','cleave'];
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
     }
@@ -80,14 +85,23 @@ export class CompanyBattle extends Battle {
     // Bare strikes are used for crosscuts and the lord's scripted counter.
     hit??={actor:echo?this.echoes.find(g=>g.pose)?.actor:this.player,kind:'shock'};
     const direct=hit.actor&&hit.kind!=='extra';
-    if(direct)damage=this.perks.modify(e,damage,hit);
+    if(direct){
+      damage=this.perks.modify(e,damage,hit);
+      if(hit.miss)return;
+    }
     if(e===this.lord){
       if(e.form===2&&!e.erasureUsed&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
     super.strike(e,damage,echo,angle,heavy,role);
+    if(!e.alive&&e.kind==='goldwing'){
+      this.effect('starBurst',e.x,e.y-10,40);this.event('goldwing');
+    }
     if(!e.alive&&hit.actor)this.perks.killed(hit.actor);
-    if(direct)this.perks.afterHit(e,damage,hit);
+    if(direct){
+      this.perks.afterHit(e,damage,hit);
+      this.perks.stars.impact(e,hit.actor,angle);
+    }
   }
   control(input) {
     if(input.skill&&!Number.isFinite(input.aim)&&['archer','tide'].includes(this.player.role)){
@@ -96,15 +110,17 @@ export class CompanyBattle extends Battle {
     }
     const p=this.player,perks=this.perks;
     perks.step();
+    if(p.gear.horizon&&p.cd>1)input={...input,aim:p.angle};
     if(Number.isInteger(input.sacrifice))perks.sacrifice(input.sacrifice);
     const speed=this.stats.speed;
-    this.stats.speed*=perks.movement(p);
+    this.stats.speed=p.base.speed*perks.movement(p);
     super.control(input);
+    if(p.gear.comet&&p.flags&FRAME.dashing)p.angle=p.dashAngle;
     this.stats.speed=speed;
     if(p.flags&FRAME.dashStart)perks.evade(p);
     if(p.flags&FRAME.swing)p.cd=perks.interval(p);
     p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
-    if(input.skill)this.useSkill(p,this.stats,false);
+    if(input.skill)this.useSkill(p,p.base,false);
   }
   // In this campaign a shadow is a live combatant. Hostile shades and eaters
   // use their normal attack cycles instead of reading or erasing recordings.
@@ -114,10 +130,27 @@ export class CompanyBattle extends Battle {
   }
   beginTell(e,target){
     super.beginTell(e,target);
+    if(e.kind==='memory'){
+      // Lock the endpoint when the tell starts. Moving the target cannot
+      // steer the beam, and killing its caster cancels it.
+      const distance=Math.max(1,dist(e,target)),reach=distance+32;
+      e.starEnd={x:e.x+reach*Math.cos(e.angle),y:e.y+reach*Math.sin(e.angle)};
+    }
     if(e.major)this.event('guardianTell',{tower:this.room.tower});
+  }
+  release(e){
+    if(e.attack!=='starlight')return super.release(e);
+    const end=e.starEnd,dx=end.x-e.x,dy=end.y-e.y;
+    e.mode='recover';e.timer=e.recover;
+    this.effect('starlight',e.x,e.y,14,{toX:end.x,toY:end.y});
+    for(const p of this.party()){
+      const t=Math.max(0,Math.min(1,((p.x-e.x)*dx+(p.y-e.y)*dy)/Math.max(1,dx*dx+dy*dy)));
+      if(Math.hypot(e.x+dx*t-p.x,e.y+dy*t-p.y)<=8)this.damageActor(p,1,e);
+    }
   }
   act(pose,echo,performer=-1,stats=this.stats,relics=this.run.relics){
     const owner=echo?this.echoes[performer]?.actor:this.player;
+    if(owner?.gear.anvil&&pose.flags&FRAME.swing)pose.flags|=FRAME.heavy;
     super.act(pose,echo,performer,owner?.base??stats,relics);
     if(pose.flags&FRAME.swing){
       const actor=echo?this.echoes[performer]?.actor:this.player;
@@ -129,15 +162,21 @@ export class CompanyBattle extends Battle {
   }
   normalAttack(pose,echo,stats,relics,heavy,damage){
     launchAttack(this,pose,echo,stats,relics,heavy,damage);
+    if(pose.skillStrike||suspended(this.lord))return;
+    const actor=echo?this.echoes[pose.slot].actor:this.player;
+    this.perks.stars.record(actor,pose,heavy,damage,echo);
+    if(relics.double&&!suspended(this.lord)){
+      this.perks.followups.push({actor,echo,angle:pose.angle,heavy,damage,due:this.perks.time+6});
+    }
   }
   stepWave(w){
     if(w.role){advanceAttack(this,w);this.perks.trace(w);}
     else super.stepWave(w);
   }
   enemyStep(e) {
-    const {time,team}=this.perks;
+    const {time,freezeTicks}=this.perks;
     // Allow portal arrivals to materialize so the frozen enemies can be hit.
-    if(team.freeze&&time<=2*HZ&&e.mode!=='portal')return;
+    if(freezeTicks&&time<=freezeTicks&&e.mode!=='portal')return;
     if(e.slowUntil>time&&time%10<3)return;
     if(e===this.lord&&e.form===2&&!e.erasureUsed&&e.hp<=e.maxHp/2){
       eraseEchoes(this,e);return;
@@ -191,11 +230,12 @@ export class CompanyBattle extends Battle {
       this.effect('ward',actor.x,actor.y-9,10);this.event('ward-hit');return;
     }
     if(actor.inv)return;
-    this.takeHit(actor,this.perks.incoming(actor,damage),source);
+    this.takeHit(actor,this.perks.incoming(actor,damage,source),source);
   }
   takeHit(actor,damage,source,shared=false){
     if(damage<=0||!actor.hp)return;
     if(actor===this.player){
+      this.wounded=true;
       super.hurt(damage,source);
       this.perks.onHurt(actor);
       return;
@@ -255,10 +295,11 @@ export class CompanyBattle extends Battle {
     return false;
   }
   useSkill(actor,stats,echo) {
-    if(actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
+    if(actor.gear.double||actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
     this.perks.onSkill(actor);actor.artAttackUntil=this.age+9;
+    if(!suspended(this.lord))this.perks.stars.imprint(actor);
     if(role!=='conductor')actor.artAttackAngle=actor.angle;
     this.event('skill',{role,echo});return true;
   }
@@ -291,27 +332,27 @@ export class CompanyBattle extends Battle {
     return anchor===p?this.player:anchor;
   }
   evade(ghost,foe) {
-    const p=ghost.actor,s=p.base;
+    const p=ghost.actor,s=p.base,level=dodgeLevel(ghost.build);
     p.dashCd=Math.max(0,p.dashCd-1);
     if(!p.dashLeft&&!p.dashCd&&!p.ward){
       const danger=this.bolts.find(b=>{
         const dx=p.x-b.x,dy=p.y-b.y,c=Math.cos(b.angle),sn=Math.sin(b.angle);
         const ahead=dx*c+dy*sn;
-        return !b.dead&&ahead>2&&ahead<28&&Math.abs(dy*c-dx*sn)<6+b.size;
+        return !b.dead&&ahead>2&&ahead<8+4*level&&Math.abs(dy*c-dx*sn)<6+b.size;
       });
-      const lunge=foe?.mode==='tell'&&foe.timer<=7&&(foe===this.lord?
+      const lunge=foe?.mode==='tell'&&foe.timer<=2+level&&(foe===this.lord?
         !foe.stunned&&inDanger(foe,p):dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65);
       if(!danger&&!lunge)return false;
       if(p.role==='ward'&&!p.skillCd){this.useSkill(p,s,true);return false;}
       let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);
       if(this.blocked(p.x+23*Math.cos(a),p.y+23*Math.sin(a),5))a+=Math.PI;
-      p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd;p.inv=Math.max(p.inv,12);
+      p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd+6*(5-level);p.inv=Math.max(p.inv,12);
       this.perks.evade(p);
       this.effect('dash',p.x,p.y,10,{angle:a,echo:true});
     }
     if(!p.dashLeft)return false;
     p.dashLeft--;p.flags=FRAME.dashing;p.angle=p.dashAngle;
-    this.move(p,246*Math.cos(p.angle),246*Math.sin(p.angle),5);return true;
+    this.moveDash(p,5);return true;
   }
   updateEchoes() {
     for(const g of this.echoes){
@@ -336,7 +377,7 @@ export class CompanyBattle extends Battle {
         else if(desired>40&&distance<desired*.52)goal={x:p.x-20*Math.cos(direction),y:p.y-20*Math.sin(direction)};
         else goal=p;
         if(dist(p,goal)>4)this.moveAlly(g,goal);
-        p.angle=angleTo(p,foe);
+        if(!p.gear.horizon||!p.cd)p.angle=angleTo(p,foe);
         if(!p.cd&&dist(p,foe)<=s.reach+foe.r&&!firstPillar(p,foe,this.plan.props)){
           p.flags|=FRAME.swing;if(++p.combo%3===0)p.flags|=FRAME.heavy;
           p.cd=this.perks.interval(p);this.act(p,true,g.i,s,g.build.relics);

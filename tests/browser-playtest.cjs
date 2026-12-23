@@ -34,6 +34,6 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
       }
       return results;
     })()`);
-    assert.equal(tracks.length,11);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
+    assert.equal(tracks.length,12);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
   }
 };

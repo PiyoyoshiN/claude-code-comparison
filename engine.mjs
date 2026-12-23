@@ -94,6 +94,11 @@ export class Battle {
   effect(type, x, y, duration, extra = {}) {
     this.effects.push({ type, x, y, left: duration, duration, ...extra });
   }
+  moveDash(p,radius) {
+    // Long dodges still collide at the same intervals as a regular dodge.
+    const vx=246*Math.cos(p.dashAngle),vy=246*Math.sin(p.dashAngle);
+    for(let i=0;i<(p.gear?.comet?3:1);i++)this.move(p,vx,vy,radius);
+  }
   move(a, vx, vy, radius) {
     const oldX=a.x,oldY=a.y;
     const x=a.x+vx/HZ,y=a.y+vy/HZ,arena=this.plan.arena;
@@ -143,7 +148,7 @@ export class Battle {
     }
     if (p.dash > 0) {
       flags |= FRAME.dashing; p.dash--;
-      this.move(p, Math.cos(p.dashAngle)*246, Math.sin(p.dashAngle)*246, PLAYER_RADIUS);
+      this.moveDash(p,PLAYER_RADIUS);
     } else if (mag) this.move(p, dx / Math.max(1,mag)*s.speed, dy / Math.max(1,mag)*s.speed, PLAYER_RADIUS);
     const sx=snap(p.x),sy=snap(p.y);
     if(this.plan.arena?.outline)Object.assign(p,floorPoint(this.plan.arena,sx,sy,PLAYER_RADIUS));

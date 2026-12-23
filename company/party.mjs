@@ -2,7 +2,7 @@ import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
-import {fieldCompany,lifeLevel,lifeStats} from './campaign.mjs';
+import {fieldCompany,lifeLevel,lifeStats,dodgeLevel} from './campaign.mjs';
 import {ROLES,roleArt} from './roles.mjs';
 import {gear,label,weights,companySets} from './gear.mjs';
 import {scene,badge} from './journal.mjs';
@@ -15,6 +15,7 @@ const face=role=>'<img class="portrait" alt="" src="'+roleArt(role)+'">';
 const sets=owned=>Object.entries(companySets(owned)).filter(([,n])=>n>=3)
   .map(([family])=>FAMILIES[family]+'の揃い　'+SET_EFFECTS[family]);
 const baseStats=s=>'体力 '+number(s.hp)+'　攻撃 '+number(s.power);
+const training=member=>'回避 '+(dodgeLevel(member)===5?'MAX':'Lv.'+dodgeLevel(member)+'　'+(member.training||0)%2+' / 2室');
 
 export function buildCard(build,caption){
   const role=ROLES[build.role],items=ranked(Object.keys(build.relics));
@@ -66,7 +67,7 @@ export function profile(run,index){
     '<div><small>'+lifeName(index+1)+'　／　'+(member===run?'現在地':'最終到達')+' '+(origin.index+1)+'室</small><h3>'+r.name+' <b>Lv.'+lifeLevel(member)+'</b></h3>'+
     '<span>'+baseStats(s)+'</span></div></div>'+
     '<div class="member-skill"><i class="gem star"></i><div><strong>'+r.skill+'</strong>　'+r.ability+
-    (member===run?'':'<small>'+r.tactic+'</small>')+'</div></div>'+
+    (member===run?'':'<small>'+training(member)+'　'+r.tactic+'</small>')+'</div></div>'+
     '<div class="member-tools"><strong>装備　'+ids.length+'種</strong><button data-copy="'+index+'">能力をコピー</button></div>'+
     '<div class="member-scroll" tabindex="0" aria-label="装備の詳細">'+
     (bonuses.length?'<div class="member-bonus">'+bonuses.join('<br>')+'</div>':'')+
@@ -78,6 +79,7 @@ export function memberText(run,index){
   const member=run.company[index]||run,s=member.stats||lifeStats(member),r=ROLES[member.role];
   const lines=[lifeName(index+1)+' '+r.name+' Lv.'+lifeLevel(member),baseStats(s)+'　射程 '+number(s.reach)+'　攻撃間隔 '+number(s.cooldown/HZ)+'秒',
     r.skill+'　'+r.ability,...sets(member.relics)];
+  if(member!==run)lines.push(training(member));
   if(member.skips)lines.push('見送り '+member.skips+'回　全能力 ＋'+12*member.skips+'%');
   if(member.vigor)lines.push('生命力 ＋'+member.vigor);
   for(const id of ranked(Object.keys(member.relics))){

@@ -34,7 +34,7 @@ export function eraseEchoes(b,e){
   // The threshold stays spent even when the stolen echoes return.
   Object.assign(e,{mode:'erase',timer:ERASE,erasureUsed:true,hp:e.maxHp/2,
     attack:'erase',enraged:true,cast:null,stunned:0,hit:0,impact:null,answer:null});
-  b.perks.pending.length=0;b.perks.mark=null;
+  b.perks.pending.length=0;b.perks.followups.length=0;b.perks.mark=null;
   b.bolts.length=0;b.effects.length=0;
   Object.assign(b.recall,{target:null,ticks:0,pulse:null});
   for(const g of b.echoes){
@@ -73,7 +73,7 @@ export function breakLord(b,e,echo,angle){
   e.mode=e.form===1?'shatter':'release';
   Object.assign(e,{hp:0,timer:e.form===1?SHATTER:RELEASE,cast:null,stunned:0,hit:0,
     impact:null,answer:null,finish:{echo,angle}});
-  b.perks.pending.length=0;b.perks.mark=null;
+  b.perks.pending.length=0;b.perks.followups.length=0;b.perks.mark=null;
   b.bolts.length=0;
   b.effects.length=0;
   b.shake=5;

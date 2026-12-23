@@ -15,6 +15,8 @@ const extra=[
  ['smith','鍛冶守','guard',17,23,['cleave'],'#e7ac70'],
  ['eater','時喰い','seer',8,38,['bite'],'#d3a2ff'],
  ['reader','星読み','seer',10,26,['beam','fan'],'#a7b6ff'],
+ ['memory','星待ちの残影','seer',11,31,['starlight'],'#ddc8ff'],
+ ['goldwing','金鈴鳥','seer',16,62,['fan','rush'],'#ffce64'],
  ['drowned','泡の亡者','guard',13,30,['bubble','bite'],'#86e1d0'],
  ['vortex','渦巻き','ram',12,32,['spiral','rush'],'#82c4ed'],
  ['shade','黒い残響','shade',14,39,['copy','cleave'],'#ff91a0'],
@@ -48,6 +50,7 @@ export function scaleEnemy(spawn,run) {
     if(bossHp!==undefined)hp=bossHp;
     else if(!type.major&&spawn.kind!=='smith')hp=Math.round(hp*1.2**(run.difficulty||0));
     hp=repriseHp(run,hp,type.major);
+    if(spawn.kind==='goldwing'&&run.relics.lure)hp*=2;
   }
   return {...spawn,...type,hp,maxHp:hp,alive:true,mode:'portal',timer:0,angle:Math.PI/2,cd:12+spawn.variant%15,
     hit:0,stunned:0,pattern:0,attack:'',hitPlayer:false,consume:0};

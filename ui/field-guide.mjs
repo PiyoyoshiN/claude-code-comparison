@@ -3,57 +3,66 @@ import {TYPES} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 
-function speciesIn(region){
+const regularFoes=room=>room.foes;
+function speciesIn(region,notes,foes){
   const rooms=ROOMS.filter(room=>room.tower===region);
-  return [...new Set(rooms.flatMap(room=>room.foes))].filter(kind=>FIELD_GUIDE[kind]);
+  return [...new Set(rooms.flatMap(foes))].filter(kind=>FIELD_GUIDE[kind]||notes[kind]?.portrait);
 }
 
-function specimen(kind){
+function specimen(kind,notes){
+  if(notes[kind]?.portrait)return '<canvas class="foe-sprite" data-specimen="'+kind+'" aria-hidden="true" width="44" height="44" style="background:none"></canvas>';
   return '<span class="foe-sprite" aria-hidden="true" style="--row:'+FIELD_GUIDE[kind].row+'"></span>';
 }
 
-function entry(region,kind,notes){
+function entry(region,kind,notes,foes){
   const page=notes[kind]||FIELD_GUIDE[kind];
-  const rooms=ROOMS.filter(room=>room.tower===region&&room.foes.includes(kind));
+  const rooms=ROOMS.filter(room=>room.tower===region&&foes(room).includes(kind));
   const backdrop=region==='tower'?'arena':region;
   return '<div class="specimen-plate" style="--landscape:url(./assets/'+backdrop+'.jpg)">'+
-    '<div class="specimen-stage">'+specimen(kind)+'</div>'+
+    '<div class="specimen-stage">'+specimen(kind,notes)+'</div>'+
     '<button type="button" class="pose-toggle" data-pose aria-pressed="false">構えを見る</button></div>'+
     '<div class="specimen-notes"><h3>'+TYPES[kind].name+'</h3><p class="foe-attacks">'+page.attacks+'</p>'+
     '<dl><dt>予兆</dt><dd>'+page.tell+'</dd><dt>対処</dt><dd>'+page.counter+'</dd></dl>'+
     '<details><summary>出現する部屋 <small>'+rooms.length+'</small></summary><p>'+rooms.map(r=>r.name).join('・')+'</p></details></div>';
 }
 
-function pages(region,notes){
-  const kinds=speciesIn(region),first=kinds[0];
+function pages(region,notes,foes){
+  const kinds=speciesIn(region,notes,foes),first=kinds[0];
   return '<label class="field-select foe-select">魔物<select data-species>'+
     kinds.map(kind=>'<option value="'+kind+'">'+TYPES[kind].name+'</option>').join('')+'</select></label>'+
-    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first,notes)+'</article>'+
+    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first,notes,foes)+'</article>'+
     '<div class="foe-index" role="group" aria-label="魔物を選ぶ">'+kinds.map(kind=>
-      '<button type="button" data-foe="'+kind+'" aria-pressed="'+(kind===first)+'">'+specimen(kind)+'<span>'+TYPES[kind].name+'</span></button>'
+      '<button type="button" data-foe="'+kind+'" aria-pressed="'+(kind===first)+'">'+specimen(kind,notes)+'<span>'+TYPES[kind].name+'</span></button>'
     ).join('')+'</div></div>';
 }
 
-export function guidePages(region,notes=FIELD_GUIDE){
+export function guidePages(region,notes=FIELD_GUIDE,foes=regularFoes){
   return '<section class="field-guide" style="--field-ink:'+towerById[region].accent+'">'+
     '<label class="field-select">出現地域<select data-region>'+TOWERS.map(t=>
       '<option value="'+t.id+'"'+(region===t.id?' selected':'')+'>'+t.name+'</option>'
-    ).join('')+'</select></label><div class="field-pages">'+pages(region,notes)+'</div></section>';
+    ).join('')+'</select></label><div class="field-pages">'+pages(region,notes,foes)+'</div></section>';
 }
 
-export function bindFieldGuide(dialog,notes=FIELD_GUIDE){
+export function bindFieldGuide(dialog,notes=FIELD_GUIDE,foes=regularFoes){
   const guide=dialog.querySelector('.field-guide'),region=guide.querySelector('[data-region]');
+  function drawSpecimens(root,ready=false){
+    for(const canvas of root.querySelectorAll('[data-specimen]'))notes[canvas.dataset.specimen].portrait(canvas,ready);
+  }
+  drawSpecimens(guide);
   function selectFoe(kind){
     guide.querySelector('[data-species]').value=kind;
     for(const item of guide.querySelectorAll('[data-foe]')){
       item.setAttribute('aria-pressed',String(item.dataset.foe===kind));
     }
-    guide.querySelector('.field-entry').innerHTML=entry(region.value,kind,notes);
+    const article=guide.querySelector('.field-entry');
+    article.innerHTML=entry(region.value,kind,notes,foes);
+    drawSpecimens(article);
   }
   guide.addEventListener('change',event=>{
     if(event.target===region){
       guide.style.setProperty('--field-ink',towerById[region.value].accent);
-      guide.querySelector('.field-pages').innerHTML=pages(region.value,notes);
+      guide.querySelector('.field-pages').innerHTML=pages(region.value,notes,foes);
+      drawSpecimens(guide);
     }
     if(event.target.matches('[data-species]'))selectFoe(event.target.value);
   });
@@ -63,6 +72,7 @@ export function bindFieldGuide(dialog,notes=FIELD_GUIDE){
     const toggle=event.target.closest('[data-pose]');
     if(toggle){
       const active=toggle.closest('.specimen-plate').classList.toggle('show-pose');
+      drawSpecimens(toggle.closest('.specimen-plate'),active);
       toggle.setAttribute('aria-pressed',String(active));
       toggle.textContent=active?'通常の姿へ':'構えを見る';
     }

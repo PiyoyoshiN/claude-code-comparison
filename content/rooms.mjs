@@ -83,8 +83,7 @@ export const capFor=run=>run.inverse?3:Math.min(5,3+(run.marks.voices||0)+(run.a
 const entry=[[55,61],[393,61],[74,186],[374,186],[155,49],[294,49],[45,128],[403,128],[224,51]];
 const oldPillars=[[[118,92],[330,92],[155,169],[293,169]],[[103,138],[345,138],[170,84],[278,84]],[[126,80],[322,80],[113,180],[335,180],[224,125]],[[130,113],[319,143],[191,179],[258,78]],[[94,90],[354,90],[100,185],[348,185]]];
 const platePairs=[[[142,205],[306,205]],[[67,128],[379,128]],[[177,55],[269,202]],[[81,201],[371,62]],[[154,134],[294,134]]];
-export function floorPlan(run) {
-  const room=roomFor(run);
+export function floorPlan(run,{room=roomFor(run),bird=false}={}) {
   const arena=arenaFor(room);
   const original=room.tower==='tower', rng=random(run.seed^Math.imul(room.index+1,936391));
   const layout=original?(run.floor===4?oldPillars[4]:oldPillars[Math.floor(rng()*4)]):geometry[room.layout];
@@ -107,6 +106,7 @@ export function floorPlan(run) {
   const pads=shuffled(entry,rng), kinds=[...room.foes];
   if(room.step){const shift=(room.step*2)%kinds.length;kinds.push(...kinds.splice(0,shift));}
   if(!original&&!room.rest&&!room.guardian)for(let i=0;i<(run.difficulty||0)+(run.inverse?2:0);i++)kinds.push(room.foes[i%room.foes.length]);
+  if(bird)kinds[1]='goldwing';
   const spawns=kinds.map((kind,i)=>{
     const [px,py]=room.guardian&&i===0?(arena?.boss??[224,69]):pads[i%pads.length];
     const {x,y}=place(px,py,TYPES[kind].r+3);

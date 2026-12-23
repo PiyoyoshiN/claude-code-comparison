@@ -1,15 +1,28 @@
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
-import {fieldCompany,gearIds,retryPosition} from './campaign.mjs';
-import {gear,companySets,label,weights} from './gear.mjs';
+import {fieldCompany,gearIds,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
+import {gear,companySets,label,weights,starIds} from './gear.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
+import {drawVisitor} from './star-art.mjs';
 
 const regions=TOWERS.map(t=>({...t,rooms:ROOMS.filter(room=>room.tower===t.id)}));
 // These enemies have different attacks when the echoes act independently.
+export const guideFoes=room=>mayHaveBird(room)?[...companyFoes(room),'goldwing']:companyFoes(room);
+function visitorPortrait(canvas,ready){
+  const c=canvas.getContext('2d');
+  c.clearRect(0,0,canvas.width,canvas.height);
+  drawVisitor(c,{kind:canvas.dataset.specimen,x:22,y:32,r:6,variant:0,angle:0,mode:ready?'tell':'idle'},ready?5:13,false);
+}
 export const companyNotes={
+  goldwing:{portrait:visitorPortrait,attacks:'扇状弾・突進',
+    tell:'金色の翼を広げ、扇状に弾を放つ。まっすぐな帯が伸びたら突進の合図。',
+    counter:'弾のすき間へ抜け、突進は横へかわす。倒すと部屋を出るときに遺物がひとつ増える。'},
+  memory:{portrait:visitorPortrait,attacks:'星の光線',
+    tell:'かつて誰かのために星に願った人々の面影。両手に光が集まり、足元に細い線が伸びる。',
+    counter:'光の線は一度決まると動かない。横へ離れるか、光を放つ前に残影を倒そう。'},
   eater:{attacks:'噛みつき',tell:'近くの鐘守や残響に寄り、足を止めて噛みつく。',counter:'足元に赤い扇が出たら距離を取ろう。仲間を狙っているときは横から攻撃できる。'},
   greater:{attacks:'噛みつき',tell:'刻盤を抱えた時喰いの大物。間合いに入ると正面に噛みつく。',counter:'通常の時喰いより体力が多い。残響と挟み、狙われた側が一歩退こう。'},
   shade:{attacks:'突進・薙ぎ払い',tell:'赤い帯に沿って突進し、次は正面を大きく薙ぎ払う。',counter:'突進を横へかわそう。次の赤い扇の外から背後に回り込める。'}
@@ -53,13 +66,14 @@ export function gearList(owned={}){
     return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
       items.map(id=>{
         const item=gear[id];
-        return '<div class="gear-entry" data-tier="'+item.tier+'" data-equipped="'+!!owned[id]+'">'+relicIcon(item.icon)+
-          '<div>'+badge(item.tier)+'<strong>'+label(id)+'</strong>'+
+        const star=starIds.includes(id);
+        return '<div class="gear-entry" data-star="'+star+'" data-tier="'+item.tier+'" data-equipped="'+!!owned[id]+'">'+relicIcon(item.icon)+
+          '<div>'+badge(item.tier)+'<strong>'+label(id)+'</strong>'+(star?'<b>星降り</b>':'')+
           (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'')+'</div></div>';
       }).join('')+'</section>';
   }).join('');
   return '<details class="gear-list"><summary>能力図鑑　全'+gearIds.length+'種</summary>'+
-    '<div class="gear-filters">'+['全て',...Object.keys(weights),'所持'].map((key,i)=>
+    '<div class="gear-filters">'+['全て',...Object.keys(weights),'星降り','所持'].map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
     groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p></details>';
 }
@@ -68,7 +82,7 @@ export function filterGear(button){
   const list=button.closest('.gear-list'),filter=button.dataset.filter;
   for(const option of list.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(button===option));
   for(const row of list.querySelectorAll('.gear-entry')){
-    row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter!=='全て'&&row.dataset.tier!==filter;
+    row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter==='星降り'?row.dataset.star!=='true':filter!=='全て'&&row.dataset.tier!==filter;
   }
   for(const group of list.querySelectorAll('section'))group.hidden=!group.querySelector('.gear-entry:not([hidden])');
   list.querySelector('.empty-gear').hidden=!!list.querySelector('section:not([hidden])');

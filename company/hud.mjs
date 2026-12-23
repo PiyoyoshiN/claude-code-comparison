@@ -30,6 +30,7 @@ function vitals(hp,max,shield){
 
 export function prepareHud(battle){
   const boss=el('boss');
+  el('touch-skill').disabled=!!battle.run.relics.double;
   boss.classList.toggle('lord',!!battle.lord);
   el('lord-words').hidden=true;
   el('foes').parentElement.hidden=true;
@@ -108,7 +109,8 @@ export function renderHud(battle){
     text('lantern-status',recall.target?ROLES[recall.target.build.role].name+'を呼び戻し中':'魂灯の輪へ');
     lamp.style.setProperty('--recall',100*ratio(recall.ticks,HZ)+'%');
   }
-  cooldown('skill',p.skillCd,p.skillTotal||ROLES[p.role].cooldown);
+  if(p.gear.double)text('skill-time','封印');
+  else cooldown('skill',p.skillCd,p.skillTotal||ROLES[p.role].cooldown);
   cooldown('dash',p.dashCd,battle.stats.dashCd);
   if(p.gear.doubleDash&&p.dashStock)text('dash-time',p.dashStock+' / 2回');
   const chief=battle.enemies.find(e=>e.major&&e.alive);

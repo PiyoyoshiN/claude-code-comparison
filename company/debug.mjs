@@ -47,7 +47,8 @@ export function createRun(settings){
   Object.assign(run,gearFor(power,0));
   for(const id of settings.gear||[])if(Object.hasOwn(gear,id))run.relics[id]=Math.min(gear[id].max,(run.relics[id]||0)+1);
   run.hp=lifeStats(run).hp;
-  run.company=settings.allies.map((role,i)=>recordLife({...run,role,...gearFor(power,i+1)}));
+  // The equipped finale rehearsals model a party trained on earlier floors.
+  run.company=settings.allies.map((role,i)=>({...recordLife({...run,role,...gearFor(power,i+1)}),training:power?8:0}));
   return run;
 }
 
