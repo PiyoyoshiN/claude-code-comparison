@@ -13,7 +13,7 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
     const make=AudioContext.prototype.createBufferSource;
     AudioContext.prototype.createBufferSource=function(){const node=make.call(this),start=node.start;
       node.start=function(when,offset){const d=this.buffer,v=d.getChannelData(0),a=Math.round(this.loopStart*d.sampleRate),z=Math.round(this.loopEnd*d.sampleRate);
-        window.audioStarts.push({offset,start:this.loopStart,end:this.loopEnd,stitched:Math.abs(v[z-1]-v[a-1])<.00001});return start.apply(this,arguments);};return node;};
+        window.audioStarts.push({offset,duration:d.duration,start:this.loopStart,end:this.loopEnd,stitched:Math.abs(v[z-1]-v[a-1])<.00001});return start.apply(this,arguments);};return node;};
   }
   await rpc('Page.addScriptToEvaluateOnNewDocument',{source:'('+harness.toString()+')()'});
   const advance=n=>evaluate('advance('+n+')');

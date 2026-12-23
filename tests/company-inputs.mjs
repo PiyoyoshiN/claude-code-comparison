@@ -21,9 +21,9 @@ function command(b){
 
 // Generate the final checkpoint and keyboard replay together from an ordinary
 // expedition. The browser doesn't need access to the live battle object.
-export function rehearseCompany(){
+export function rehearseCompany({reprise=false}={}){
   const wins=new Set(),roles=['ward','weaver','smith','archer','tide','chime','blade'];
-  let run=expedition(27182,'blade'),attempts=0,finale;
+  let run=expedition(27182,'blade',reprise?5:0,0,reprise),attempts=0,finale;
   const first=new CompanyBattle(run);
   for(let t=0;t<4500&&first.phase==='active';t++)first.tick();
   assert.equal(first.phase,'fallen');settleRoom(first);assert.ok(succeedLife(run,roles[0]));

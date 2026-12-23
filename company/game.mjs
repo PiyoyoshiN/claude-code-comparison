@@ -1,6 +1,8 @@
 import {icon} from '../art.mjs';
 import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
 import {CompanyAudio} from './sound.mjs';
+import {titles,earnedTitles,titleList,titleNotice} from './honours.mjs';
+import {createEpilogue,END_SECONDS} from './epilogue.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
 import {prepareLordArt} from './lord-art.mjs';
@@ -24,14 +26,19 @@ const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('comp
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
 let debugSettings=debug?.initialSettings;
-let saved=null,sound=true;
+let saved=null,sound=true,earned=[],awarded=[],film=null;
 try{
-  if(!debug)saved=readExpedition(JSON.parse(localStorage.getItem(SAVE_KEY)));
+  if(!debug){
+    const data=JSON.parse(localStorage.getItem(SAVE_KEY));
+    saved=readExpedition(data);
+    if(saved)earned=earnedTitles(data.titles,saved);
+  }
   sound=localStorage.getItem(soundKey)!=='off';
 }catch{/* Storage is optional. */}
 const audio=new CompanyAudio(sound);
 const cover=el('living-cover'),motion=el('cover-motion');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const portraitScreen=matchMedia('(orientation: portrait)');
 const touchLayout=matchMedia('(pointer: coarse), (max-width: 780px)');
 let triedCover=false;
 motion.hidden=!cover.canPlayType('video/mp4');
@@ -52,7 +59,7 @@ cover.addEventListener('error',()=>{cover.classList.remove('visible');motion.hid
 motion.onclick=()=>{triedCover=true;if(cover.paused)playCover();else cover.pause();};
 reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)cover.pause();});
 let run=null,battle=null,trial=false,screen='',previous=0,debt=0,signalUntil=0;
-const keys=new Set(),pointerButtons=new Set();
+const keys=new Set(),buttonPointers={attack:new Set(),dash:new Set(),skill:new Set()};
 let stickId=null,joyX=0,joyY=0,mouseId=null,mousePoint=null,attackEdge=false,dashEdge=false,skillEdge=false;
 const two=n=>String(n).padStart(2,'0');
 const btn=(action,label,kind='glass-action')=>'<button class="'+kind+'" data-action="'+action+'">'+label+'</button>';
@@ -66,7 +73,7 @@ const active=()=>battle&&run.phase==='battle'&&!dialog.open&&!field.hidden;
 function writeCheckpoint(){
   if(trial||debug)return;
   saved=readExpedition({version:1,run});
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,run:saved}));el('storage-note').hidden=true;}
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,run:saved,titles:earned}));el('storage-note').hidden=true;}
   catch{el('storage-note').hidden=false;}
 }
 function syncSound(){
@@ -82,6 +89,10 @@ function sceneCue(){
 function prepareAudio(){
   const room=currentRoom(run);
   const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
+  if(!trial&&!debug){
+    cues.push('title','complete','unlock');
+    if(battle.lord)audio.prepareMusic(audio.tracks.credits);
+  }
   if(run.role!=='blade')audio.combat.prepare(['attack-'+run.role]);
   if(battle.lord)audio.prepareMusic(audio.tracks.eclipse);
   else if(room.guardian){
@@ -93,9 +104,24 @@ function prepareAudio(){
   audio.prepare(cues);
 }
 function resetInput(){
-  keys.clear();pointerButtons.clear();joyX=0;joyY=0;stickId=null;mouseId=null;mousePoint=null;
+  keys.clear();for(const pointers of Object.values(buttonPointers))pointers.clear();
+  joyX=0;joyY=0;stickId=null;mouseId=null;mousePoint=null;
   attackEdge=false;dashEdge=false;skillEdge=false;el('stick').firstElementChild.style.transform='';
   for(const b of document.querySelectorAll('.touch-buttons .held'))b.classList.remove('held');
+}
+// WebKit can start a native pinch or a selection on the second finger.
+// Only bind non-passive listeners during play so scrolling a menu stays native.
+function guardField(e){
+  if(!active()||!e.cancelable)return;
+  if(e.touches&&(e.touches.length<2||e.target.closest?.('.field-tools')))return;
+  e.preventDefault();
+}
+function fieldInput(playing){
+  document.body.classList.toggle('playing',playing);
+  for(const event of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend','touchstart','touchmove']){
+    if(playing)document.addEventListener(event,guardField,{passive:false});
+    else document.removeEventListener(event,guardField);
+  }
 }
 function dismiss(){
   if(dialog.open)dialog.close();
@@ -103,6 +129,7 @@ function dismiss(){
 }
 let returnToPause=false;
 function show(name,html){
+  fieldInput(false);
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
   screen=name;resetInput();audio.setMusicPlaying(false);cover.pause();
@@ -117,7 +144,7 @@ function tell(message,duration=2250){
   el('signal').textContent=message;el('signal').hidden=false;signalUntil=performance.now()+duration;
 }
 function home(){
-  dismiss();run=null;battle=null;trial=false;field.hidden=true;landing.hidden=false;
+  fieldInput(false);dismiss();run=null;battle=null;trial=false;field.hidden=true;landing.hidden=false;
   document.body.classList.remove('in-field');audio.beginFloor(null);
   document.querySelector('.company-bar nav').append(el('sound'),el('fullscreen'));
   renderMap(saved);paint(el('route'));
@@ -129,11 +156,14 @@ function home(){
   el('fresh').hidden=!resume;
   if(saved){
     const room=saved.phase==='inherit'?ROOMS[retryPosition(saved)]:currentRoom(saved);
-    el('saved-note').textContent=resume?two(room.index+1)+'室　'+room.name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放';
+    el('saved-note').textContent=(saved.reprise?'逆時計　':'')+(resume?two(room.index+1)+'室　'+room.name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放');
   }
 }
 function journal(){
-  show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+(saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics):'')+
+  const cleared=saved?.mastery===GUARDIAN_JOBS.length;
+  show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+titleList(earned,cleared)+
+    (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics):'')+
+    (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
     actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
 }
@@ -192,7 +222,10 @@ function roleChoices(mastery){
   }).join('')+'</div>';
 }
 function chooseFirst(){
-  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'最初はひとり。倒れた鐘守は、装備と技を引き継いだ仲間になります。')+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
+  const option=saved?.mastery===GUARDIAN_JOBS.length?
+    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>逆時計</strong><span>一行の直撃が0.2秒後にもう一度響く。敵の体力は1.5倍、番人は3倍。</span></label>':'';
+  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'最初はひとり。倒れた鐘守は、装備と技を引き継いだ仲間になります。')+
+    option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
 function codex(){
   const open=availableRoles(saved?.mastery||0);
@@ -246,6 +279,40 @@ function beginLife(){
   writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[run.role].skill+'。',run.company.at(-1));
   if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
 }
+function playEnding(replay=false){
+  show('epilogue','<h2 id="dialog-heading" hidden>星を眺める</h2>'+
+    '<canvas id="night-sky" role="img" aria-label="真鍮の輪がほどけ、天球儀の観測者が流れ星を見上げる。"></canvas>'+
+    btn('end-film',reducedMotion.matches?'次へ':'スキップ','skip-film'));
+  film={replay,elapsed:0,frame:-1,still:reducedMotion.matches};
+  frameEnding();audio.beginFloor('credits');
+}
+function frameEnding(){
+  if(!film)return;
+  film.draw=createEpilogue(el('night-sky'),portraitScreen.matches);
+  film.draw(film.still?7.1:film.elapsed);
+}
+portraitScreen.addEventListener('change',frameEnding);
+function endFilm(){
+  if(!film)return;
+  const replay=film.replay;
+  film=null;audio.beginFloor(null);
+  if(replay){journal();return;}
+  showResult();announceTitles();
+}
+function advanceFilm(dt){
+  if(document.hidden)return;
+  film.elapsed+=dt;
+  if(film.elapsed>=(film.still?4:END_SECONDS)){endFilm();return;}
+  if(!film.still&&film.frame!==Math.floor(film.elapsed*24)){
+    film.frame=Math.floor(film.elapsed*24);film.draw(film.elapsed);
+  }
+}
+function announceTitles(){
+  if(!awarded.length)return;
+  const unlock=awarded.includes('tower')||awarded.includes('heart');
+  if(unlock)audio.cue('unlock','pick');
+  audio.cue(earned.length===titles.length?'complete':'title','bell',false,unlock?.4:0);
+}
 function showResult(){
   if(debug){
     show('debug-end',heading('戦闘テスト',battle.phase==='clear'?'部屋をクリア':'戦闘終了')+
@@ -261,31 +328,34 @@ function showResult(){
       actions(btn('depart',saved&&saved.phase!=='won'?'自分の遠征を再開':'自分の遠征を始める','gold-action')+btn('trial','同じ職で再試遊')+btn('codex','職業図鑑')+btn('home','タイトルへ','plain-action')));
     return;
   }
+  const notice=titleNotice(awarded,earned.length);
   if(run.phase==='inherit'){
     const last=run.company.at(-1),representative=fieldCompany(run).find(g=>g.role===last.role);
     const joined=representative===last;
     const note=joined?'':lifeName(run.company.indexOf(representative)+1)+'の'+roleName(last)+'（Lv.'+lifeLevel(representative)+'）が引き続き出撃します。';
     show('inherit',heading('第'+run.company.length+'の生涯　／　'+currentRoom(run).name,roleName(last)+(joined?'が仲間になった':'の生涯を記録した'))+
-      buildCard(last,lifeName(run.company.length))+copy(note+' 次の鐘守は第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から出発します。')+
+      notice+buildCard(last,lifeName(run.company.length))+copy(note+' 次の鐘守は第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から出発します。')+
       roleChoices(run.mastery)+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='reward'){
     const room=currentRoom(run),options=loot(run);
     const choices=options.map(id=>rewardCard(run.relics,id,bonusLoot(run,id))).join('')||btn('rest','次の部屋へ','gold-action');
     const skip=run.relics.bank&&options.length?btn('skip','報酬を見送る　全能力＋12%（累計＋'+(run.skips+1)*12+'%）'):'';
     show('reward',heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':'区画を踏破した')+
-      (room.guardian?unlockBanner(run):'')+
+      notice+(room.guardian?unlockBanner(run):'')+
       copy((options.length?roleName(run)+'の遺物を選択　／　':'')+'次の部屋　'+ROOMS[run.position+1].name)+
       (run.bonus?'<p class="inherit-note">無倒で3室踏破　この命の最大体力 +1</p>':'')+
       (run.lucky?'<p class="inherit-note">貪欲な砂時計　SR以上の出現率が2倍</p>':'')+
       '<div class="choices relic-choices">'+choices+'</div>'+actions(skip+btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
-    show('won','<div class="return-scene">'+heading('全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
+    show('won','<div class="return-scene">'+heading((run.reprise?'逆時計　':'')+'全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
+      notice+(awarded.includes('heart')?'<p class="reprise-unlocked">逆時計 解放　／　次の遠征から選択可</p>':'')+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
         (run.company.length?'帰還した残響は '+run.company.length+'人。仲間の手で '+run.echoKills+'体を倒しました。':'一度も倒れず、ひとりで帰還しました。'))+
       unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
   }
 }
 function enter(message,joinedBuild){
+  awarded=[];
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   cover.pause();prepareCompanySprites();
   const tools=document.querySelector('.field-tools');
@@ -299,11 +369,12 @@ function enter(message,joinedBuild){
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   if(battle.lord)prepareLordArt(battle);
   else if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
-  el('region').textContent=(debug?'戦闘テスト':trial?'共闘の試遊':towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
+  el('region').textContent=(debug?'戦闘テスト':trial?'共闘の試遊':(run.reprise?'逆時計・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
   el('player-name').textContent=trial?role.name:lifeName(run.company.length+1)+' '+role.name;
   el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
   if(run.phase!=='battle'){showResult();return;}
+  window.scrollTo(0,0);fieldInput(true);
   audio.wake();audio.beginFloor(sceneCue(),room);prepareAudio();
   canvas.focus({preventScroll:true});
   if(battle.lord){
@@ -365,7 +436,7 @@ function back(){
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
   if(!battle||field.hidden){home();return;}
-  dismiss();audio.setMusicPlaying(!suspended(battle.lord));canvas.focus({preventScroll:true});
+  dismiss();fieldInput(true);audio.setMusicPlaying(!suspended(battle.lord));canvas.focus({preventScroll:true});
 }
 function onEvent(e){
   if(e.type==='lord'){
@@ -392,8 +463,14 @@ function onEvent(e){
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
-    if(!trial&&settleRoom(battle))writeCheckpoint();
-    if(e.type==='fallen'&&!trial&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
+    if(!trial&&!debug&&settleRoom(battle)){
+      const next=earnedTitles(earned,run);
+      awarded=next.filter(id=>!earned.includes(id));earned=next;
+      writeCheckpoint();
+      if(run.phase==='won'){playEnding();return;}
+    }
+    if(awarded.length)announceTitles();
+    else if(e.type==='fallen'&&!trial&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
     showResult();return;
   }
@@ -440,12 +517,13 @@ function input(){
   const held=(...codes)=>codes.some(k=>keys.has(k));
   const command={x:joyX+Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),
     y:joyY+Number(held('KeyS','ArrowDown'))-Number(held('KeyW','ArrowUp')),
-    attack:attackEdge||held('KeyJ','KeyZ')||pointerButtons.has('attack')||mouseId!==null,dash:dashEdge,skill:skillEdge};
+    attack:attackEdge||held('KeyJ','KeyZ')||buttonPointers.attack.size>0||mouseId!==null,dash:dashEdge,skill:skillEdge};
   if(sacrificeSlot!==null){command.sacrifice=sacrificeSlot;sacrificeSlot=null;}
   if(mousePoint)command.aim=Math.atan2(mousePoint.y-battle.player.y,mousePoint.x-battle.player.x);
   attackEdge=false;dashEdge=false;skillEdge=false;return command;
 }
 function frame(time){
+  if(film)advanceFilm(Math.min(.1,Math.max(0,time-previous)/1000));
   if(active()){
     debt+=Math.min(100,Math.max(0,time-previous));
     while(debt>=1000/HZ&&active()){
@@ -462,6 +540,8 @@ function frame(time){
 panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
   audio.wake();const {role,item,action,preview}=target.dataset;
+  if(screen==='epilogue'){endFilm();return;}
+  if(screen==='journal'&&action==='replay'&&saved?.mastery===GUARDIAN_JOBS.length){playEnding(true);return;}
   if(screen==='roster'&&(target.hasAttribute('data-member')||target.hasAttribute('data-copy'))){
     handleParty(panel,run,target);return;
   }
@@ -489,7 +569,7 @@ panel.addEventListener('click',event=>{
   if(screen==='codex'&&preview&&Object.hasOwn(ROLES,preview)){startTrial(preview);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0);trial=false;
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked);trial=false;
     }else if(screen==='inherit'){
       const offer=inheritanceFor(run,role);
       if(offer){chooseLegacy(role,offer);return;}
@@ -508,6 +588,7 @@ panel.addEventListener('click',event=>{
   if(action==='roster')roster();
 });
 dialog.addEventListener('cancel',event=>{
+  if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
   event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','sacrifice'].includes(screen))back();
 });
@@ -564,7 +645,10 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{resetInput();pause();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cover.pause();resetInput();pause();}else autoCover();});
+document.addEventListener('visibilitychange',()=>{
+  if(film)audio.setMusicPlaying(!document.hidden);
+  if(document.hidden){cover.pause();resetInput();pause();}else autoCover();
+});
 canvas.onpointerdown=e=>{
   if(!active()||e.pointerType==='touch'||e.button!==0)return;
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);mouseId=e.pointerId;attackEdge=true;
@@ -582,15 +666,17 @@ stick.onpointerdown=e=>{if(active()&&stickId===null){e.preventDefault();stickId=
 stick.onpointermove=e=>{if(e.pointerId===stickId)moveStick(e);};
 stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===stickId){stickId=null;joyX=0;joyY=0;stick.firstElementChild.style.transform='';}};
 for(const kind of ['attack','dash','skill']){
-  const b=el('touch-'+kind);
+  const b=el('touch-'+kind),pointers=buttonPointers[kind];
   const trigger=()=>{
     if(kind==='attack')attackEdge=true;if(kind==='dash')dashEdge=true;if(kind==='skill')skillEdge=true;
   };
   b.onpointerdown=e=>{
     if(!active()||e.button!==0)return;
-    e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');pointerButtons.add(kind);trigger();
+    e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');pointers.add(e.pointerId);trigger();
   };
   b.onclick=e=>{if(active()&&e.detail===0){trigger();canvas.focus({preventScroll:true});}};
-  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{pointerButtons.delete(kind);b.classList.remove('held');};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+    if(pointers.delete(e.pointerId)&&!pointers.size)b.classList.remove('held');
+  };
 }
 paint();syncSound();home();requestAnimationFrame(frame);

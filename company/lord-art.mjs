@@ -1,6 +1,7 @@
 import {W,H,TAU,clamp} from '../content/math.mjs';
 import {ERASE,RECLAIM_WINDOW,RELEASE,SHATTER,inDanger,suspended} from './lord.mjs';
 import {roleArt} from './roles.mjs';
+import {drawOrrery} from './epilogue.mjs';
 
 let atlas,eclipse,hourglass;
 const portraits=new Map();
@@ -222,6 +223,24 @@ function silence(c,b,width,reduced){
   c.restore();
 }
 
+function intervention(c,width,k,reduced){
+  const x=-Math.min(121,width/2-31),y=50;
+  const reach=reduced?1:clamp((k-.18)/.28,0,1);
+  c.save();
+  c.globalAlpha=reduced?1:clamp(Math.min((k-.06)*7,(.97-k)*5),0,1);
+  drawOrrery(c,x,y,reduced?0:k*2.2);
+  if(reach>0){
+    const a=x*.77,b=y*.77,u=a*(1-reach),v=b*(1-reach);
+    line(c,a,b,u,v,'#b179fc73',4);
+    line(c,a,b,u,v,'#ffdfac',1);
+    star(c,u,v,reduced?6:5+10*Math.max(0,1-Math.abs(k-.46)*7),'#fff8e5');
+    if(!reduced)for(let i=0;i<8;i++){
+      const t=((i/8+k*2)%1)*reach;
+      star(c,a*(1-t),b*(1-t)+Math.sin(i*6.9+k*11)*7,2,'#e7d2ff');
+    }
+  }
+  c.restore();
+}
 function cutaway(c,e,width,reduced){
   const final=e.mode==='release',k=1-e.timer/(final?RELEASE:SHATTER);
   const fracture=clamp((k-.32)*3,0,1);
@@ -244,6 +263,7 @@ function cutaway(c,e,width,reduced){
     else{light(c,57,'#bcffe1');star(c,0,0,21,'#fff4c2');}
     c.restore();
   }
+  if(!final)intervention(c,width,k,reduced);
   if(!reduced){
     for(let i=0;i<52;i++){
       const a=i*2.39996,r=(k+.08)*(i%7*26+54);

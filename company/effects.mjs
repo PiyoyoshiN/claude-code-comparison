@@ -116,6 +116,9 @@ export class GearEffects {
   afterHit(e,damage,hit){
     const {actor:p,kind,critical}=hit,b=this.b,r=p.gear;
     if(target(e)){
+      // Replay the resolved hit once, without re-rolling crits or starting
+      // a second chain of relic triggers. A phase change clears the queue.
+      if(b.run.reprise)this.pending.push({e,actor:p,kind:'reprise',damage,due:this.time+seconds(.2)});
       if(kind==='skill')this.markEnemy(e,p);
       if(r.breach)e.breachedUntil=this.time+3*HZ;
       if(r.slow&&this.rng()<.15)e.slowUntil=this.time+3*HZ;
@@ -288,6 +291,11 @@ export class GearEffects {
     const pending=this.pending.filter(f=>{
       if(!target(f.e))return false;
       if(f.due>this.time)return true;
+      if(f.kind==='reprise'){
+        this.extra(f.e,f.actor,f.damage,f.actor);
+        if(!suspended(b.lord))b.effect('critSpark',f.e.x,f.e.y-9,9,{echo:true,radius:9});
+        return false;
+      }
       this.extra(f.e,f.actor,f.kind==='timer'?5:1,f.actor);
       if(f.kind==='timer'||!--f.left)return false;
       f.due+=HZ;return target(f.e);

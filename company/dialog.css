@@ -166,3 +166,46 @@
   .record-grid{gap:6px}.record-grid dd{font-size:17px}.record-grid dt{font-size:11px}
   .debug-switches{font-size:13px}
 }
+
+/* The film has its own letterbox. Never crop the falling rings on a phone. */
+#company-dialog[data-screen=epilogue]{
+  width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;
+  padding:0;border:0;background:#040510;box-shadow:none;overflow:hidden
+}
+#company-dialog[data-screen=epilogue] #panel{
+  display:grid;place-items:center;height:100%;padding:0;border:0;
+  background:radial-gradient(ellipse at center,#28234d,transparent 72%),#040510
+}
+#night-sky{display:block;width:min(100vw,var(--film-width));height:auto;image-rendering:pixelated}
+#panel .skip-film{
+  min-height:44px;
+  position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
+  padding:10px 15px;border:1px solid #b3a4d659;background:#080a19bc;color:#e6dbfa;font:13px var(--text)
+}
+.skip-film:hover,.skip-film:focus-visible{background:#222241;color:#fff}
+.honours{margin-top:16px;font-size:14px}
+.honours summary{cursor:pointer;padding:10px 12px;color:var(--gold);border:1px solid #735e41;background:linear-gradient(110deg,#302a29,#17212b)}
+.honours summary:hover{border-color:var(--gold)}
+.honours ul{list-style:none;padding:0;margin:6px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.honours li{position:relative;display:grid;align-content:center;padding:10px 7px 10px 36px;background:#07171e80;border:1px solid var(--line);color:#a0b4bb}
+.honours li::before{content:"";position:absolute;top:calc(50% - 6px);left:13px;width:11px;height:11px;transform:rotate(45deg);border:1px solid #475763}
+.honours b{font:700 16px var(--serif);margin-bottom:3px}
+.honours small{font-size:12px;line-height:1.5}
+.honours .earned{background:linear-gradient(110deg,#39313070,#11232d);color:#f3daa3;border-color:#a08c5d66}
+.honours .earned::before{border-color:#e3c578;background:#f2c777;box-shadow:inset 0 0 0 3px #513727,0 0 13px #ecaf3354}
+.honours .earned small{color:#bacbc8}
+.title-notice,.reprise-unlocked{display:flex;align-items:center;gap:10px;padding:9px 13px;margin:10px 0;border-left:2px solid #efc374;background:linear-gradient(90deg,#a17c342e,transparent);color:#ffe2a9}
+.title-notice strong{font:700 17px var(--serif)}
+.title-notice small{flex:none;font-size:12px}
+.replay-ending,.reprise-option,.reprise-unlocked{color:#e7d7fc;background:linear-gradient(115deg,#372a48,#15232d);border:1px solid #796491}
+#panel .replay-ending{min-height:44px;width:100%;margin-top:15px;padding:11px;font:14px var(--text)}
+.reprise-option{display:flex;align-items:center;gap:12px;margin:0 0 15px;padding:12px 14px;cursor:pointer}
+.reprise-option input{margin:0;width:20px;height:20px;flex:none;accent-color:#d7b3fb}
+.reprise-option strong{font:700 18px var(--serif);white-space:nowrap}
+.reprise-option span,.reprise-unlocked{font-size:13px;line-height:1.65}
+.reprise-option:has(:checked),.replay-ending:hover{background:#493456;border-color:#cfabed}
+@media(max-width:520px){
+  .honours ul{grid-template-columns:1fr}
+  .reprise-option{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
+  .reprise-option span{grid-column:1/-1}
+}

@@ -2,7 +2,8 @@ import {BelfryAudio} from '../audio.mjs';
 import {GUARDIAN_JOBS} from './roles.mjs';
 import {LordSounds} from './lord-sound.mjs';
 
-const cues=new Set(['answer','footsteps','lord-cues',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
+const rewards=new Set(['title','complete','unlock']);
+const cues=new Set([...rewards,'answer','footsteps','lord-cues',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
 export class CompanyAudio extends BelfryAudio {
   constructor(enabled){
     super(enabled);
@@ -35,7 +36,7 @@ export class CompanyAudio extends BelfryAudio {
     this.combat.prepare(names);
     for(const name of names){
       if(!cues.has(name)||this.samples.has(name))continue;
-      const url=new URL('../assets/company/'+name+'.mp3',import.meta.url);
+      const url=new URL('../assets/company/'+name+(rewards.has(name)?'.wav':'.mp3'),import.meta.url);
       const request=fetch(url).then(async response=>{
         if(!response.ok)throw Error('Missing '+name);
         return this.context.decodeAudioData(await response.arrayBuffer());
@@ -43,7 +44,7 @@ export class CompanyAudio extends BelfryAudio {
       this.samples.set(name,request);
     }
   }
-  cue(name,fallback,echo=false){
+  cue(name,fallback,echo=false,delay=0){
     if(!this.enabled||!this.context)return;
     if(this.combat.play(name,echo))return;
     if(name.startsWith('tell-'))this.combat.duck(370);
@@ -61,7 +62,7 @@ export class CompanyAudio extends BelfryAudio {
       source.buffer=buffer;gain.gain.value=name.startsWith('tell-')?.44:echo?.39:.58;
       source.connect(gain);gain.connect(this.master);
       source.onended=()=>{source.disconnect();gain.disconnect();};
-      source.start();
+      source.start(this.context.currentTime+delay);
     });
   }
 }

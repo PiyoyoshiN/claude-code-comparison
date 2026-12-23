@@ -1,4 +1,11 @@
 /* Keep player health and controls outside the playable floor. */
+/* The touch surface includes the gaps around the stick, HUD and safe areas.
+   Release the page as soon as a menu (including the copyable roster) opens. */
+html:has(.playing){overscroll-behavior:none}
+.playing,.playing .company-shell,.playing #field,.playing #field *{
+  touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent
+}
 .in-field .company-bar{display:none}
 .in-field .company-shell{width:min(1340px,96%,max(750px,calc((100dvh - 172px)*1.77778)));padding-block:max(env(safe-area-inset-top),10px) env(safe-area-inset-bottom)}
 .in-field:has(#debug-tools:not([hidden])) .company-shell{width:min(1280px,96%,max(750px,calc((100dvh - 216px)*1.77778)))}

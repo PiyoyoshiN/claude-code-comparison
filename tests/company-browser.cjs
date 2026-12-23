@@ -47,6 +47,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(roomCount,30);await action('close');
   await click('journal');
   assert.ok(await evaluate("!document.querySelector('.gear-list')"));
+  assert.equal(await evaluate("document.querySelectorAll('.honours .earned,[data-action=replay]').length"),0);
   await action('home');
   await click('bestiary');
   const allSpecies=await evaluate(`(()=>{
@@ -191,11 +192,31 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('back');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  const guarded=selector=>evaluate(`['contextmenu','selectstart','dragstart','gesturestart','gesturechange'].map(type=>
+    !document.querySelector('${selector}').dispatchEvent(new Event(type,{bubbles:true,cancelable:true})))`);
+  assert.deepEqual(await guarded('#player-name'),Array(5).fill(true));
+  assert.ok(await evaluate(`['body','.field-title','#arena','#stick','.company-rail','#touch-attack span'].every(s=>{
+    const style=getComputedStyle(document.querySelector(s));return style.userSelect==='none'&&style.touchAction==='none';
+  })`));
+  await click('members');
+  assert.deepEqual(await guarded('.roster-row'),Array(5).fill(false));
+  assert.ok(await evaluate("getComputedStyle(document.body).touchAction!=='none'"));
+  await action('back');assert.deepEqual(await guarded('.company-rail'),Array(5).fill(true));
   const points=await evaluate(`['stick','touch-skill','touch-attack'].map((id,i)=>{
     const r=document.getElementById(id).getBoundingClientRect();return {x:r.x+r.width*.57,y:r.y+r.height*.43,id:i+1};
   })`);
   await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});await advance(12);
-  assert.ok((await value('skill-time')).includes('秒'));await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.ok((await value('skill-time')).includes('秒'));
+  await rpc('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points.map((p,i)=>({...p,x:p.x+(i-1)*30}))});
+  assert.ok(await evaluate("visualViewport.scale===1&&document.querySelector('#touch-attack').classList.contains('held')"));
+  await rpc('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  assert.ok(await evaluate("!document.querySelector('.held')&&!document.querySelector('#stick i').style.transform"));
+  // A stray lifted finger must not cut off an attack held by another finger.
+  await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[points[2]]});
+  await evaluate("document.querySelector('#touch-attack').dispatchEvent(new PointerEvent('pointerup',{pointerId:420}))");
+  assert.ok(await evaluate("document.querySelector('#touch-attack').classList.contains('held')"));
+  await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.ok(await evaluate("!document.querySelector('.held')"));
   const fits=width=>evaluate('innerWidth==='+width+'&&document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight');
   assert.ok(await fits(390));await snap('inheritance-mobile');
   await rpc('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
@@ -207,6 +228,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<40&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(100);
   assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');
   let r=await stored();assert.equal(r.phase,'inherit');assert.equal(r.company.length,1);
+  assert.match(await value('panel'),/二人目の足音/);
   assert.equal(r.company[0].stats.reach,125);await snap('inheritance-joined');
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await rpc('Page.reload');await until(isReady);
@@ -214,6 +236,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('fresh');await action('choose-first');await action('close');
   assert.deepEqual(await stored(),r);
   await click('depart');
+  assert.ok(await evaluate("!document.querySelector('.title-notice')"));
   assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');await pick('ward');
   assert.equal(await value('allies'),'1 / 1人');assert.equal((await stored()).company.length,1);
   await watchSprites();await advance(15);assert.deepEqual(await evaluate('[...returnFrames]'),[4]);
@@ -287,6 +310,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual((await stored()).relics,{vessel:1});
   assert.equal((await stored()).company[0].relics.tempo,3);
   await click('members');await evaluate("document.querySelectorAll('[data-member]')[1].click()");
+  await evaluate(`window.memberCopy='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async s=>{window.memberCopy=s;}
+  }});document.querySelector('[data-copy]').click()`);
+  assert.ok(await evaluate("memberCopy.length>20"));
   assert.equal(await evaluate("document.querySelectorAll('.member-item').length"),11);
   assert.ok(await evaluate("document.querySelector('.member-item').dataset.tier==='UR'&&!document.querySelector('.member-banner').textContent.includes('射程')"));
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
@@ -332,12 +359,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await evaluate(`(async()=>{
     const {CompanyAudio}=await import('./company/sound.mjs'),cue=CompanyAudio.prototype.cue;
     const samples=new WeakSet(),start=AudioBufferSourceNode.prototype.start;
-    window.heardTells=[];window.playedTell=false;
+    window.heardTells=[];window.playedTell=false;window.rewardCues=[];
     AudioBufferSourceNode.prototype.start=function(...args){
       if(samples.has(this.buffer))window.playedTell=true;
       return start.apply(this,args);
     };
     CompanyAudio.prototype.cue=function(name,...rest){
+      if(['title','complete','unlock'].includes(name))rewardCues.push(name);
       if(name.startsWith('tell-')){
         heardTells.push(name);
         this.samples.get(name)?.then(buffer=>{if(buffer)samples.add(buffer);});
@@ -357,6 +385,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<12&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(80);
   assert.equal(await evaluate("spriteFrames.has('16:1')&&heardTells.includes('tell-tower')"),true);
   assert.equal(await value('dialog-heading'),'番人を越えた');assert.equal((await stored()).mastery,1);
+  assert.deepEqual(await evaluate("rewardCues"),['unlock','title']);
   await snap('inheritance-unlock');assert.ok(await evaluate("!document.querySelector('[data-action=adopt]')"));
   assert.equal((await stored()).role,'ward');assert.deepEqual((await stored()).relics,guardian.relics);
   await rpc('Page.reload');await until(isReady);await click('depart');
@@ -441,13 +470,42 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await snap('inheritance-lord-'+shot);
   }
   await playUntil(keys.length);
+  assert.equal((await stored()).phase,'won','Save before playing the epilogue');
+  assert.equal(await value('dialog-heading'),'星を眺める');
+  await advance(50);await snap('observer-rings');
+  const closeup=await evaluate("document.querySelector('#night-sky').toDataURL().length");
+  await advance(305);await snap('observer-sky');
+  assert.notEqual(await evaluate("document.querySelector('#night-sky').toDataURL().length"),closeup);
+  await advance(221);
   assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
+  if(!interfaceOnly)await until("[.695,.84].every(d=>audioStarts.some(a=>Math.abs(a.duration-d)<.001))");
+  assert.match(await value('panel'),/逆時計 解放/);
   assert.deepEqual((await stored()).company,finale.save.company);
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
-  await snap('inheritance-return');await action('home');await click('depart');
+  await snap('inheritance-return');await action('home');
+  const completed=await stored();
+  await rpc('Page.reload');await until(isReady);await click('journal');
+  await evaluate("document.querySelector('.honours summary').click()");
+  assert.equal(await evaluate("document.querySelectorAll('.honours .locked').length"),1);
+  await snap('company-honours');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await until("matchMedia('(prefers-reduced-motion: reduce)').matches");
+  await action('replay');await advance(10);
+  assert.ok(await evaluate("document.querySelector('#night-sky').height>document.querySelector('#night-sky').width&&document.querySelector('.skip-film').offsetHeight>=44"));
+  assert.match(await value('panel'),/次へ/);await snap('observer-mobile');
+  await action('end-film');assert.equal(await value('dialog-heading'),'遠征記録');
+  assert.deepEqual(await stored(),completed);
+  await action('home');await click('depart');
+  assert.equal(await evaluate("document.getElementById('reprise').checked"),false);
+  await click('reprise');await snap('company-reprise');
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await rpc('Emulation.setEmulatedMedia',{features:[]});
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
+  assert.equal((await stored()).reprise,true);
+  await rpc('Page.reload');await until(isReady);await click('depart');assert.match(await value('region'),/逆時計/);
   assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   const snapshot=await stored();
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});

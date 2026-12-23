@@ -1,4 +1,5 @@
 import {angleTo,clamp,dist,FRAME,HZ,TAU} from '../content/math.mjs';
+import {repriseHp} from '../content/enemies.mjs';
 
 // Only the inheritance campaign uses this floor. The recorded chorus has its own finale.
 export const lordArena={image:'heart',backdrop:'heart',entry:[224,210],boss:[224,128],
@@ -11,18 +12,18 @@ const captive=['eclipse','hands','debt','prison','eclipse','debt','hands','priso
 const cue=(b,e,name)=>b.event('lord',{cue:name,form:e.form,move:e.cast?.voice??e.attack});
 export const suspended=e=>e?.mode==='shatter'||e?.mode==='release'||e?.mode==='erase';
 
-function formStats(form){
-  const hp=LORD_HP[form-1];
+function formStats(run,form){
+  const hp=repriseHp(run,LORD_HP[form-1],true);
   return {form,hp,maxHp:hp,r:form===1?17:20,pattern:0,attack:'',enraged:false,
     stunned:0,hit:0,cast:null,impact:null,answer:null,step:0,replayed:false};
 }
 
 export function setupLord(b,e){
-  Object.assign(e,formStats(1),{mode:'arrive',timer:50,erasureUsed:false,returnTicks:0});
+  Object.assign(e,formStats(b.run,1),{mode:'arrive',timer:50,erasureUsed:false,returnTicks:0});
 }
 
 export function awakenLord(b,e){
-  Object.assign(e,formStats(2),{name:'永劫の囚人',mode:'recover',timer:34,
+  Object.assign(e,formStats(b.run,2),{name:'永劫の囚人',mode:'recover',timer:34,
     x:224,y:144,from:null});
   b.player.dashCd=0;
   if(b.player.gear.doubleDash){b.player.dashStock=2;b.player.refill=0;}
