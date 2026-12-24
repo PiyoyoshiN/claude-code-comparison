@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {scaleEnemy} from '../content/enemies.mjs';
-import {SAVE_KEY,ROLES,expedition,practice,lifeStats,recordLife,readExpedition,fieldCompany,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {SAVE_KEY,ROLES,expedition,lifeStats,recordLife,readExpedition,fieldCompany,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {availableRoles,GUARDIAN_JOBS} from '../company/roles.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {rehearseCompany} from './company-inputs.mjs';
+import {rehearseCompany,withCompanions} from './company-inputs.mjs';
 
 const restore=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 function idle(b,max=4500){for(let i=0;i<max&&b.phase==='active';i++)b.tick();return b.phase;}
@@ -37,10 +37,10 @@ test('an heir independently changes target and uses the late life’s range, pow
   left.alive=false;
   for(let i=0;i<s.cooldown;i++)b.updateEchoes();
   assert.ok(Math.cos(p.angle)>0);assert.equal(b.waves[0].damage,s.power);
-  const trial=new CompanyBattle(practice());assert.equal(idle(trial),'clear');assert.equal(trial.run.echoKills,8);
+  const party=new CompanyBattle(withCompanions());assert.equal(idle(party),'clear');assert.equal(party.run.echoKills,8);
 });
 test('guarding, healing, dodging, downed companions and re-entry respect each actor’s state',()=>{
-  const b=new CompanyBattle(practice()),[guard,healer]=b.echoes;
+  const b=new CompanyBattle(withCompanions()),[guard,healer]=b.echoes;
   for(const g of b.echoes){g.actor.x=b.player.x;g.actor.y=b.player.y;g.actor.inv=0;}
   const old=b.player.hp;b.player.inv=0;
   b.useSkill(guard.actor,guard.build.stats,true);b.damageActor(b.player,2,{});
@@ -54,7 +54,7 @@ test('guarding, healing, dodging, downed companions and re-entry respect each ac
   assert.equal(b.run.company.length,2);assert.equal(new CompanyBattle(b.run).echoes[0].actor.hp,guard.build.stats.hp);
 });
 test('tending a soul lantern takes a continuous second and returns one equipped ally per room',()=>{
-  const b=new CompanyBattle(practice()),[guard,healer]=b.echoes;
+  const b=new CompanyBattle(withCompanions()),[guard,healer]=b.echoes;
   const roster=structuredClone(b.run.company);
   for(const [i,g] of b.echoes.entries()){
     Object.assign(g.actor,{x:180+i*20,y:140,inv:0});
@@ -142,7 +142,7 @@ test('each guardian signals its own phase change exactly once at half health',()
 
 test('new skills control distinct targets and chime heals only the most injured living member',()=>{
   function setup(role){
-    const b=new CompanyBattle(practice(role));b.plan.props=[];
+    const b=new CompanyBattle(withCompanions(role));b.plan.props=[];
     Object.assign(b.player,{x:180,y:140,angle:0});
     b.enemies=[['guard',207,140],['boss',213,155],['guard',143,140]].map(([kind,x,y],id)=>
       ({...scaleEnemy({kind,x,y,id,at:0,variant:0},b.run),mode:'recover',hp:100,maxHp:100}));

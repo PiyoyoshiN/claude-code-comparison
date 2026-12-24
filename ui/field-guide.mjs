@@ -14,23 +14,21 @@ function specimen(kind,notes){
   return '<span class="foe-sprite" aria-hidden="true" style="--row:'+FIELD_GUIDE[kind].row+'"></span>';
 }
 
-function entry(region,kind,notes,foes){
+function entry(region,kind,notes){
   const page=notes[kind]||FIELD_GUIDE[kind];
-  const rooms=ROOMS.filter(room=>room.tower===region&&foes(room).includes(kind));
   const backdrop=region==='tower'?'arena':region;
   return '<div class="specimen-plate" style="--landscape:url(./assets/'+backdrop+'.jpg)">'+
     '<div class="specimen-stage">'+specimen(kind,notes)+'</div>'+
     '<button type="button" class="pose-toggle" data-pose aria-pressed="false">構えを見る</button></div>'+
     '<div class="specimen-notes"><h3>'+TYPES[kind].name+'</h3><p class="foe-attacks">'+page.attacks+'</p>'+
-    '<dl><dt>予兆</dt><dd>'+page.tell+'</dd><dt>対処</dt><dd>'+page.counter+'</dd></dl>'+
-    '<details><summary>出現する部屋 <small>'+rooms.length+'</small></summary><p>'+rooms.map(r=>r.name).join('・')+'</p></details></div>';
+    '<dl><dt>予兆</dt><dd>'+page.tell+'</dd><dt>対処</dt><dd>'+page.counter+'</dd></dl></div>';
 }
 
 function pages(region,notes,foes){
   const kinds=speciesIn(region,notes,foes),first=kinds[0];
   return '<label class="field-select foe-select">魔物<select data-species>'+
     kinds.map(kind=>'<option value="'+kind+'">'+TYPES[kind].name+'</option>').join('')+'</select></label>'+
-    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first,notes,foes)+'</article>'+
+    '<div class="field-spread"><article class="field-entry" aria-live="polite">'+entry(region,first,notes)+'</article>'+
     '<div class="foe-index" role="group" aria-label="魔物を選ぶ">'+kinds.map(kind=>
       '<button type="button" data-foe="'+kind+'" aria-pressed="'+(kind===first)+'">'+specimen(kind,notes)+'<span>'+TYPES[kind].name+'</span></button>'
     ).join('')+'</div></div>';
@@ -55,7 +53,7 @@ export function bindFieldGuide(dialog,notes=FIELD_GUIDE,foes=regularFoes){
       item.setAttribute('aria-pressed',String(item.dataset.foe===kind));
     }
     const article=guide.querySelector('.field-entry');
-    article.innerHTML=entry(region.value,kind,notes,foes);
+    article.innerHTML=entry(region.value,kind,notes);
     drawSpecimens(article);
   }
   guide.addEventListener('change',event=>{

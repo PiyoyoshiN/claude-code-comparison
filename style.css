@@ -34,7 +34,6 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
 .specimen-notes dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:7px 10px; font-size:13px; line-height:1.75; }
 .specimen-notes dt { color:var(--field-ink); font-weight:700; }
 .specimen-notes dd { margin:0; }
-.specimen-notes small { font:700 13px var(--mono); color:var(--field-ink); }
 .foe-index { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .foe-index button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:65px; padding:0 3px 6px; border:1px solid #44574e; background:#192a24; color:#c8d5c8; font:700 12px var(--text); }
 .foe-index .foe-sprite { --cell:48px; }

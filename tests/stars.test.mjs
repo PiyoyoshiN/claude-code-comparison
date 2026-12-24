@@ -4,7 +4,7 @@ import {HZ,FRAME} from '../content/math.mjs';
 import {ROOMS,floorPlan} from '../content/rooms.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {gear,regularIds,starIds} from '../company/gear.mjs';
-import {advanceRoom,bonusLoot,dodgeLevel,encounter,expedition,lifeStats,loot,readExpedition,recordLife,settleRoom,starLoot,starTrial} from '../company/campaign.mjs';
+import {advanceRoom,bonusLoot,dodgeLevel,encounter,expedition,lifeStats,loot,readExpedition,recordLife,settleRoom,starLoot} from '../company/campaign.mjs';
 
 const resume=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 function fight(gear={},party=[],role='blade'){
@@ -45,7 +45,7 @@ test('five chambers per expedition, no extras in rest rooms, guardian fights or 
   const hp=bird().hp;r.relics.lure=1;assert.equal(bird().hp,2*hp);
 });
 test('star choice is optional, can be declined and cannot duplicate or reroll normal or bird drops',()=>{
-  const b=new CompanyBattle(starTrial('stars')),e=b.enemies.find(e=>e.kind==='goldwing');
+  const b=new CompanyBattle(expedition(35,'archer',5,1)),e=b.enemies.find(e=>e.kind==='goldwing');
   Object.assign(e,{mode:'recover',hp:1});hit(b,e);
   assert.ok(b.events.some(v=>v.type==='goldwing'));assert.ok(b.effects.some(f=>f.type==='starBurst'));
   const r=finish(b),item=loot(r)[0],bonus=bonusLoot(r,item),options=starLoot(r);

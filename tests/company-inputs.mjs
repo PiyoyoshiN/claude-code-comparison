@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {angleTo,dist,HZ} from '../content/math.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {expedition,advanceRoom,loot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {expedition,recordLife,advanceRoom,loot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {inDanger,suspended} from '../company/lord.mjs';
 import {movement} from './campaign-inputs.mjs';
 
@@ -17,6 +17,14 @@ function command(b){
     (b.lord&&b.lord.timer<=5&&inDanger(b.lord,p));
   const skill=!!e&&(p.role!=='blade'||dist(e,p)<42)&&(!b.lord||!p.skillCd&&dist(e,p)<47);
   return {...movement(b,goal),attack:true,skill,dash:!!danger&&!p.inv&&!p.dashCd};
+}
+
+export function withCompanions(role='blade'){
+  const run=expedition(1212,role,5,1);
+  const allies=[['ward',{heart:1}],['chime',{reach:1}],['blade',{edge:1}]];
+  run.company=allies.filter(([id])=>id!==role).slice(0,2).map(([role,relics])=>
+    ({...recordLife({...run,role,relics}),training:8}));
+  return run;
 }
 
 // Generate the final checkpoint and keyboard replay together from an ordinary

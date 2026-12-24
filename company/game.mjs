@@ -17,18 +17,17 @@ import {renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,f
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
-import {companySets,label,starIds} from './gear.mjs';
+import {companySets,label} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
-import {SAVE_KEY,expedition,practice,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
-  loot,advanceRoom,readExpedition,retryPosition,bonusLoot,starLoot,starTrial} from './campaign.mjs';
+import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
+  loot,advanceRoom,readExpedition,retryPosition,bonusLoot,starLoot} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-const sample=new URLSearchParams(location.search).get('trial');
 let debugSettings=debug?.initialSettings;
 let saved=null,sound=true,earned=[],awarded=[],film=null;
 try{
@@ -67,7 +66,7 @@ cover.addEventListener('ended',()=>{cover.classList.remove('visible');motion.tex
 cover.addEventListener('error',()=>{cover.classList.remove('visible');motion.hidden=true;});
 motion.onclick=()=>{triedCover=true;if(cover.paused)playCover();else cover.pause();};
 reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)cover.pause();});
-let run=null,battle=null,trial=false,screen='',previous=0,debt=0,signalUntil=0;
+let run=null,battle=null,screen='',previous=0,debt=0,signalUntil=0;
 const keys=new Set(),buttonPointers={attack:new Set(),dash:new Set(),skill:new Set()};
 let stickId=null,joyX=0,joyY=0,mouseId=null,mousePoint=null,attackEdge=false,dashEdge=false,skillEdge=false;
 const two=n=>String(n).padStart(2,'0');
@@ -80,7 +79,7 @@ const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
 const active=()=>battle&&run.phase==='battle'&&!dialog.open&&!field.hidden;
 function writeCheckpoint(){
-  if(trial||debug)return;
+  if(debug)return;
   saved=readExpedition({version:1,run});
   try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,run:saved,titles:earned}));el('storage-note').hidden=true;}
   catch{el('storage-note').hidden=false;}
@@ -100,7 +99,7 @@ function prepareAudio(){
   const room=currentRoom(run);
   audio.combat.prepare(visitSounds(battle));
   const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
-  if(!trial&&!debug){
+  if(!debug){
     cues.push('title','complete','unlock');
     if(battle.lord)audio.prepareMusic(audio.tracks.credits);
   }
@@ -155,7 +154,7 @@ function tell(message,duration=2250){
   el('signal').textContent=message;el('signal').hidden=false;signalUntil=performance.now()+duration;
 }
 function home(){
-  fieldInput(false);dismiss();run=null;battle=null;trial=false;field.hidden=true;landing.hidden=false;
+  fieldInput(false);dismiss();run=null;battle=null;field.hidden=true;landing.hidden=false;
   document.body.classList.remove('in-field');audio.beginFloor(null);
   document.querySelector('.company-bar nav').append(el('sound'),el('fullscreen'));
   renderMap(saved);paint(el('route'));
@@ -216,7 +215,7 @@ function syncDebugFloor(){
   el('debug-floor').setAttribute('aria-pressed',String(debugSettings.showFloor));
 }
 function startDebug(settings){
-  debugSettings=settings;trial=true;run=debug.createRun(settings);
+  debugSettings=settings;run=debug.createRun(settings);
   syncDebugFloor();enter();
 }
 function roleChoices(mastery){
@@ -241,15 +240,13 @@ function chooseFirst(){
 function codex(){
   const open=availableRoles(saved?.mastery||0);
   const cards=Object.entries(ROLES).map(([id,r])=>{
-    const job=GUARDIAN_JOBS.find(job=>job.role===id);
-    const status=open.includes(id)?'遠征で選択可':job.boss+'を倒すと解放';
-    return '<button class="codex-card" style="--ink:'+r.color+'" data-preview="'+id+'" aria-label="'+r.name+'で試遊">'+
-      portrait(id)+'<span class="codex-info"><small>'+status+'</small><strong>'+r.name+'</strong>'+
-      '<b>'+r.skill+'</b><span>'+r.ability+'</span><em>この職で試遊　→</em></span></button>';
+    const status=open.includes(id)?'遠征で選択可':'未解放';
+    return '<article class="codex-card" style="--ink:'+r.color+'">'+portrait(id)+
+      '<div class="codex-info"><small>'+status+'</small><strong>'+r.name+'</strong>'+
+      '<b>'+r.skill+'</b><span>'+r.ability+'</span></div></article>';
   }).join('');
-  show('codex',heading('鐘守の手帳','職業図鑑')+copy('職を選ぶと、残響二人と一部屋だけ試せます。遠征の記録はそのままです。')+
-    '<div class="codex-grid">'+cards+'</div>'+actions('<a class="plain-action" href="./assets/company/battle-poses.webp" target="_blank" rel="noopener">戦闘ポーズ ↗</a>'+
-      '<a class="plain-action" href="./attacks.html" target="_blank" rel="noopener">通常攻撃を比べる ↗</a>'+btn('home','タイトルへ','plain-action')));
+  show('codex',heading('鐘守の手帳','職業図鑑')+
+    '<div class="codex-grid">'+cards+'</div>'+actions(btn('home','タイトルへ','plain-action')));
 }
 function unlockBanner(run){
   const room=currentRoom(run),job=GUARDIAN_JOBS.find(j=>j.tower===room.tower),r=ROLES[job.role];
@@ -326,13 +323,6 @@ function announceTitles(){
   if(unlock)audio.cue('unlock','pick');
   audio.cue(earned.length===titles.length?'complete':'title','bell',false,unlock?.4:0);
 }
-function trialRelics(page=0){
-  const pages=Math.ceil(starIds.length/3),index=page%pages;
-  show('stars',heading('星降りの間　／　試遊　'+(index+1)+' / '+pages,battle?'星の遺物で再挑戦':'星の遺物をひとつ')+
-    '<div class="choices relic-choices">'+starIds.slice(index*3,index*3+3).map(id=>rewardCard({},id,[])).join('')+'</div>'+
-    actions(btn('next-stars','次の3つ')+btn('sample','初期装備で挑戦')+btn('home','タイトルへ','plain-action')));
-  panel.dataset.page=index;
-}
 function selectStar(item){
   const chosen=item==='rest'?'':label(item)+'を獲得　／　';
   show('stars',heading('星降りの間','星の遺物をひとつ')+
@@ -352,19 +342,6 @@ function showResult(){
       copy(currentRoom(run).name+'　／　'+roleName(run)+'　／　残響 '+run.company.length+'人')+
       actions(btn('debug-retry','同じ条件で再戦','gold-action')+btn('debug-settings','検証設定へ')+
         '<a class="plain-action" href="./index.html">通常版へ</a>'));
-    return;
-  }
-  if(trial){
-    const clear=battle.phase==='clear';
-    if(run.sample){
-      if(run.sample==='stars')trialRelics(Number(panel.dataset.page)||0);
-      else show('trial-end',heading('共闘の試遊',clear?'天球儀の眼を越えた':'試遊を終えた')+
-        actions(btn('sample','もう一度試す','gold-action')+btn('home','タイトルへ')));
-      return;
-    }
-    show('trial-end',heading('共闘の試遊',clear?'三人で戦場を抜けた':'試遊を終えた')+
-      copy('この一戦で残響が倒した敵は '+run.echoKills+'体。遠征では、一人ひとりが自分の育てた仲間になります。')+
-      actions(btn('depart',saved&&saved.phase!=='won'?'自分の遠征を再開':'自分の遠征を始める','gold-action')+btn('trial','同じ職で再試遊')+btn('codex','職業図鑑')+btn('home','タイトルへ','plain-action')));
     return;
   }
   const notice=titleNotice(awarded,earned.length);
@@ -416,11 +393,11 @@ function enter(message,joinedBuild,equippedStar=false){
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   if(battle.lord)prepareLordArt(battle);
   else if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
-  el('region').textContent=(debug?'戦闘テスト':trial?'共闘の試遊':(run.reprise?'逆時計・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
+  el('region').textContent=(debug?'戦闘テスト':(run.reprise?'逆時計・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=run.relics.double?'固有技封印':role.skill;
   el('field').classList.toggle('star-chamber',battle.encounter.stars);
   if(battle.encounter.bird||[...battle.party()].some(p=>p.gear.rewind||p.gear.seal))prepareStars();
-  el('player-name').textContent=trial?role.name:lifeName(run.company.length+1)+' '+role.name;
+  el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
   el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
   if(run.phase!=='battle'){showResult();return;}
   window.scrollTo(0,0);fieldInput(true);
@@ -438,22 +415,8 @@ function enter(message,joinedBuild,equippedStar=false){
 }
 function depart(){
   if(debug){openDebug();return;}
-  trial=false;
   if(saved&&saved.phase!=='won'){run=readExpedition({version:1,run:saved});enter();return;}
   chooseFirst();
-}
-function startTrial(role='blade'){
-  trial=true;run=practice(role);
-  enter(ROLES[role].name+'を操作。'+(touchLayout.matches?'右下の星で':'Eで')+ROLES[role].skill+'。');
-}
-function inviteSample(){
-  if(!debug&&sample==='sounds'){listen();return;}
-  if(debug||!['stars','observer'].includes(sample))return;
-  const sky=sample==='observer';
-  show('sample','<div class="return-scene '+(sky?'sky-sample':'star-sample')+'">'+
-    heading('共闘の試遊　／　'+ROLES.archer.name,sky?'天球儀の観測者':'星降りの間')+'</div>'+
-    copy(sky?'残影が放つ光の線をかわし、仲間と観測者を倒す。<br>♪ ただ、星が見たかった':'金鈴鳥が飛び交う一室。星の遺物をひとつ選び、何度でも試せます。')+
-    actions(btn('sample','この一戦を試す','gold-action')+(sky?'':btn('browse-stars','星の遺物を選ぶ'))+btn('home','タイトルへ','plain-action')));
 }
 function roster(){
   const backLabel=screen==='pause'?'一時停止に戻る':run.phase==='won'?'帰還の記録へ':'戦場へ戻る';
@@ -488,15 +451,15 @@ function openPause(){
   }
   const sets=Object.entries(companySets(run.relics)).filter(([,count])=>count>=3)
     .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
-  show('pause',heading(trial?'試遊中':two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
+  show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
     tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics):'')+
-    copy(trial?'この一戦はいつでもやり直せます。':'中断すると、次はこの部屋の入口から再開します。')+
+    copy('中断すると、次はこの部屋の入口から再開します。')+
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','タイトルへ','plain-action')));
 }
 function listen(){
   soundOrigin=screen;
   show('sounds',heading('鐘守の手帳','音量・試聴')+listeningRoom(audio)+
-    actions(btn('back',soundOrigin==='pause'?'一時停止に戻る':soundOrigin==='journal'?'遠征記録へ':'タイトルへ','gold-action')));
+    actions(btn('back',soundOrigin==='pause'?'一時停止に戻る':'遠征記録へ','gold-action')));
   stopListening=bindListeningRoom(panel,audio,()=>el('sound').click(),()=>{
     try{localStorage.setItem(levelsKey,JSON.stringify(audio.levels));}catch{/* Session only. */}
   });
@@ -505,11 +468,9 @@ function back(){
   if(screen==='sounds'){
     stopListening?.();stopListening=null;
     if(soundOrigin==='pause')openPause();
-    else if(soundOrigin==='journal')journal();
-    else home();
+    else journal();
     return;
   }
-  if(screen==='sample'||(screen==='stars'&&trial)){home();return;}
   if(screen==='carry'||screen==='stars'){showResult();return;}
   if(returnToPause){openPause();return;}
   if(['start','codex','journal','map','fresh'].includes(screen)){home();return;}
@@ -544,14 +505,14 @@ function onEvent(e){
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
-    if(!trial&&!debug&&settleRoom(battle)){
+    if(!debug&&settleRoom(battle)){
       const next=earnedTitles(earned,run);
       awarded=next.filter(id=>!earned.includes(id));earned=next;
       writeCheckpoint();
       if(run.phase==='won'){playEnding();return;}
     }
     if(awarded.length)announceTitles();
-    else if(e.type==='fallen'&&!trial&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
+    else if(e.type==='fallen'&&!debug&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
     showResult();return;
   }
@@ -624,12 +585,7 @@ function frame(time){
 panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
   if(target.closest('.listening'))return;
-  audio.wake();const {role,item,action,preview}=target.dataset;
-  if(action==='browse-stars'){trial=true;trialRelics();return;}
-  if(action==='next-stars'){trialRelics(Number(panel.dataset.page)+1);return;}
-  if(action==='sample'||(screen==='stars'&&trial&&item)){
-    trial=true;run=starTrial(sample,item);enter(undefined,undefined,!!item);return;
-  }
+  audio.wake();const {role,item,action}=target.dataset;
   if(screen==='epilogue'){endFilm();return;}
   if(screen==='journal'&&action==='replay'&&saved?.mastery===GUARDIAN_JOBS.length){playEnding(true);return;}
   if(screen==='roster'&&(target.hasAttribute('data-member')||target.hasAttribute('data-copy'))){
@@ -657,10 +613,9 @@ panel.addEventListener('click',event=>{
   if(action==='choose-first'){chooseFirst();return;}
   if(debug&&action==='debug-settings'){openDebug();return;}
   if(debug&&action==='debug-retry'){startDebug(debugSettings);return;}
-  if(screen==='codex'&&preview&&Object.hasOwn(ROLES,preview)){startTrial(preview);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked);trial=false;
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked);
     }else if(screen==='inherit'){
       const offer=inheritanceFor(run,role);
       if(offer){chooseLegacy(role,offer);return;}
@@ -679,14 +634,12 @@ panel.addEventListener('click',event=>{
   if(action==='home')home();
   if(action==='back')back();
   if(action==='depart')depart();
-  if(action==='trial')startTrial(trial&&run?run.role:'blade');
-  if(action==='codex')codex();
   if(action==='roster')roster();
 });
 dialog.addEventListener('cancel',event=>{
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
-  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sample','sacrifice','sounds'].includes(screen))back();
+  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
 });
 el('route').onclick=e=>{
   const button=e.target.closest('[data-area]');
@@ -706,7 +659,7 @@ document.addEventListener('fullscreenchange',()=>{
   full.title=document.fullscreenElement?'全画面を終了':'全画面表示';
   full.setAttribute('aria-label',full.title);
 });
-el('depart').onclick=depart;el('trial').onclick=()=>startTrial();el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
+el('depart').onclick=depart;el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
 if(debug){
   el('debug-tools').hidden=false;
   el('debug-settings').onclick=openDebug;
@@ -775,4 +728,4 @@ for(const kind of ['attack','dash','skill']){
     if(pointers.delete(e.pointerId)&&!pointers.size)b.classList.remove('held');
   };
 }
-paint();syncSound();home();inviteSample();requestAnimationFrame(frame);
+paint();syncSound();home();requestAnimationFrame(frame);

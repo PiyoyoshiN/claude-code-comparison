@@ -1,6 +1,6 @@
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
-import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
+import {ROLES,availableRoles} from './roles.mjs';
 import {fieldCompany,gearIds,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
 import {gear,companySets,label,weights,starIds} from './gear.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
@@ -106,15 +106,13 @@ export function renderMap(save){
 
 export function mapDetails(save,index){
   const region=regions[index],done=progress(save);
-  const job=GUARDIAN_JOBS.find(j=>j.tower===region.id);
   const cards=region.rooms.map(room=>{
     const here=save&&position(save)===room.index&&save.phase!=='won';
     const label=here?status(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
     return '<li '+(here?'aria-current="step"':'')+'><b>'+two(room.index+1)+'</b><span>'+room.name+'</span><em>'+label+'</em></li>';
   }).join('');
   return '<div class="atlas-banner landscape" style="'+scene(region.id)+'"><span>第'+(index+1)+'地域</span>'+
-    '<h3>'+region.name+'</h3></div><ol class="room-list">'+cards+'</ol>'+
-    '<p class="region-reward"><i class="gem bell"></i>'+job.boss+'を倒すと、'+ROLES[job.role].name+'が解放されます。</p>';
+    '<h3>'+region.name+'</h3></div><ol class="room-list">'+cards+'</ol>';
 }
 
 export function report(save){

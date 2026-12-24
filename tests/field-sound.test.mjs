@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CompanyAudio} from '../company/sound.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {starTrial,expedition,recordLife} from '../company/campaign.mjs';
+import {expedition,recordLife} from '../company/campaign.mjs';
 import {clipURL} from '../combat-sound.mjs';
 import {fieldClips,visitSounds} from '../content/field-sounds.mjs';
 import {soundLabels} from '../company/sound-list.mjs';
@@ -38,16 +38,16 @@ test('preload follows the room and all deployed gear, leaving rests and final gu
   r.company.push(recordLife({...r,role:'ward',relics:{wall:1}}));
   const b=new CompanyBattle(r);
   assert.deepEqual(visitSounds(b),['critical','wall-slam']);
-  const rare=visitSounds(new CompanyBattle(starTrial('stars')));
+  const rare=visitSounds(new CompanyBattle(expedition(35,'archer',5,1)));
   assert.ok(['star-room','bird-in','bird-out','star-pick'].every(k=>rare.includes(k)));
-  const sky=visitSounds(new CompanyBattle(starTrial('observer')));
+  const sky=visitSounds(new CompanyBattle(expedition(35,'archer',5,16)));
   assert.ok(['memory-aim','memory-ray','memory-fall','observer-ray'].every(k=>sky.includes(k)));
   for(const room of [ROOMS.find(r=>r.rest),ROOMS.at(-1)]){
     assert.deepEqual(visitSounds(new CompanyBattle(expedition(51,'blade',5,room.index))),[]);
   }
 });
 test('a dead caster loses its warning, while the other caster on the opposite side can fire',()=>{
-  const b=new CompanyBattle(starTrial('observer')),p=b.player,[observer,left,right]=b.enemies;
+  const b=new CompanyBattle(expedition(35,'archer',5,16)),p=b.player,[observer,left,right]=b.enemies;
   const {mix,heard,audio}=monitor(b.room);
   const dispatch=()=>b.events.splice(0).forEach(e=>audio.playEvent(e));
   Object.assign(left,{x:52,y:160,hp:1,mode:'hunt'});
@@ -68,7 +68,7 @@ test('a dead caster loses its warning, while the other caster on the opposite si
   assert.equal(heard.at(-1).name,'observer-ray');
 });
 test('special sounds replace ordinary hits, including real bird drops, without double playback',()=>{
-  const b=new CompanyBattle(starTrial('stars')),{heard,audio}=monitor(b.room);
+  const b=new CompanyBattle(expedition(35,'archer',5,1)),{heard,audio}=monitor(b.room);
   const bird=b.enemies.find(e=>e.kind==='goldwing');
   b.age=bird.at+35;b.enemyStep(bird);b.enemyStep(bird);
   b.strike(bird,999,false,0,false,'archer',{actor:b.player,kind:'normal'});

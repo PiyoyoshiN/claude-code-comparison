@@ -5,6 +5,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
   const pick=role=>evaluate('document.querySelector("[data-role='+role+']").click()');
   const isReady="document.querySelector('#route canvas')?.width===24";
+  const setSave=async(run,beforeStart)=>{
+    await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
+    await rpc('Page.reload');await until(isReady);
+    if(beforeStart)await beforeStart();
+    await click('depart');
+  };
+  const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  const {withCompanions,rehearseCompany}=await import('./company-inputs.mjs');
   const watchEffects=()=>evaluate(`(async()=>{
     const {CombatSounds}=await import('./combat-sound.mjs');
     const play=CombatSounds.prototype.start;
@@ -16,6 +24,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     };
   })()`);
   const watchSprites=()=>evaluate(`(async()=>{
+    for(const [name,w,h] of [['attacks',320,320],['impacts',768,384]]){
+      const image=new Image();image.src='./assets/company/'+name+'.webp';await image.decode();
+      if(image.width!==w||image.height!==h)throw Error('Bad '+name+' sheet');
+    }
     const atlas=new Image();atlas.src='./assets/company/battle-atlas.webp';await atlas.decode();
     if(atlas.naturalWidth!==768||atlas.naturalHeight!==2352)throw Error('Incorrect battle texture dimensions');
     const pulse=new Image();pulse.src='./assets/company/soul-return.webp';await pulse.decode();
@@ -37,7 +49,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   const tap=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
-  await rpc('Page.navigate',{url:new URL('?trial=sounds',url).href});
+  await rpc('Page.navigate',{url});await until(isReady);
+  await click('journal');await action('sounds');
   await until("document.querySelector('#company-dialog[data-screen=sounds]')?.open");
   assert.equal(await evaluate("document.querySelectorAll('[data-listen]').length"),16);
   await snap('sound-cabinet');
@@ -69,7 +82,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await tap('[data-group="1"]');await tap('[data-listen=archer]');
     await until("playedEffects.filter(x=>x==='company').length===2");
   }
-  await action('close');assert.ok(await evaluate("!document.querySelector('#company-dialog').open"));
+  await action('close');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
   assert.equal(await stored(),undefined);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Page.navigate',{url});await until(isReady);
@@ -79,13 +92,15 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
 
   assert.equal(await evaluate("document.querySelectorAll('#route [data-area]').length"),5);
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#landing a')].map(a=>a.getAttribute('href'))"),['./attacks.html']);
+  assert.equal(await evaluate("document.querySelectorAll('#landing a').length"),0);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.cover-type button:not([hidden])'),b=>b.id)"),['depart']);
   await evaluate("document.querySelector('#route [data-area]').click()");
   const roomCount=await evaluate(`[...document.querySelectorAll('.area-tabs button')].reduce((total,button)=>{
     document.querySelector('#panel [data-area="'+button.dataset.area+'"]').click();
+    if(document.querySelector('#panel').textContent.includes('解放'))throw Error('Unexpected unlock hint');
     return total+document.querySelectorAll('.room-list li').length;
   },0)`);
-  assert.equal(roomCount,30);await action('close');
+  assert.equal(roomCount,30);await snap('final-region');await action('close');
   await click('journal');
   assert.ok(await evaluate("!document.querySelector('.gear-list')"));
   assert.equal(await evaluate("document.querySelectorAll('.honours .earned,[data-action=replay]').length"),0);
@@ -98,6 +113,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       for(const button of document.querySelectorAll('[data-foe]')){
         button.click();found.add(button.dataset.foe);
         if(document.querySelector('.specimen-notes h3').textContent!==button.textContent)throw Error('Wrong species');
+        if(document.querySelector('.specimen-notes details'))throw Error('Unexpected room list');
         if(['goldwing','memory'].includes(button.dataset.foe)){
           const canvas=document.querySelector('.specimen-stage canvas'),rest=canvas.toDataURL();
           document.querySelector('[data-pose]').click();
@@ -155,15 +171,18 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await until("document.getElementById('living-cover').ended");
   await click('cover-motion');await until("document.getElementById('living-cover').currentTime<2&&!document.getElementById('living-cover').paused");
   await snap('inheritance-title');
-  await click('codex');assert.equal(await evaluate("document.querySelectorAll('[data-preview]').length"),8);
-  assert.equal(await evaluate("document.querySelector('#panel a').href.endsWith('/battle-poses.webp')"),true);
+  await click('codex');
+  assert.equal(await evaluate("document.querySelectorAll('article.codex-card').length"),8);
+  assert.ok(await evaluate("!document.querySelector('#panel a,button.codex-card,.codex-card button')"));
+  await tap('.codex-card');
+  assert.equal(await value('dialog-heading'),'職業図鑑');
   await until("Array.from(document.querySelectorAll('.codex-card img')).every(img=>img.naturalWidth>=170)");
   await snap('inheritance-codex');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await watchSprites();await watchEffects();
-  await evaluate("document.querySelector('[data-preview=archer]').click()");
+  await action('home');assert.equal(await stored(),undefined);
+  await setSave(withCompanions('archer'),async()=>{await watchSprites();await watchEffects();});
   assert.ok((await value('player-name')).includes('星弓士'));
   assert.equal(await value('skill-name'),'流星三連');
   await advance(1);
@@ -207,8 +226,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   if(!interfaceOnly)assert.ok(await evaluate("playedEffects.includes('ally-return')"));
   assert.ok(await evaluate("document.getElementById('lantern-status').hidden&&returnFrames.size>1"));
   await snap('inheritance-lantern-return');
-  await click('pause');await action('home');assert.equal(await stored(),undefined);
-  await click('codex');await evaluate("document.querySelector('[data-preview=weaver]').click()");
+  await click('pause');await action('home');assert.equal((await stored()).role,'archer');
+  await setSave(withCompanions('weaver'),watchSprites);
   await until("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/clock-cues.webp'))");
   const dims=await evaluate("(async()=>{const i=new Image();i.src='./assets/company/clock-cues.webp';await i.decode();return [i.naturalWidth,i.naturalHeight]})()");
   assert.deepEqual(dims,[1920,640]);await advance(1);
@@ -224,9 +243,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await until("(()=>{clockFrames.clear();advance(1);return clockFrames.has('weaver:8')})()");
   assert.deepEqual(await evaluate("clockFrames.clear();advance(6);[...clockFrames]"),['weaver:8']);
   await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await click('pause');await action('home');assert.equal(await stored(),undefined);
+  await click('pause');await action('home');assert.equal((await stored()).role,'weaver');
   await click('sound');
-  await click('trial');
+  await setSave(withCompanions(),watchSprites);
   assert.equal(await value('control-value'),'0%');
   await advance(90);assert.equal(await value('allies'),'2 / 2人');
   assert.equal(await evaluate("document.querySelectorAll('#hp .heart-unit').length===Number(document.getElementById('hp').getAttribute('aria-valuemax'))"),true);
@@ -272,7 +291,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
   assert.ok(await fits(844));await snap('inheritance-landscape');
   await click('pause');await action('home');
-  assert.equal(await stored(),undefined);
+  assert.equal((await stored()).role,'blade');
+  await evaluate('localStorage.removeItem('+JSON.stringify(key)+')');
+  await rpc('Page.reload');await until(isReady);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
   await click('depart');await pick('chime');
   for(let i=0;i<40&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(100);
@@ -292,15 +313,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await watchSprites();await advance(15);assert.deepEqual(await evaluate('[...returnFrames]'),[4]);
   await rpc('Emulation.setEmulatedMedia',{features:[]});
   await advance(110);await click('members');assert.equal(await evaluate("document.querySelectorAll('.roster-row').length"),2);
-  await action('back');await click('pause');await action('home');await click('trial');
-  for(let n=0;n<15&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(75);
-  assert.equal(await value('dialog-heading'),'三人で戦場を抜けた');r=await stored();
+  await action('back');await click('pause');await action('home');
+  r=await stored();await click('codex');await action('close');
+  assert.deepEqual(await stored(),r);
   assert.equal(r.role,'ward');assert.equal(r.company.length,1);
-  const setSave=async run=>{
-    await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
-    await rpc('Page.reload');await until(isReady);await click('depart');
-  };
-  const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
   // Star and bird rewards can coexist. Reopening the pending choice must
   // never grant the first item twice or silently equip a cursed second item.
   await setSave({...expedition(35,'blade',0,1),phase:'reward',stars:true,bird:true});
@@ -458,7 +474,6 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await evaluate("document.querySelector('.unlock-banner em').textContent"),/次の命から.*能力図鑑/);
   assert.equal(await evaluate("document.querySelectorAll('[data-item] .relic-sprite').length"),3);
   await evaluate("document.querySelector('[data-item]').click()");assert.equal(await value('skill-name'),'護りの陣');
-  const {rehearseCompany}=await import('./company-inputs.mjs');
   const {finale}=rehearseCompany();
   await setSave(finale.save);
   await watchSprites();
@@ -636,93 +651,49 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  for(const scene of ['stars','observer']){
-    const save=await evaluate("localStorage.getItem('afterbell.inheritance.v1')");
-    await rpc('Page.navigate',{url:new URL('index.html?trial='+scene,url).href});
-    await until("document.querySelector('#company-dialog[data-screen=sample]')?.open");
-    await watchEffects();
-    await snap('visit-'+scene);
-    if(scene==='stars'){
-      await action('browse-stars');
-      const ids=new Set();
-      for(let i=0;i<8;i++){
-        const page=await evaluate("Array.from(document.querySelectorAll('#panel [data-item]'),b=>b.dataset.item)");
-        assert.equal(page.length,3);
-        for(const id of page)ids.add(id);
-        await action('next-stars');
-      }
-      assert.equal(ids.size,24);
-    }
-    await action('sample');
+  for(const position of [1,16]){
+    const sky=position===16;
+    const run=expedition(35,'archer',5,position);
+    run.relics={heart:sky?2:1};run.hp=lifeStats(run).hp;
+    run.company=['ward','chime'].map(role=>({...recordLife({...run,role,relics:{heart:1}}),training:sky?4:0}));
+    await setSave(run,watchEffects);
     await until("document.querySelector('#arena').width>100");
     if(!interfaceOnly){
-      const names=scene==='observer'?['memory-aim','memory-ray','observer-ray']:['star-room','bird-in','bird-out','star-pick'];
+      const names=sky?['memory-aim','memory-ray','observer-ray']:['star-room','bird-in','bird-out','star-pick'];
       await until(`${JSON.stringify(names)}.every(n=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/'+n+'.wav')))`);
-      if(scene==='stars')await until("playedEffects.includes('star-room')");
+      if(!sky)await until("playedEffects.includes('star-room')");
     }
     await advance(92);
-    if(scene==='observer'){
+    if(sky){
       assert.equal(await value('boss-name'),'天球儀の観測者');
       if(!interfaceOnly){
         await until("audioStarts.some(s=>Math.abs(s.duration-119.52)<.2&&s.end>119)");
         assert.ok(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/score-observer.mp3'))"));
       }
     }else assert.ok(await evaluate("!!document.querySelector('.star-chamber')"));
-    await snap('field-'+scene);
-    if(!interfaceOnly&&scene==='observer'){
+    await snap(sky?'field-observer':'field-stars');
+    if(!interfaceOnly&&sky){
       await advance(110);
       assert.ok(await evaluate("['memory-aim','memory-ray','observer-ray'].every(n=>playedEffects.includes(n))"));
     }
-    if(scene==='stars'){
+    if(!sky){
       await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
       for(let i=0;i<30&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(50);
-      assert.equal(await value('dialog-heading'),'星の遺物で再挑戦');
+      assert.equal((await stored()).phase,'reward');
       if(!interfaceOnly)assert.ok(await evaluate("['bird-in','bird-out'].every(n=>playedEffects.includes(n))"));
+      await tap('[data-item]');
+      assert.equal(await value('dialog-heading'),'星の遺物をひとつ');
       await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-      await snap('star-retry-mobile');
-      await evaluate("document.querySelector('[data-item]').click()");
-      assert.equal(await value('room-name'),'青錆の振子廊');
+      await snap('star-offer-mobile');
+      await tap('[data-item]');
+      assert.equal((await stored()).position,2);
       if(!interfaceOnly)await until("playedEffects.includes('star-pick')");
       await rpc('Emulation.setDeviceMetricsOverride',desktop);
     }
+    const checkpoint=await stored();
     await click('pause');await action('sounds');await action('back');
     assert.equal(await value('dialog-heading'),'一時停止');await action('home');
-    assert.equal(await evaluate("localStorage.getItem('afterbell.inheritance.v1')"),save);
+    assert.deepEqual(await stored(),checkpoint);
   }
-  await rpc('Page.navigate',{url:new URL('attacks.html',url).href});
-  await until("document.querySelectorAll('#lanes article').length===8");
-  const frames=await evaluate(`(async()=>{
-    for(const [name,w,h] of [['attacks',320,320],['impacts',768,384]]){
-      const image=new Image();image.src='./assets/company/'+name+'.webp';await image.decode();
-      if(image.width!==w||image.height!==h)throw Error('Bad '+name+' sheet');
-    }
-    const sprites=new Set(),rows=new Set(),draw=CanvasRenderingContext2D.prototype.drawImage;
-    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-      if(image.src?.endsWith('/attacks.webp'))sprites.add(Math.floor(args[0]/160)+2*args[1]/80);
-      if(image.src?.endsWith('/impacts.webp'))rows.add(args[1]/96);
-      return draw.call(this,image,...args);
-    };
-    try{
-      advance(76);
-      for(let i=0;i<40;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
-      advance(76);
-      document.getElementById('reset').click();advance(8);
-    }finally{CanvasRenderingContext2D.prototype.drawImage=draw;}
-    return [sprites.size,rows.size];
-  })()`);
-  assert.deepEqual(frames,[8,4]);
-  await click('play');await snap('attacks');
-  await click('bounds');
-  await evaluate("for(let i=0;i<15;i++)document.getElementById('step').click()");
-  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),6);
-  await evaluate("for(let i=0;i<15;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}))");
-  const hit=role=>evaluate(`[...document.querySelectorAll('article')].find(a=>a.querySelector('h2').textContent==='${role}').dataset.hit`);
-  assert.equal(await hit('星弓士'),'no');assert.equal(await hit('鐘術師'),'yes');
-  await click('heavy');await click('reset');
-  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),6);
-  assert.equal(await hit('盾衛'),'no');assert.equal(await hit('鍛冶師'),'no');
-  await evaluate("for(let i=0;i<40;i++)window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))");
-  assert.equal(await evaluate("document.querySelectorAll('[data-hit=yes]').length"),8);
-  assert.deepEqual(await stored(),snapshot);
   console.log('PASS inheritance: primary route, journal, guide, hearts, cooldowns, resume, restart cancellation, animation, touch, unlocks, inheritance, party profiles, ending and debug shortcut.');
 };

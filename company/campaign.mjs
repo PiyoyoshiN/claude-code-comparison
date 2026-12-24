@@ -21,7 +21,7 @@ export const dodgeLevel=build=>Math.min(5,1+Math.floor((build.training||0)/2));
 // attempt in the same region changes which encounters are waiting there.
 export function encounter(run){
   const room=currentRoom(run);
-  if(run.practice||!chambers.includes(room))return {stars:false,bird:false};
+  if(!chambers.includes(room))return {stars:false,bird:false};
   const area=chambers.filter(r=>r.tower===room.tower);
   const starRoll=random(run.seed^Math.imul(area[0].index,0x165667b1))();
   const birdRoll=random(run.seed^Math.imul(1+room.index,0x27d4eb2f))();
@@ -103,27 +103,6 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false)
 }
 export function recordLife(run,stats=lifeStats(run)) {
   return {role:run.role,vigor:run.vigor,skips:run.skips||0,relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
-}
-export function practice(role='blade') {
-  const run=expedition(1212,role,GUARDIAN_JOBS.length);
-  run.practice=true;run.position=1;locate(run);
-  const partners=[['ward',{heart:1}],['chime',{reach:1}],['blade',{edge:1}]];
-  for(const [partner,relics] of partners.filter(([id])=>id!==role).slice(0,2)){
-    run.company.push({...recordLife({...run,role:partner,relics}),training:8});
-  }
-  return run;
-}
-// Standalone trials use the real rooms and seed rolls, with no checkpoint.
-export function starTrial(scene,star){
-  const observer=scene==='observer';
-  const r=expedition(35,'archer',5,observer?16:1);
-  r.sample=scene;
-  r.relics={heart:observer?2:1};
-  if(starIds.includes(star))r.relics[star]=1;
-  r.hp=lifeStats(r).hp;
-  r.company=['ward','chime'].map(role=>
-    ({...recordLife({...r,role,relics:{heart:1}}),training:observer?4:0}));
-  return r;
 }
 export function settleRoom(battle) {
   const run=battle.run;
