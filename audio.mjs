@@ -1,14 +1,5 @@
 import {album} from './content/soundtrack.mjs';
 import {CombatSounds} from './combat-sound.mjs';
-// Six eighths to a bar. The answering bell enters when a past life is present.
-const chords = [[50,53,57],[46,50,53],[53,57,60],[48,52,55],
-  [50,53,57],[43,46,50],[45,50,52],[45,49,52]];
-const melody = [
-  [74,0,69,72,0,69],[70,0,65,69,67,0],[72,0,69,77,0,76],[72,67,0,64,0,67],
-  [74,0,77,81,0,77],[79,0,74,70,0,74],[76,0,74,69,0,71],[73,0,69,76,0,0]
-];
-const frequency = midi => 440 * 2 ** ((midi-69)/12);
-
 const soundtrack = {
   battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
   boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29},
@@ -40,6 +31,7 @@ function prepareLoop(buffer, track) {
 export class BelfryAudio {
   constructor(enabled=true, tracks=soundtrack) {
     this.enabled=enabled; this.context=null; this.master=null; this.gate=0;
+    this.levels={effects:100,music:100};
     this.tracks=tracks;
     this.combat=new CombatSounds(this);
     this.musicBuffers=new Map();
@@ -48,6 +40,12 @@ export class BelfryAudio {
     this.musicOffset=0;
     this.floorOffset=0;
     this.musicWanted=false;
+  }
+  setLevel(channel,value) {
+    if(!Object.hasOwn(this.levels,channel)||!Number.isFinite(value))return;
+    const percent=Math.max(0,Math.min(100,Math.round(value)));
+    this.levels[channel]=percent;
+    this.buses?.[channel].gain.setTargetAtTime(percent/100,this.context.currentTime,.012);
   }
   wake() {
     if (!this.enabled) return;
@@ -58,6 +56,12 @@ export class BelfryAudio {
         this.context=new Audio();
         this.master=this.context.createGain(); this.master.gain.value=.55;
         this.master.connect(this.context.destination);
+        this.buses={};
+        for(const [key,value] of Object.entries(this.levels)){
+          const node=this.context.createGain();
+          node.gain.value=value/100;
+          node.connect(this.master);this.buses[key]=node;
+        }
       }
       if (this.context.state==='suspended') this.context.resume().catch(()=>{});
       this.playMusic();
@@ -109,7 +113,7 @@ export class BelfryAudio {
     gain.gain.setValueAtTime(0,now);
     gain.gain.linearRampToValueAtTime(track.gain ?? .32,now+.18);
     source.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.buses.music);
     source.onended=()=>{source.disconnect();gain.disconnect();};
     source.start(now,offset);
     this.musicVoice={source,gain,now,offset};
@@ -136,7 +140,7 @@ export class BelfryAudio {
           this.playMusic();
         })
         .catch(() => {
-          // Keep the procedural score playing and retry when the player enters another floor.
+          // Retry on the next visit without bleeding music into the effects channel.
           musicBuffers.set(track.path,false);
         });
     }
@@ -161,7 +165,7 @@ export class BelfryAudio {
     g.gain.exponentialRampToValueAtTime(.0001,when+seconds);
     const stereo=pan && a.createStereoPanner ? a.createStereoPanner() : null;
     o.connect(g);
-    if(stereo){stereo.pan.value=pan;g.connect(stereo);stereo.connect(this.master);}else g.connect(this.master);
+    if(stereo){stereo.pan.value=pan;g.connect(stereo);stereo.connect(this.buses.effects);}else g.connect(this.buses.effects);
     o.start(when);o.stop(when+seconds+.01);
     o.onended=()=>{o.disconnect();g.disconnect();stereo?.disconnect();};
   }
@@ -213,29 +217,5 @@ export class BelfryAudio {
         (type==='win'?[293.66,369.99,440,587.33,739.99]:[293.66,440,587.33]).forEach((n,i)=>this.tone(n,n*.998,type==='win'?1.3:.7,'sine',.13/(1+i*.13),i*.083));break;
       case 'ui': this.tone(554,440,.085,'triangle',.055);break;
     }
-  }
-  beat(tick,floor,echoCount) {
-    if(this.track===this.tracks.hall){
-      if(this.enabled&&!this.musicVoice && tick%100===0)this.tone(146.83,146.83,.8,'sine',.04);
-      return;
-    }
-    const stride=floor===4?11:14;
-    if(!this.enabled || this.musicVoice || tick%stride)return;
-    const step=Math.floor(tick/stride), beat=step%6, bar=Math.floor(step/6)%chords.length;
-    const chord=chords[bar], note=melody[bar][beat];
-    if(beat===0 || beat===3) {
-      const bass=frequency(chord[beat===0?0:2]-12);
-      this.tone(bass,bass,.7,'triangle',beat===0?.065:.043);
-      if(floor>=2)this.tone(beat===0?114:86,43,.12,'sine',.065);
-    }
-    if(note){
-      const bell=frequency(note);this.tone(bell,bell*.998,.53,'sine',.039,0,-.20);
-      this.tone(bell*2.01,bell*2,.15,'sine',.012,0,-.20);
-    }
-    if(echoCount && (beat===2||beat===5)){
-      const reply=frequency(chord[(bar+beat)%3]+12);
-      this.tone(reply,reply*.999,.67,'triangle',.030,.045,.43);
-    }
-    if(floor===4 && beat%3!==0)this.tone(1450,660,.036,'triangle',.026,0,.2);
   }
 }

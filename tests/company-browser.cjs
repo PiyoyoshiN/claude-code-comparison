@@ -9,9 +9,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     const {CombatSounds}=await import('./combat-sound.mjs');
     const play=CombatSounds.prototype.start;
     window.playedEffects=[];
-    CombatSounds.prototype.start=function(buffer,clip,level,rate){
-      const [name]=[...this.buffers].find(([,audio])=>audio===buffer);
-      play.call(this,buffer,clip,level,rate);
+    CombatSounds.prototype.start=function(buffer,clip,level,rate,info){
+      const [name]=[...this.buffers].find(([,audio])=>audio===buffer)||['company'];
+      play.call(this,buffer,clip,level,rate,info);
       playedEffects.push(name);
     };
   })()`);
@@ -36,7 +36,48 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  const tap=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
+  await rpc('Page.navigate',{url:new URL('?trial=sounds',url).href});
+  await until("document.querySelector('#company-dialog[data-screen=sounds]')?.open");
+  assert.equal(await evaluate("document.querySelectorAll('[data-listen]').length"),16);
+  await snap('sound-cabinet');
+  if(!interfaceOnly){
+    await watchEffects();
+    await tap('[data-listen=bird-in]');await until("playedEffects.includes('bird-in')");
+    await tap('[data-listen=star-pick]');await until("playedEffects.includes('star-pick')");
+    await tap('[data-music]');await until("audioStarts.some(s=>s.end>119)");
+    await tap('[data-audible]');assert.equal(await evaluate("document.querySelector('[data-music]').getAttribute('aria-pressed')"),'false');
+    await tap('[data-listen=critical]');assert.ok(!await evaluate("playedEffects.includes('critical')"));
+    await tap('[data-audible]');
+  }
+  const changeVolume=(channel,value)=>evaluate(`(()=>{const s=document.querySelector('[data-level=${channel}]');s.value=${value};s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await changeVolume('music',38);await changeVolume('effects',85);
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await snap('sound-mobile');
+  for(const width of [320,390]){
+    await rpc('Emulation.setDeviceMetricsOverride',{width,height:680,deviceScaleFactor:1,mobile:true});
+    const listed=new Set();
+    for(let i=0;i<4;i++){
+      await tap('[data-group="'+i+'"]');
+      for(const name of await evaluate("Array.from(document.querySelectorAll('[data-listen]'),b=>b.dataset.listen)"))listed.add(name);
+      assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
+    }
+    assert.equal(listed.size,61);
+  }
+  if(!interfaceOnly){
+    await tap('[data-listen=unlock]');await until("playedEffects.includes('company')");
+    await tap('[data-group="1"]');await tap('[data-listen=archer]');
+    await until("playedEffects.filter(x=>x==='company').length===2");
+  }
+  await action('close');assert.ok(await evaluate("!document.querySelector('#company-dialog').open"));
+  assert.equal(await stored(),undefined);
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Page.navigate',{url});await until(isReady);
+  await click('journal');await action('sounds');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-level]'),e=>e.valueAsNumber)"),[85,38]);
+  await changeVolume('music',100);await changeVolume('effects',100);
+  await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
+
   assert.equal(await evaluate("document.querySelectorAll('#route [data-area]').length"),5);
   assert.deepEqual(await evaluate("[...document.querySelectorAll('#landing a')].map(a=>a.getAttribute('href'))"),['./attacks.html']);
   await evaluate("document.querySelector('#route [data-area]').click()");
@@ -539,16 +580,17 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await watchEffects();
   if(!interfaceOnly){
     const stats=await evaluate(`(async()=>{
+      const {clipURL}=await import('./combat-sound.mjs');
       const names=Array.from(document.querySelector('[name=clip]').options,o=>o.value);
       const ctx=new OfflineAudioContext(1,1,44100);
       return Promise.all(names.map(async name=>{
-        const response=await fetch('./assets/sfx/'+name+'.mp3');
+        const response=await fetch(clipURL(name));
         const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
         return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
       }));
     })()`);
-    assert.equal(new Set(stats.map(([name])=>name)).size,32);
-    assert.ok(stats.every(([,seconds,audible])=>seconds>.35&&seconds<2&&audible));
+    assert.equal(new Set(stats.map(([name])=>name)).size,61);
+    assert.ok(stats.every(([,seconds,audible])=>seconds>.16&&seconds<10&&audible));
     await click('debug-listen');await until("playedEffects.includes('hit')");
   }
   assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=ally]').length"),8);
@@ -598,6 +640,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     const save=await evaluate("localStorage.getItem('afterbell.inheritance.v1')");
     await rpc('Page.navigate',{url:new URL('index.html?trial='+scene,url).href});
     await until("document.querySelector('#company-dialog[data-screen=sample]')?.open");
+    await watchEffects();
     await snap('visit-'+scene);
     if(scene==='stars'){
       await action('browse-stars');
@@ -612,6 +655,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     }
     await action('sample');
     await until("document.querySelector('#arena').width>100");
+    if(!interfaceOnly){
+      const names=scene==='observer'?['memory-aim','memory-ray','observer-ray']:['star-room','bird-in','bird-out','star-pick'];
+      await until(`${JSON.stringify(names)}.every(n=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/'+n+'.wav')))`);
+      if(scene==='stars')await until("playedEffects.includes('star-room')");
+    }
     await advance(92);
     if(scene==='observer'){
       assert.equal(await value('boss-name'),'天球儀の観測者');
@@ -621,17 +669,24 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       }
     }else assert.ok(await evaluate("!!document.querySelector('.star-chamber')"));
     await snap('field-'+scene);
+    if(!interfaceOnly&&scene==='observer'){
+      await advance(110);
+      assert.ok(await evaluate("['memory-aim','memory-ray','observer-ray'].every(n=>playedEffects.includes(n))"));
+    }
     if(scene==='stars'){
       await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
       for(let i=0;i<30&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(50);
       assert.equal(await value('dialog-heading'),'星の遺物で再挑戦');
+      if(!interfaceOnly)assert.ok(await evaluate("['bird-in','bird-out'].every(n=>playedEffects.includes(n))"));
       await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
       await snap('star-retry-mobile');
       await evaluate("document.querySelector('[data-item]').click()");
       assert.equal(await value('room-name'),'青錆の振子廊');
+      if(!interfaceOnly)await until("playedEffects.includes('star-pick')");
       await rpc('Emulation.setDeviceMetricsOverride',desktop);
     }
-    await click('pause');await action('home');
+    await click('pause');await action('sounds');await action('back');
+    assert.equal(await value('dialog-heading'),'一時停止');await action('home');
     assert.equal(await evaluate("localStorage.getItem('afterbell.inheritance.v1')"),save);
   }
   await rpc('Page.navigate',{url:new URL('attacks.html',url).href});

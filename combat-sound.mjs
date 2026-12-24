@@ -1,6 +1,8 @@
+import {fieldClips,companyClips} from './content/field-sounds.mjs';
 // Clip gains are set against the loudest 60 ms of each recording. Keep space
 // for the music, guardian tells and the player's damage cue during group hits.
 const clips={
+  ...fieldClips,
   swing:{gain:.105,gap:75,end:.23},
   heavy:{gain:.115,gap:90,offset:.038,end:.33},
   'attack-ward':{gain:.85,gap:90,end:.36},
@@ -36,6 +38,10 @@ const clips={
 };
 const regular=['swing','heavy','dash','hit','hit-alt','heavy-hit','echo-hit','guard','hurt','kill','crosscut','projectile','relic'];
 
+export function clipURL(name){
+  if(Object.hasOwn(companyClips,name))return new URL('./assets/company/'+name+'.'+companyClips[name],import.meta.url);
+  return new URL('./assets/sfx/'+name+(Object.hasOwn(fieldClips,name)?'.wav':'.mp3'),import.meta.url);
+}
 export class CombatSounds {
   constructor(audio){
     this.audio=audio;
@@ -48,6 +54,7 @@ export class CombatSounds {
   }
   enter(room){
     this.stop();
+    this.rest=!!room?.rest;
     this.room=room&&!room.rest&&!(room.guardian&&room.tower==='heart')?room:null;
     this.alternate=false;
     this.prepareField();
@@ -64,7 +71,7 @@ export class CombatSounds {
   load(name){
     if(this.buffers.has(name))return this.buffers.get(name);
     if(this.loading.has(name))return this.loading.get(name);
-    const url=new URL('./assets/sfx/'+name+'.mp3',import.meta.url);
+    const url=clipURL(name);
     const request=fetch(url).then(response=>{
       if(!response.ok)throw Error('Missing sound '+name);
       return response.arrayBuffer();
@@ -75,33 +82,53 @@ export class CombatSounds {
     this.loading.set(name,request);
     return request;
   }
-  async preview(name){
-    if(!Object.hasOwn(clips,name)||!this.audio.enabled)return false;
+  async preview(name,finish){
+    const company=Object.hasOwn(companyClips,name);
+    if(!this.audio.enabled||(!company&&!Object.hasOwn(clips,name)))return false;
     this.stop();
     const generation=this.generation;
     this.audio.wake();
     const context=this.audio.context;
     if(!context)return false;
     if(context.state==='suspended')await context.resume();
-    const buffer=await this.load(name);
+    if(company)this.audio.prepare([name]);
+    const buffer=await (company?this.audio.samples.get(name):this.load(name));
     if(!buffer||generation!==this.generation||context.state!=='running')return false;
-    this.start(buffer,clips[name],clips[name].gain);
+    const clip=company?{gain:name.startsWith('tell-')?.44:.58}:clips[name];
+    this.start(buffer,clip,clip.gain,1,{finish});
     return true;
   }
-  stop(){
-    for(const {source,gain} of this.voices){
+  stopVoices(match){
+    for(const voice of this.voices){
+      if(!match(voice))continue;
+      const {source,gain}=voice;
+      this.voices.delete(voice);
       const now=this.audio.context.currentTime;
       gain.gain.cancelScheduledValues(now);
       gain.gain.setTargetAtTime(0,now,.006);
       source.stop(now+.025);
     }
-    this.voices.clear();
+  }
+  stop(){
+    this.stopVoices(()=>true);
     this.nextPlay.clear();
     this.quietUntil=0;
     this.generation++;
   }
-  // Only a phase start can precede loading on the first debug frame. Never
-  // play a delayed swing or hit, or carry a pending cue into a new attempt.
+  // Never wait on a timing-sensitive warning or impact. For a short entrance
+  // sound, a late buffer is only valid during the same unmuted visit.
+  field(name,info={}){
+    const clip=fieldClips[name];
+    if(!clip||!this.audio.enabled||!this.audio.context||(!this.room&&!(this.rest&&name==='star-pick')))return false;
+    if(this.play(name,!!info.echo,false,info))return true;
+    if(!clip.wait)return false;
+    const generation=this.generation,started=performance.now();
+    Promise.resolve(this.load(name)).then(buffer=>{
+      if(buffer&&this.generation===generation&&performance.now()-started<=clip.wait)
+        this.play(name,!!info.echo,false,info);
+    });
+    return true;
+  }
   phase(){
     if(!this.room?.guardian)return false;
     const name='phase-'+this.room.tower;
@@ -118,11 +145,12 @@ export class CombatSounds {
   duck(ms){
     this.quietUntil=Math.max(this.quietUntil,performance.now()+ms);
   }
-  play(name,echo=false,accent=false){
+  play(name,echo=false,accent=false,info={}){
     const {enabled,context}=this.audio;
-    if(!this.room||!enabled||context?.state!=='running'||!Object.hasOwn(clips,name))return false;
+    if(!enabled||context?.state!=='running'||!Object.hasOwn(clips,name))return false;
+    if(!this.room&&!(this.rest&&name==='star-pick'))return false;
     const now=performance.now();
-    const gate=echo?'echo:'+name:name;
+    const gate=info.owner!=null?name+':'+info.owner:echo?'echo:'+name:name;
     if(now<(this.nextPlay.get(gate)??0))return true;
     const variant=name==='hit'&&this.alternate&&this.buffers.has('hit-alt')?'hit-alt':name;
     const buffer=this.buffers.get(variant);
@@ -133,13 +161,13 @@ export class CombatSounds {
     if(name==='hit')this.alternate=!this.alternate;
     if(clip.alert)this.duck(270);
     const level=clip.gain*(echo ? .58 : 1)*(now<this.quietUntil&&!clip.alert ? .52 : 1);
-    this.start(buffer,clip,accent?level*1.16:level,accent?.91:1);
+    this.start(buffer,clip,accent?level*1.16:level,accent?.91:1,info);
     return true;
   }
-  start(buffer,clip,level,rate=1){
+  start(buffer,clip,level,rate=1,{pan=0,owner,finish,delay=0}={}){
     const {context,master}=this.audio;
     const source=context.createBufferSource(),gain=context.createGain();
-    const at=context.currentTime,offset=clip.offset??0;
+    const at=context.currentTime+delay,offset=clip.offset??0;
     const duration=(Math.min(clip.end??buffer.duration,buffer.duration)-offset)/rate;
     source.buffer=buffer;
     source.playbackRate.value=rate;
@@ -147,10 +175,15 @@ export class CombatSounds {
     gain.gain.linearRampToValueAtTime(level,at+.001);
     gain.gain.setValueAtTime(level,at+duration-.035);
     gain.gain.linearRampToValueAtTime(0,at+duration);
-    source.connect(gain);gain.connect(master);
-    const voice={source,gain};
+    const destination=this.audio.buses?.effects??master;
+    const stereo=pan&&context.createStereoPanner?context.createStereoPanner():null;
+    source.connect(gain);
+    if(stereo){
+      stereo.pan.value=pan;gain.connect(stereo);stereo.connect(destination);
+    }else gain.connect(destination);
+    const voice={source,gain,owner};
     this.voices.add(voice);
-    source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();};
+    source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();stereo?.disconnect();finish?.();};
     source.start(at,offset,duration*rate);
   }
 }

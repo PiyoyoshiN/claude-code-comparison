@@ -1,3 +1,4 @@
+import {soundLabels as sounds} from './sound-list.mjs';
 import {gear,gearIds,label} from './gear.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
@@ -16,17 +17,6 @@ export function settingsFor(search){
     power:finale?75:0,secondForm:form==='2',secondHalf:finale&&params.get('half')==='1',showFloor:false};
 }
 export const initialSettings=settingsFor(globalThis.location?.search);
-const sounds={
-  hit:'命中 Ⅰ','hit-alt':'命中 Ⅱ','heavy-hit':'強撃の命中','echo-hit':'残響の命中',
-  guard:'敵のガード','ward-hit':'護りの陣で防御',hurt:'被弾',kill:'敵の撃破',
-  swing:'剣士・通常攻撃',heavy:'剣士・強撃',
-  ...Object.fromEntries(Object.entries(ROLES).filter(([id])=>id!=='blade').map(([id,r])=>['attack-'+id,r.name+'・通常攻撃'])),
-  dash:'回避',crosscut:'交差斬り',projectile:'敵弾の発射',
-  'ally-down':'残響の離脱','ally-return':'魂灯からの復帰',relic:'遺物の装備',
-  blade:ROLES.blade.skill,ward:ROLES.ward.skill,chime:ROLES.chime.skill,weaver:ROLES.weaver.skill,
-  'phase-tower':'零時の番鐘・後半','phase-forge':'大歯車の番人・後半',
-  'phase-sky':'天球儀の観測者・後半','phase-tide':'満ち潮の巫女・後半','guardian-fall':'番人の撃破'
-};
 
 function gearFor(power,index){
   // Round cumulative totals so 75% of 26 points alternates 20, 19, 20, 19…

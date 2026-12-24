@@ -1,3 +1,5 @@
+import {visitSounds} from '../content/field-sounds.mjs';
+import {listeningRoom,bindListeningRoom} from './listening.mjs';
 import {icon} from '../art.mjs';
 import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
 import {CompanyAudio} from './sound.mjs';
@@ -38,6 +40,11 @@ try{
   sound=localStorage.getItem(soundKey)!=='off';
 }catch{/* Storage is optional. */}
 const audio=new CompanyAudio(sound);
+const levelsKey=soundKey+'.levels';
+try{
+  const levels=JSON.parse(localStorage.getItem(levelsKey));
+  for(const key of Object.keys(audio.levels))audio.setLevel(key,levels?.[key]);
+}catch{/* Keep the original balance. */}
 const cover=el('living-cover'),motion=el('cover-motion');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const portraitScreen=matchMedia('(orientation: portrait)');
@@ -91,6 +98,7 @@ function sceneCue(){
 }
 function prepareAudio(){
   const room=currentRoom(run);
+  audio.combat.prepare(visitSounds(battle));
   const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
   if(!trial&&!debug){
     cues.push('title','complete','unlock');
@@ -130,13 +138,13 @@ function dismiss(){
   if(dialog.open)dialog.close();
   screen='';resetInput();previous=performance.now();debt=0;
 }
-let returnToPause=false;
+let returnToPause=false,soundOrigin='',stopListening=null;
 function show(name,html){
   fieldInput(false);
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
   screen=name;resetInput();audio.setMusicPlaying(false);cover.pause();
-  const close=['journal','guide','roster','codex','start','help','map','pause','fresh','carry'].includes(name);
+  const close=['journal','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
   panel.innerHTML=html+(close?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
   if(!dialog.open)dialog.showModal();
@@ -167,7 +175,7 @@ function journal(){
   show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+titleList(earned,cleared)+
     (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics):'')+
     (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
-    actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+
+    actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','音量・試聴')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
 }
 function area(index){
@@ -280,7 +288,9 @@ function toggleLegacy(button){
 function beginLife(){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
   writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[run.role].skill+'。',run.company.at(-1));
-  if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
+  if(!entranceSound()){
+    if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
+  }
 }
 function playEnding(replay=false){
   show('epilogue','<h2 id="dialog-heading" hidden>星を眺める</h2>'+
@@ -332,7 +342,9 @@ function selectStar(item){
   panel.dataset.reward=item;
 }
 function acceptReward(item,star=null){
-  if(advanceRoom(run,item,star)){writeCheckpoint();enter();audio.play('pick');}
+  if(!advanceRoom(run,item,star))return;
+  writeCheckpoint();enter(undefined,undefined,!!star);
+  if(!entranceSound(!!star))audio.play('pick');
 }
 function showResult(){
   if(debug){
@@ -383,7 +395,13 @@ function showResult(){
       unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
   }
 }
-function enter(message,joinedBuild){
+function entranceSound(equippedStar=false){
+  if(battle.lord)return null;
+  if(equippedStar)return 'star-pick';
+  if(battle.perks.freezeTicks&&!battle.room.rest)return 'ice-lock';
+  return battle.encounter.stars?'star-room':null;
+}
+function enter(message,joinedBuild,equippedStar=false){
   awarded=[];
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   cover.pause();prepareCompanySprites();
@@ -412,6 +430,9 @@ function enter(message,joinedBuild){
     if(battle.lord.form===2)onEvent({type:'lord',form:2,cue:'awaken'});
     return;
   }
+  // Choose one entrance accent, even with several effects equipped.
+  const cue=entranceSound(equippedStar);
+  if(cue)audio.combat.field(cue);
   const rare=[battle.encounter.stars?'星降りの間':'',battle.encounter.bird?'金鈴鳥 出現':''].filter(Boolean).join('　／　');
   tell(rare||message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
 }
@@ -426,6 +447,7 @@ function startTrial(role='blade'){
   enter(ROLES[role].name+'を操作。'+(touchLayout.matches?'右下の星で':'Eで')+ROLES[role].skill+'。');
 }
 function inviteSample(){
+  if(!debug&&sample==='sounds'){listen();return;}
   if(debug||!['stars','observer'].includes(sample))return;
   const sky=sample==='observer';
   show('sample','<div class="return-scene '+(sky?'sky-sample':'star-sample')+'">'+
@@ -457,6 +479,7 @@ function pause(){
   if(active())openPause();
 }
 function openPause(){
+  audio.combat.stop();
   const tip=battle.lord?'<details class="duel-tip"><summary>時の奪還</summary><p>足元の予兆が金色に変わる瞬間、範囲内で回避すると反撃し、全員の固有技の待ち時間が1秒縮まります。</p></details>':'';
   if(debug){
     show('pause',heading('戦闘テスト','一時停止')+tip+actions(btn('back','戦闘に戻る','gold-action')+
@@ -468,9 +491,24 @@ function openPause(){
   show('pause',heading(trial?'試遊中':two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
     tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics):'')+
     copy(trial?'この一戦はいつでもやり直せます。':'中断すると、次はこの部屋の入口から再開します。')+
-    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('home','タイトルへ','plain-action')));
+    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','タイトルへ','plain-action')));
+}
+function listen(){
+  soundOrigin=screen;
+  show('sounds',heading('鐘守の手帳','音量・試聴')+listeningRoom(audio)+
+    actions(btn('back',soundOrigin==='pause'?'一時停止に戻る':soundOrigin==='journal'?'遠征記録へ':'タイトルへ','gold-action')));
+  stopListening=bindListeningRoom(panel,audio,()=>el('sound').click(),()=>{
+    try{localStorage.setItem(levelsKey,JSON.stringify(audio.levels));}catch{/* Session only. */}
+  });
 }
 function back(){
+  if(screen==='sounds'){
+    stopListening?.();stopListening=null;
+    if(soundOrigin==='pause')openPause();
+    else if(soundOrigin==='journal')journal();
+    else home();
+    return;
+  }
   if(screen==='sample'||(screen==='stars'&&trial)){home();return;}
   if(screen==='carry'||screen==='stars'){showResult();return;}
   if(returnToPause){openPause();return;}
@@ -518,15 +556,16 @@ function onEvent(e){
     showResult();return;
   }
   if(e.type==='goldwing'){
-    tell('金鈴鳥　追加報酬＋1',1550);audio.cue('title','pick');return;
+    tell('金鈴鳥　追加報酬＋1',1550);return;
   }
   if(e.type==='skill'){
     if(!battle.lord&&(!e.echo||(e.role!=='blade'&&performance.now()>=signalUntil)))tell((e.echo?ROLES[e.role].name+'の':'')+ROLES[e.role].skill,1050);
+    if(e.seal&&audio.combat.field('seal-echo',{echo:e.echo}))return;
     audio.cue(e.role,e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut',!!e.echo);return;
   }
   if(e.type==='guardianTell'){audio.cue('tell-'+e.tower,'bell');return;}
   if(e.type==='shard'){tell('時の欠片　全員の攻撃力＋'+e.count*15+'%',1100);return;}
-  if(e.type==='survive'){tell(e.role in ROLES?ROLES[e.role].name+'が食いしばった':'食いしばり',1000);return;}
+  if(e.type==='survive'){audio.combat.field('last-heart',{echo:e.echo});tell(e.role in ROLES?ROLES[e.role].name+'が食いしばった':'食いしばり',1000);return;}
   if(e.type==='allyDown'){
     if(e.sacrifice){tell(ROLES[e.role].name+'が離脱。次の部屋で復帰。');audio.play('ally-down');return;}
     audio.play('ally-down');
@@ -575,7 +614,6 @@ function frame(time){
     while(debt>=1000/HZ&&active()){
       debt-=1000/HZ;battle.tick(input());
       for(const event of battle.events)onEvent(event);
-      if(!suspended(battle.lord))audio.beat(battle.age,run.floor,battle.echoes.length);
       if(battle.age%3===0||battle.phase!=='active')renderHud(battle);
     }
     renderer.draw(battle);
@@ -585,11 +623,12 @@ function frame(time){
 }
 panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
+  if(target.closest('.listening'))return;
   audio.wake();const {role,item,action,preview}=target.dataset;
   if(action==='browse-stars'){trial=true;trialRelics();return;}
   if(action==='next-stars'){trialRelics(Number(panel.dataset.page)+1);return;}
   if(action==='sample'||(screen==='stars'&&trial&&item)){
-    trial=true;run=starTrial(sample,item);enter();return;
+    trial=true;run=starTrial(sample,item);enter(undefined,undefined,!!item);return;
   }
   if(screen==='epilogue'){endFilm();return;}
   if(screen==='journal'&&action==='replay'&&saved?.mastery===GUARDIAN_JOBS.length){playEnding(true);return;}
@@ -611,6 +650,7 @@ panel.addEventListener('click',event=>{
   }
   if(target.dataset.area!==undefined){area(Number(target.dataset.area));return;}
   if(action==='close'){back();return;}
+  if(action==='sounds'){listen();return;}
   if(action==='guide'){guide();return;}
   if(action==='help'){help();return;}
   if(action==='fresh'){fresh();return;}
@@ -646,7 +686,7 @@ panel.addEventListener('click',event=>{
 dialog.addEventListener('cancel',event=>{
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
-  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sample','sacrifice'].includes(screen))back();
+  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sample','sacrifice','sounds'].includes(screen))back();
 });
 el('route').onclick=e=>{
   const button=e.target.closest('[data-area]');
@@ -703,7 +743,7 @@ window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{resetInput();pause();});
 document.addEventListener('visibilitychange',()=>{
   if(film)audio.setMusicPlaying(!document.hidden);
-  if(document.hidden){cover.pause();resetInput();pause();}else autoCover();
+  if(document.hidden){stopListening?.();cover.pause();resetInput();pause();}else autoCover();
 });
 canvas.onpointerdown=e=>{
   if(!active()||e.pointerType==='touch'||e.button!==0)return;

@@ -99,8 +99,9 @@ test('the new direct-hit modifiers multiply, and a miss triggers neither damage 
   assert.equal(b.perks.interval(b.player),Math.round(b.stats.cooldown/1.2));
   hit(b);assert.equal(e.hp,400);e.major=true;hit(b,e,b.player,1);assert.equal(e.hp,340);
   const g=fight({gambit:1,decay:1});g.perks.rng=()=>.39;hit(g);
-  assert.equal(g.enemies[0].hp,500);assert.equal(g.perks.pending.length,0);
+  assert.equal(g.enemies[0].hp,500);assert.equal(g.perks.pending.length,0);assert.ok(g.events.some(e=>e.name==='whiff'));
   g.perks.rng=()=>.4;hit(g);assert.equal(g.enemies[0].hp,480);
+  assert.ok(g.events.some(e=>e.type==='hit'&&e.critical));
   const contact=fight({embrace:1});contact.enemies[0].x=176;hit(contact);assert.equal(contact.enemies[0].hp,470);
 });
 test('dash distance, aim lock, all-heavy attacks, double strikes, skill lock and time stop',()=>{
@@ -119,6 +120,7 @@ test('wounds shorten skill wait, boundary checks use origin, and rewind restores
   step(b,1);p.x-=24;step(b,2*HZ);p.skillCd=90;b.perks.rng=()=>.1;
   b.damageActor(p,1,{});assert.equal(p.x,old.x);assert.equal(p.hp,old.hp);
   assert.equal(p.skillCd,40);assert.ok(b.wounded);
+  assert.equal(b.events.filter(e=>e.name==='heart-rewind').length,1);
 });
 test('a skill imprint can fire once from its old position, and a twin skill does not chain',()=>{
   const b=fight({seal:1,twins:1},['ward']),p=b.player;
@@ -127,6 +129,7 @@ test('a skill imprint can fire once from its old position, and a twin skill does
   const before=b.enemies[0].hp;p.flags=FRAME.swing;b.act(p,false);
   assert.equal(p.seal,null);assert.ok(b.enemies[0].hp<before);
   assert.equal(b.events.filter(e=>e.type==='skill').length,3);
+  assert.equal(b.events.filter(e=>e.type==='skill'&&e.seal).length,1);
 });
 test('a mirror shares only current combat stats and releases them when the nearest ally falls',()=>{
   const b=fight({mirror:1},['archer','smith']),p=b.player,[a,s]=b.echoes;
@@ -143,6 +146,7 @@ test('eleventh swing replays ten old strikes, without multiplying damage in over
   p.x=110;e.x=192;const hp=e.hp;
   b.act(p,false);
   assert.equal(p.archive.length,0);assert.equal(b.waves.length,21);
+  assert.equal(b.events.filter(e=>e.name==='tenfold').length,1);
   assert.equal(hp-e.hp,p.base.power);
 });
 test('a piercing shot can damage an ally then continue through two enemies; wall impact and solitude apply separately',()=>{
@@ -154,6 +158,7 @@ test('a piercing shot can damage an ally then continue through two enemies; wall
   const wall=fight({wall:1,alone:1}),target=wall.enemies[0];
   wall.plan.props=[{x:214,y:150,r:6}];hit(wall);
   assert.equal(target.hp,480);assert.equal(target.stunned,HZ);
+  assert.equal(wall.events.filter(e=>e.name==='wall-slam').length,1);
   assert.equal(wall.perks.incoming(wall.player,10),7);
 });
 

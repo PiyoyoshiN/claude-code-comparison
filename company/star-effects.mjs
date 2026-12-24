@@ -50,6 +50,7 @@ export class StarEffects {
       p.archive.push({pose:{x,y,angle,role,slot},heavy,damage,stats:{...p.base}});
       return;
     }
+    this.b.event('fieldSound',{name:'tenfold',echo,x:p.x});
     const touched=new Set();
     for(const shot of p.archive){
       if(suspended(this.b.lord))break;
@@ -78,7 +79,7 @@ export class StarEffects {
     // Cast from the imprint without paying again or stamping a fresh imprint.
     if(castSkill(this.b,p,p.base,p!==this.b.player,seal)){
       this.b.effect('starBurst',seal.x,seal.y-6,40);
-      this.b.event('skill',{role:p.role,echo:p!==this.b.player});
+      this.b.event('skill',{role:p.role,echo:p!==this.b.player,seal:true,x:seal.x});
     }
   }
 
@@ -89,6 +90,7 @@ export class StarEffects {
     b.move(e,x*HZ,y*HZ,e.r);
     if(collision){
       e.stunned=Math.max(e.stunned,HZ);
+      b.event('fieldSound',{name:'wall-slam',x:e.x,echo:p!==b.player});
       this.perks.extra(e,p,5,p);
       b.effect('critSpark',e.x,e.y-5,14,{radius:10});
     }

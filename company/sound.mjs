@@ -1,9 +1,11 @@
+import {W} from '../content/math.mjs';
+import {companyClips} from '../content/field-sounds.mjs';
+import {clipURL} from '../combat-sound.mjs';
 import {BelfryAudio} from '../audio.mjs';
 import {GUARDIAN_JOBS} from './roles.mjs';
 import {LordSounds} from './lord-sound.mjs';
 
-const rewards=new Set(['title','complete','unlock']);
-const cues=new Set([...rewards,'answer','footsteps','lord-cues',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
+const cues=new Set([...Object.keys(companyClips),'lord-cues',...GUARDIAN_JOBS.flatMap(job=>[job.role,'tell-'+job.tower])]);
 export class CompanyAudio extends BelfryAudio {
   constructor(enabled){
     super(enabled);
@@ -27,6 +29,15 @@ export class CompanyAudio extends BelfryAudio {
   playEvent(event){
     const {type,role}=event;
     if(type==='lord'||type==='reclaim')return this.lord.play(event);
+    const mix=this.combat,pan=Number.isFinite(event.x)?Math.max(-.68,Math.min(.68,(event.x/W-.5)*1.55)):0;
+    if(type==='fieldSound')return mix.field(event.name,{pan,echo:event.echo,owner:event.owner});
+    if(type==='kill'&&event.kind==='memory'){
+      mix.stopVoices(voice=>voice.owner===event.id);
+      if(mix.field('memory-fall',{pan}))return;
+    }
+    if(type==='kill'&&event.kind==='goldwing'&&mix.field('bird-out',{pan}))return;
+    if(type==='enemyShot'&&event.kind==='observer'&&event.attack==='beam'&&mix.field('observer-ray',{pan}))return;
+    if(type==='hit'&&event.critical&&mix.field('critical',{pan,echo:event.echo}))return;
     if(role&&role!=='blade'&&(type==='swing'||type==='heavy')&&
       this.combat.play('attack-'+role,false,type==='heavy'))return;
     super.playEvent(event);
@@ -36,11 +47,11 @@ export class CompanyAudio extends BelfryAudio {
     this.combat.prepare(names);
     for(const name of names){
       if(!cues.has(name)||this.samples.has(name))continue;
-      const url=new URL('../assets/company/'+name+(rewards.has(name)?'.wav':'.mp3'),import.meta.url);
+      const url=Object.hasOwn(companyClips,name)?clipURL(name):new URL('../assets/company/'+name+'.mp3',import.meta.url);
       const request=fetch(url).then(async response=>{
         if(!response.ok)throw Error('Missing '+name);
         return this.context.decodeAudioData(await response.arrayBuffer());
-      }).catch(()=>null);
+      }).catch(()=>{this.samples.delete(name);return null;});
       this.samples.set(name,request);
     }
   }
@@ -58,11 +69,8 @@ export class CompanyAudio extends BelfryAudio {
       if(this.combat.generation!==generation)return;
       if(!this.enabled||this.context.state!=='running'||this.lastPlayed.get(name)!==now||performance.now()-now>650)return;
       if(!buffer){this.play(fallback,echo);return;}
-      const source=this.context.createBufferSource(),gain=this.context.createGain();
-      source.buffer=buffer;gain.gain.value=name.startsWith('tell-')?.44:echo?.39:.58;
-      source.connect(gain);gain.connect(this.master);
-      source.onended=()=>{source.disconnect();gain.disconnect();};
-      source.start(this.context.currentTime+delay);
+      const level=name.startsWith('tell-')?.44:echo?.39:.58;
+      this.combat.start(buffer,{},level,1,{delay});
     });
   }
 }

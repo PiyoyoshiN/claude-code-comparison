@@ -194,7 +194,7 @@ export class Battle {
   guarded(e, angle) {
     return shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1);
   }
-  strike(e, damage, echo, angle, heavy=false, role) {
+  strike(e, damage, echo, angle, heavy=false, role, critical=false) {
     if(this.guarded(e,angle)) {
       if(!e.hit)this.effect('ward',e.x,e.y-12,12);
       this.event('guard',{echo});
@@ -209,13 +209,13 @@ export class Battle {
       const major=e.major;
       this.effect('break',e.x,e.y-5,22,{echo, big:major, variant:e.variant});
       this.shake = Math.max(this.shake, major?7:2.2);
-      this.event('kill',{echo,major});
+      this.event('kill',{echo,major,kind:e.kind,id:e.id,x:e.x});
       if (this.stats.siphon && this.killsThisLife%4 === 0 && this.player.hp < this.stats.hp) {
         this.player.hp++; this.effect('heal',this.player.x,this.player.y,22); this.event('heal');
       }
     } else {
       if (!e.major) this.move(e, Math.cos(angle)*85, Math.sin(angle)*85,e.r);
-      this.event('hit',{echo,heavy});
+      this.event('hit',{echo,heavy,critical,x:e.x});
     }
   }
   hurt(damage,source) {
@@ -285,7 +285,7 @@ export class Battle {
       const spread=angry?3:2;
       for(let i=-spread;i<=spread;i++) this.fire(e,e.angle+i*.18,94,2.6);
     } else this.fire(e,e.angle,85+this.run.floor*4);
-    this.event('enemyShot');
+    this.event('enemyShot',{kind:e.kind,attack:e.attack,x:e.x});
   }
   specialEnemy(e) { return echoHunter(this,e) || copyEnemy(this,e); }
   meleeContact(e) {

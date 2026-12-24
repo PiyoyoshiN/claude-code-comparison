@@ -87,13 +87,16 @@ export class CompanyBattle extends Battle {
     const direct=hit.actor&&hit.kind!=='extra';
     if(direct){
       damage=this.perks.modify(e,damage,hit);
-      if(hit.miss)return;
+      if(hit.miss){
+        if(!echo)this.event('fieldSound',{name:'whiff',x:e.x});
+        return;
+      }
     }
     if(e===this.lord){
       if(e.form===2&&!e.erasureUsed&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
-    super.strike(e,damage,echo,angle,heavy,role);
+    super.strike(e,damage,echo,angle,heavy,role,hit.critical);
     if(!e.alive&&e.kind==='goldwing'){
       this.effect('starBurst',e.x,e.y-10,40);this.event('goldwing');
     }
@@ -133,6 +136,7 @@ export class CompanyBattle extends Battle {
     if(e.kind==='memory'){
       // Lock the endpoint when the tell starts. Moving the target cannot
       // steer the beam, and killing its caster cancels it.
+      this.event('fieldSound',{name:'memory-aim',x:e.x,owner:e.id});
       const distance=Math.max(1,dist(e,target)),reach=distance+32;
       e.starEnd={x:e.x+reach*Math.cos(e.angle),y:e.y+reach*Math.sin(e.angle)};
     }
@@ -142,6 +146,7 @@ export class CompanyBattle extends Battle {
     if(e.attack!=='starlight')return super.release(e);
     const end=e.starEnd,dx=end.x-e.x,dy=end.y-e.y;
     e.mode='recover';e.timer=e.recover;
+    this.event('fieldSound',{name:'memory-ray',x:e.x,owner:e.id});
     this.effect('starlight',e.x,e.y,14,{toX:end.x,toY:end.y});
     for(const p of this.party()){
       const t=Math.max(0,Math.min(1,((p.x-e.x)*dx+(p.y-e.y)*dy)/Math.max(1,dx*dx+dy*dy)));
@@ -187,7 +192,9 @@ export class CompanyBattle extends Battle {
       clockCue(this,e,43,{guardianId:e.id});this.event('enrage');
     }
     if(e===this.lord)return advanceLord(this,e);
+    const arriving=e.kind==='goldwing'&&e.mode==='portal';
     super.enemyStep(e);
+    if(arriving&&e.mode!=='portal')this.event('fieldSound',{name:'bird-in',x:e.x});
   }
   closestThreat(actor) {
     const {mark,markEnd,time}=this.perks;

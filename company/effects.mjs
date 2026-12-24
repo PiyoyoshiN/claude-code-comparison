@@ -210,12 +210,13 @@ export class GearEffects {
       p.x=old.x;p.y=old.y;p.hp=old.hp;
       if(p===this.b.player)this.b.finalHit=null;
       this.b.effect('starBurst',p.x,p.y-8,40);
+      this.b.event('fieldSound',{name:'heart-rewind',x:p.x,echo:p!==this.b.player});
     }
     if(!p.hp&&p.gear.survive&&!p.saved){
       p.hp=1;p.inv=2*HZ;p.saved=true;
       if(p===this.b.player)this.b.finalHit=null;
       this.b.effect('heal',p.x,p.y,25);
-      this.b.event('survive',{role:p.role});
+      this.b.event('survive',{role:p.role,echo:p!==this.b.player});
     }
     if(p.gear.reprisal)this.blast(p,p,34,p.base.power*.5,true,true);
   }
