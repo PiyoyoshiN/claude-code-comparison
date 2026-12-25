@@ -27,7 +27,12 @@ html:has(.playing){overscroll-behavior:none}
 #room-name{margin:0;letter-spacing:.05em;color:var(--paper);font:700 19px/1.45 var(--serif)}
 .field-tools{gap:8px;justify-content:flex-end}
 #members{border-right:1px solid var(--line);padding-right:14px;gap:7px}
-#pause{width:40px;min-height:38px;border:1px solid #59706b;color:var(--paper);font:bold 19px/1 var(--text)}
+#pause{display:inline-flex;align-items:center;justify-content:center;width:40px;min-height:38px;border:1px solid #59706b;color:var(--paper);font:bold 19px/1 var(--text)}
+#pause kbd{display:none}
+@media(min-width:941px){
+  #pause{width:65px;gap:6px}
+  #pause kbd{display:inline-block}
+}
 .company-stage{aspect-ratio:16/9;background:#0b171e}
 .foe-box,#boss,.battle-caption{position:absolute;pointer-events:none;text-shadow:0 1px 4px #000}
 .foe-box,#control-meter{position:absolute;top:11px;right:12px;padding:5px 10px;gap:7px;border:1px solid #8395848c;background:#09181ee8;pointer-events:none}
@@ -53,7 +58,6 @@ html:has(.playing){overscroll-behavior:none}
 }
 #companions span.erased{opacity:.22}
 #companions span.erased::after{content:""}
-.relic-choices .bonus-loot{color:var(--gold);margin-top:5px}
 #boss.lord{
   --brass:#efc27c;--flame:#ffc68a;top:6px;width:clamp(340px,45%,440px);padding:4px 10px 4px 5px;gap:9px;
   background:linear-gradient(100deg,#442131f5,#1b1319fa 24%,#190f17f5);border-color:#bc905d;

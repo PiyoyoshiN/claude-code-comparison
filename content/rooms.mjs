@@ -111,7 +111,7 @@ export function floorPlan(run,{room=roomFor(run),bird=false}={}) {
     const [px,py]=room.guardian&&i===0?(arena?.boss??[224,69]):pads[i%pads.length];
     const {x,y}=place(px,py,TYPES[kind].r+3);
     const at=original?(i<2&&!room.guardian?i*9:i*(room.guardian?98:48+run.floor*3)):(i<2?i*22:i*(room.guardian?120:85));
-    return {x,y,kind,at,id:i,variant:Math.floor(rng()*1000),elite:!original&&run.floor>=3&&!room.guardian&&i%3===2};
+    return {x,y,kind,at,id:i,variant:Math.floor(rng()*1000)};
   });
   const plates=original?platePairs[run.floor].map(([x,y])=>place(mirror?448-x:x,y,12)):[];
   return {arena,props:obstacles,spawns,plates};

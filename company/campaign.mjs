@@ -90,13 +90,15 @@ function locate(run) {
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
   run.stars=false;run.bird=false;run.flawless=false;
-  run.bonus=false;run.lucky=false;run.legacyOffer=false;locate(run);
+  run.bonus=false;run.lucky=false;run.legacyOffer=false;run.newJob=false;
+  locate(run);
 }
 export function expedition(seed,role='blade',mastery=0,position=0,reprise=false) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
   Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,flawless:false,
+    newJob:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
   equipLife(run,role);locate(run);
   return run;
@@ -119,7 +121,9 @@ export function settleRoom(battle) {
   run.stars=!!battle.encounter?.stars;
   run.bird=!!battle.enemies?.some(e=>e.kind==='goldwing'&&!e.alive);
   run.flawless=!!(run.relics.flawless&&!room.rest&&battle.wounded===false);
-  if(room.guardian)run.mastery=Math.max(run.mastery,GUARDIAN_JOBS.findIndex(x=>x.tower===room.tower)+1);
+  const job=room.guardian?GUARDIAN_JOBS.findIndex(x=>x.tower===room.tower)+1:0;
+  run.newJob=job>run.mastery;
+  if(run.newJob)run.mastery=job;
   run.bonus=false;
   if(!room.rest && !run.fallsHere){
     run.cleanRooms++;
@@ -175,19 +179,25 @@ export function starLoot(run){
   if(!run.stars||run.phase!=='reward')return [];
   return shuffled(starIds.filter(id=>!run.relics[id]),random(lootSeed(run)^0x234af19)).slice(0,3);
 }
-export function bonusLoot(run,item){
+export function lateReward(run){
   const room=currentRoom(run);
-  const late=room.tower==='heart'&&!room.guardian;
-  if((!late&&!run.bird&&!run.flawless)||!loot(run).includes(item))return [];
+  return room.tower==='heart'&&!room.guardian;
+}
+export function bonusLoot(run,item,star=null){
+  // Rooms 24–29 share one extra slot between regular, flawless and star loot.
+  // A defeated bird reserves a separate high-rarity slot in every region.
+  const late=lateReward(run);
+  const count=Number(!!run.bird)+(late?Number(!star):Number(!!run.flawless));
+  if(!count||!loot(run).includes(item))return [];
   const pool=availableGear(run).filter(id=>id!==item);
   const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
-  if(run.legacyOffer)return shuffled(pool,random(seed)).slice(0,2);
+  if(run.legacyOffer)return shuffled(pool,random(seed)).slice(0,count);
   const result=[],rng=random(seed);
   if(run.bird){
     const high=pool.filter(id=>!['N','R'].includes(gear[id].tier));
     result.push(...drawGear(high.length?high:pool,1,rng));
   }
-  return result.concat(drawGear(pool.filter(id=>!result.includes(id)),(late?2:0)+Number(!!run.flawless),rng));
+  return result.concat(drawGear(pool.filter(id=>!result.includes(id)),count-result.length,rng));
 }
 export function advanceRoom(run,item,star=null) {
   if(run.phase!=='reward')return false;
@@ -198,7 +208,7 @@ export function advanceRoom(run,item,star=null) {
   const previous=lifeStats(run).hp;
   if(skip)run.skips++;
   else if(options.length){
-    for(const id of [item,...bonusLoot(run,item)])run.relics[id]=(run.relics[id]||0)+1;
+    for(const id of [item,...bonusLoot(run,item,star)])run.relics[id]=(run.relics[id]||0)+1;
   }
   if(star)run.relics[star]=1;
   const after=lifeStats(run).hp;
@@ -250,7 +260,8 @@ export function readExpedition(raw) {
     run.stars=seen.stars&&r.stars===true;run.bird=seen.bird&&r.bird===true;
     run.flawless=!!run.relics.flawless&&!currentRoom(run).rest&&r.flawless===true;
   }
-  // A pending pre-expansion choice keeps the original seeded item order and bundle.
+  run.newJob=(run.phase==='reward'||run.phase==='won')&&currentRoom(run).guardian&&r.newJob!==false&&mastery===reached;
+  // Preserve the seeded options on pending pre-expansion rewards.
   run.legacyOffer=run.phase==='reward'&&r.legacyOffer!==false&&Object.keys(run.relics).every(id=>originalIds.includes(id));
   locate(run);return run;
 }

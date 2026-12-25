@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {angleTo,dist,HZ} from '../content/math.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {expedition,recordLife,advanceRoom,loot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {expedition,recordLife,advanceRoom,loot,starLoot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {inDanger,suspended} from '../company/lord.mjs';
 import {movement} from './campaign-inputs.mjs';
 
@@ -60,7 +60,10 @@ export function rehearseCompany({reprise=false}={}){
     wins.add(run.position);
     if(run.phase==='reward'){
       const options=loot(run),item=['heart','barrier','doubleDash','edge','tempo','spine','split'].find(id=>options.includes(id))||options[0]||'rest';
-      const n=run.position;assert.ok(advanceRoom(run,item));assert.equal(advanceRoom(run,item),false);assert.equal(run.position,n+1);
+      // Take a star without a drawback when offered, including the late-game swap.
+      const stars=starLoot(run);
+      const star=['archive','twins','mirror','rewind','seal','pain','wall','still'].find(id=>stars.includes(id));
+      const n=run.position;assert.ok(advanceRoom(run,item,star));assert.equal(advanceRoom(run,item),false);assert.equal(run.position,n+1);
     }
   }
   assert.equal(run.phase,'won');

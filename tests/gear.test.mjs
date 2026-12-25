@@ -61,14 +61,14 @@ test('tier odds apply per slot, including lucky offers and a nearly empty pool',
   assert.deepEqual(drawGear(['vessel'],3,random(123)),['vessel']);
 });
 
-test('legacy pending reward preserves its original order and bundle until the next room',()=>{
+test('legacy pending reward keeps its three choices and first bonus under the new limit',()=>{
   const r=expedition(171,'blade',4,23);
   r.phase='reward';delete r.legacyOffer;
   const save=restore(r),seed=r.seed^Math.imul(24,785347);
   const options=shuffled(originalIds,random(seed)).slice(0,3);
   assert.deepEqual(loot(save),options);
   const chosen=options[0],bundle=shuffled(originalIds.filter(x=>x!==chosen),
-    random(seed^Math.imul(originalIds.indexOf(chosen)+1,0x85ebca6b))).slice(0,2);
+    random(seed^Math.imul(originalIds.indexOf(chosen)+1,0x85ebca6b))).slice(0,1);
   assert.deepEqual(bonusLoot(save,chosen),bundle);
   assert.ok(advanceRoom(save,chosen));assert.equal(restore(save).legacyOffer,false);
   assert.deepEqual(Object.keys(save.relics),[chosen,...bundle]);

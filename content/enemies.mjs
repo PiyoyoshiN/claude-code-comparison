@@ -40,10 +40,10 @@ TYPES.mite.name='錆虫';TYPES.guard.name='鐘楼の衛兵';TYPES.seer.name='灯
 export const repriseHp=(run,hp,major)=>run.reprise?Math.ceil(hp*(major?3:1.5)):hp;
 
 // The co-op campaign's difficulty index tracks the number of prior guardian clears.
-const companyBossHp={axle:228,observer:292,priestess:372,lord:560};
+const companyBossHp={boss:188,axle:264,observer:360,priestess:480,lord:560};
 
 export function scaleEnemy(spawn,run) {
-  const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(spawn.elite?.22:0)+(run.inverse?.35:0);
+  const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(run.inverse?.35:0);
   let hp=Math.round((type.hp+(type.major?0:run.floor))*scaling);
   if(run.route==='company'){
     const bossHp=companyBossHp[spawn.kind];

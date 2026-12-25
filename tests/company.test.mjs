@@ -110,6 +110,10 @@ test('every guardian unlocks a future role without transferring the current equi
     const fight={run:r,phase:'active',player:{hp:1},stats:lifeStats(r)};
     assert.equal(settleRoom(fight),false);assert.equal(r.mastery,i);
     fight.phase='clear';assert.ok(settleRoom(fight));assert.equal(r.mastery,i+1);
+    assert.ok(restore(r).newJob);
+    const replay=expedition(45,'blade',i+1,room.index);
+    assert.ok(settleRoom({...fight,run:replay}));
+    assert.equal(restore(replay).newJob,false);
     const role=GUARDIAN_JOBS[i].role;
     assert.ok(availableRoles(r.mastery).includes(role));
     const loaded=restore(r);
@@ -125,6 +129,19 @@ test('every guardian unlocks a future role without transferring the current equi
       assert.equal(r.phase,'won');
       assert.equal(expedition(46,role,restore(r).mastery).role,'conductor');
     }
+  }
+});
+
+test('only the first four guardians are tougher and ordinary waves have no elite variants',()=>{
+  const hp=[188,264,360,480,13500];
+  for(const [i,r] of ROOMS.filter(room=>room.guardian).entries()){
+    const b=new CompanyBattle(expedition(247,'blade',5,r.index));
+    assert.equal(b.enemies.find(e=>e.major).maxHp,hp[i]);
+  }
+  for(const room of ROOMS.filter(r=>!r.guardian&&!r.rest)){
+    const b=new CompanyBattle(expedition(247,'blade',5,room.index));
+    for(const e of b.enemies)assert.ok(!Object.hasOwn(e,'elite'));
+    if(room.index===8)assert.deepEqual(b.enemies.filter(e=>e.kind==='cog').map(e=>e.hp),[16,16]);
   }
 });
 

@@ -329,6 +329,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('pause');await action('home');assert.equal((await stored()).role,'weaver');
   await click('sound');
   await setSave(withCompanions(),watchSprites);
+  for(const [code,key,windowsVirtualKeyCode] of [['KeyP','p',80],['Escape','Escape',27]]){
+    const press=(type,autoRepeat=false)=>rpc('Input.dispatchKeyEvent',{type,code,key,windowsVirtualKeyCode,autoRepeat});
+    await press('keyDown');await press('keyDown',true);await press('keyUp');
+    assert.equal(await value('dialog-heading'),'一時停止');
+    await press('keyDown');await press('keyDown',true);await press('keyUp');
+    assert.ok(await evaluate("!document.querySelector('#company-dialog').open&&document.activeElement.id==='arena'"));
+  }
   assert.equal(await value('control-value'),'0%');
   await advance(90);assert.equal(await value('allies'),'2 / 2人');
   assert.equal(await evaluate("document.querySelectorAll('#hp .heart-unit').length===Number(document.getElementById('hp').getAttribute('aria-valuemax'))"),true);
@@ -414,7 +421,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await chooseItem();
   assert.equal((await stored()).position,2);assert.equal((await stored()).relics[stars[0]],1);
   assert.equal(Object.keys((await stored()).relics).length,3);
-  // The eighth room is a rest stop. Fall in the next fight and resume the
+  // The eighth room should go directly from its preview to a settled rest stop.
+  await setSave({...expedition(1729,'blade',1,6),phase:'reward',hp:1});
+  assert.match(await value('panel'),/次は休息.*炉端の鐘/);
+  await chooseItem();
+  const rested=await stored();
+  assert.equal(rested.position,7);assert.equal(rested.phase,'reward');
+  assert.equal(rested.hp,lifeStats(rested).hp);
+  assert.match(await value('panel'),/体力が全回復した/);
+  assert.ok(await evaluate("!document.body.classList.contains('playing')"));
+  await snap('rest-stop');
+  await rpc('Page.reload');await until(isReady);await depart();await advance(5);
+  assert.equal(await value('dialog-heading'),'休息の鐘が鳴った');
+  assert.deepEqual(await stored(),rested);
+  await chooseItem();assert.equal((await stored()).position,8);
+  // Fall in the next fight and resume the
   // class picker after a reload, checking both the map and actual spawn.
   const forge=expedition(1729,'blade',1,8);
   forge.relics={reach:2,tempo:1};forge.hp=1;
@@ -489,6 +510,31 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('back');await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')"));
 
+  // Even a flawless clear with a goldwing and a star leaves just three slots.
+  const chamber={...expedition(78,'blade',5,23),phase:'reward',stars:true,bird:true,flawless:true,relics:{flawless:1}};
+  await setSave(chamber);
+  assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),3);
+  assert.match(await value('panel'),/星を見送る場合/);
+  assert.doesNotMatch(await value('panel'),/無傷 ＋1/);
+  assert.match(await value('panel'),/最大3個/);
+  await snap('late-offer');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
+  await snap('late-mobile');
+  await chooseItem();
+  await snap('late-star-mobile');
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  assert.match(await value('panel'),/星を見送る　／　/);
+  const starChoice=await evaluate("document.querySelector('[data-item]').dataset.item");
+  await chooseItem();
+  const picked=await stored();
+  assert.equal(picked.relics[starChoice],1);
+  assert.equal(Object.values(picked.relics).reduce((s,n)=>s+n,0),4);
+  await setSave(chamber);await chooseItem();await afterEntry(action('leave-star'));
+  const skipped=await stored();
+  assert.equal(Object.values(skipped.relics).reduce((s,n)=>s+n,0),4);
+  assert.equal(skipped.relics[starChoice],undefined);
+
   await setSave({...expedition(253,'blade',4,28),phase:'reward',relics:{bank:1}});
   await afterEntry(action('skip'));assert.equal((await stored()).skips,1);
   assert.deepEqual((await stored()).relics,{bank:1});
@@ -496,7 +542,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('.bonus-loot').length"),3);
   assert.doesNotMatch(await value('panel'),/第二形態|残響消去|一騎打ち/);
   await chooseItem();
-  assert.equal(Object.keys((await stored()).relics).length,3);
+  assert.equal(Object.keys((await stored()).relics).length,2);
   assert.equal((await stored()).position,29);
   // Observe the image actually drawn to the scenery layer after resuming each room.
   await rpc('Page.addScriptToEvaluateOnNewDocument',{source:`{
@@ -643,7 +689,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await advance(221);
   assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
   if(!interfaceOnly)await until("[.695,.84].every(d=>audioStarts.some(a=>Math.abs(a.duration-d)<.001))");
-  assert.match(await value('panel'),/逆時計 解放/);
+  assert.match(await value('panel'),/ハード 解放/);
   assert.deepEqual((await stored()).company,finale.save.company);
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
@@ -669,7 +715,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal((await stored()).reprise,true);
-  await rpc('Page.reload');await until(isReady);await depart();assert.match(await value('region'),/逆時計/);
+  await rpc('Page.reload');await until(isReady);await depart();assert.match(await value('region'),/ハード/);
   assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   const snapshot=await stored();
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});

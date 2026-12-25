@@ -22,7 +22,8 @@ test('legacy clears unlock the ending and recover titles only once, with the fin
   const ids=earnedTitles(null,first);
   assert.equal(ids.length,titles.length-1);
   assert.deepEqual(earnedTitles([...ids,'tower','<b>'],start()),ids);
-  assert.doesNotMatch(titleList([],false),/逆時計/);
+  assert.doesNotMatch(titleList([],false),/ハード/);
+  assert.match(titleList(ids,true),/ハードで全30室を踏破する/);
   assert.doesNotMatch(titleList(ids,true),/逆さに響く鐘/);
   assert.equal(titleNotice([],ids.length),'');
   const second=start(29);second.phase='won';
@@ -83,7 +84,7 @@ test('reprise cannot carry hits past either scripted phase gate',()=>{
   for(let t=0;t<.2*HZ;t++)b.perks.step();
   assert.equal(e.mode,'erase');assert.equal(e.hp,e.maxHp/2);assert.equal(b.perks.pending.length,0);
 });
-test('a full reverse-clock run is winnable and completes the collection',()=>{
+test('a full hard mode run is winnable and completes the collection',()=>{
   const {run,wins}=rehearseCompany({reprise:true});
   assert.equal(wins,30);assert.equal(run.reprise,true);
   assert.equal(earnedTitles([],run).length,titles.length);

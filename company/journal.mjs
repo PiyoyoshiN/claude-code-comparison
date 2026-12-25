@@ -45,7 +45,11 @@ export function gearPreview(owned,id){
   return FAMILIES[family]+'の揃い　'+(count+(owned[id]?0:1))+' / 3種';
 }
 export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
-export function rewardCard(owned,id,extra){
+function extraItem(id){
+  const {tier,name,desc}=gear[id];
+  return '<span>'+badge(tier)+label(id)+(name?'　'+desc:'')+'</span>';
+}
+export function rewardCard(owned,id,extra,fallback){
   const {tier,name,desc,icon,max}=gear[id],level=owned[id]||0;
   const progress=max===1?'':level?'Lv.'+level+' → '+(level+1):'Lv.1 / '+max;
   return '<button class="choice-btn" data-item="'+id+'" data-tier="'+tier+'">'+
@@ -54,8 +58,8 @@ export function rewardCard(owned,id,extra){
     '<strong class="'+(name?'named':'plain')+'">'+label(id)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
     '<small class="set-info">'+gearPreview(owned,id)+'</small>'+
-    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(x=>
-      '<span>'+badge(gear[x].tier)+label(x)+(gear[x].name?'　'+gear[x].desc:'')+'</span>').join('')+'</small>':'')+
+    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(extraItem).join('')+'</small>':'')+
+    (fallback?'<small class="bonus-loot star-alternative">星を見送る場合'+extraItem(fallback)+'</small>':'')+
     '</span></button>';
 }
 

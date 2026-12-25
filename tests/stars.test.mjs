@@ -58,6 +58,44 @@ test('star choice is optional, can be declined and cannot duplicate or reroll no
   assert.equal(advanceRoom(r,item,options[0]),false);assert.equal(r.relics[options[0]],1);
   assert.deepEqual(resume(r).relics,r.relics);assert.ok(!r.stars&&!r.bird);
 });
+test('rooms 24–29 cap the entire reward, including stars and flawless clears, in both modes',()=>{
+  const seeds=[78,41,119,56,13,126]; // Each chamber has a goldwing, which may survive.
+  for(const [i,seed] of seeds.entries())for(const hard of [false,true]){
+    for(const kill of [false,true])for(const wounded of [false,true]){
+      const run=expedition(seed,'blade',5,23+i,hard);
+      run.relics={flawless:1};run.hp=2;
+      const b=new CompanyBattle(run);
+      b.wounded=wounded;
+      b.enemies.find(e=>e.kind==='goldwing').alive=!kill;
+      const saved=resume(finish(b)),options=loot(saved),stars=starLoot(saved);
+      assert.equal(saved.hp,2);assert.equal(saved.bird,kill);assert.equal(saved.flawless,!wounded);
+      assert.equal(options.length,3);assert.equal(stars.length,3);
+      for(const item of options){
+        const preview=bonusLoot(saved,item);
+        assert.equal(preview.length,kill?2:1);
+        if(kill)assert.ok(['SR','SSR','UR'].includes(gear[preview[0]].tier));
+        for(const star of [null,...stars]){
+          const copy=resume(saved),awards=star?[item,...preview.slice(0,-1),star]:[item,...preview];
+          assert.ok(advanceRoom(copy,item,star));
+          assert.equal(new Set(awards).size,kill?3:2);
+          assert.deepEqual(copy.relics,{flawless:1,...Object.fromEntries(awards.map(id=>[id,1]))});
+          assert.equal(copy.position,24+i);
+        }
+      }
+    }
+  }
+});
+test('earlier chambers still stack bird, flawless and star rewards independently',()=>{
+  const run=expedition(35,'blade',5,1);
+  run.relics={flawless:1};
+  const b=new CompanyBattle(run);
+  b.enemies.find(e=>e.kind==='goldwing').alive=false;b.wounded=false;
+  const r=resume(finish(b)),item=loot(r)[0],star=starLoot(r)[0];
+  assert.equal(bonusLoot(r,item,star).length,2);
+  assert.ok(advanceRoom(r,item,star));
+  assert.equal(r.relics[star],1);
+  assert.equal(Object.keys(r.relics).length,5);
+});
 test('an unwounded keeper gets another drop, a healed wound still counts and automatic healing is lost',()=>{
   for(const wounded of [false,true]){
     const b=fight({flawless:1});

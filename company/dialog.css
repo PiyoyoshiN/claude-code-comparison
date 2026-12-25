@@ -74,6 +74,8 @@
 .relic-choices strong{font-size:18px;line-height:1.5;color:var(--tier)}
 .relic-choices strong.plain{font:600 16px/1.55 var(--text);color:var(--paper)}
 .relic-choices .set-info{margin-top:auto;padding:10px 0 0;color:#ade3d8;border-top:1px solid #34474a;font-size:12px}
+.relic-choices .bonus-loot{color:var(--gold);margin-top:3px}
+.relic-choices .star-alternative{color:#e6cafd;border-left:2px solid #ab89cb;padding:5px 8px;background:#45335255}
 .bonus-loot span{display:block;color:#dce5e3;font-size:12px;margin-top:4px}
 .bonus-loot .rarity{font-size:10px}
 .gear-filters{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
@@ -100,7 +102,6 @@
 .unlock-banner>div{max-width:67%;padding:12px 0}
 .unlock-banner .portrait{width:110px;min-height:118px;align-self:stretch}
 .unlock-banner strong,.unlock-banner small,.unlock-banner em{display:block}
-.unlock-banner p{margin:4px 0 8px;color:#e8ece2;font-size:13px}
 .unlock-banner .glass-action{min-height:34px;padding:5px 10px;font-size:13px}
 .return-scene{display:flex;flex-direction:column;justify-content:flex-end;min-height:184px;margin:0 0 15px;padding:17px;background:linear-gradient(0deg,#071011ed,transparent 90%),url('../assets/company/ending.webp') center 43%/cover}
 .return-scene #dialog-heading{margin:0}
@@ -112,6 +113,7 @@
 .area-tabs{display:flex;margin-bottom:12px;gap:3px}.area-tabs button{font-size:13px;flex:1;padding:9px 0;color:#c4d2d1;background:#0c171c}
 .area-tabs button[aria-pressed=true]{color:#101b1f;background:var(--gold)}
 .atlas-banner{display:flex;flex-direction:column;justify-content:end;min-height:158px;padding:16px}
+.atlas-banner #dialog-heading{margin-bottom:4px}
 .atlas-banner h3{margin:3px 0;font:700 23px var(--serif)}.atlas-banner span{font-size:13px;color:#f8dfab}
 .room-list{margin:8px 0;padding:0;list-style:none}
 .room-list li{display:flex;align-items:center;gap:14px;font-size:14px;border-bottom:1px solid #374749;padding:8px 12px}
@@ -160,11 +162,23 @@
   .relic-choices strong{font-size:16px}
   .relic-choices strong.plain{font-size:14px}
   .relic-choices small{font-size:12px}
+  /* Keep the art beside the main choice. Give its bundled effects the whole row. */
+  #panel .relic-choices .choice-btn:has(.bonus-loot){
+    display:grid;grid-template-columns:46px minmax(0,1fr);gap:3px 10px;padding:10px 12px;
+  }
+  .choice-btn:has(.bonus-loot) .reward-art{grid-area:1/1/3/2}
+  .choice-btn:has(.bonus-loot) .reward-body{display:contents}
+  .choice-btn:has(.bonus-loot) .reward-body>small{grid-column:1/-1}
+  .relic-choices .bonus-loot{margin-top:1px}
+  .bonus-loot span:first-child{display:inline;margin-left:6px}
+  .bonus-loot .rarity{vertical-align:1px}
+  .relic-choices .star-alternative{padding:4px 6px}
+  .star-prize{margin:8px 0;padding:6px 10px;font-size:13px}
   .relic-choices .set-info{padding-top:4px}
   .reward-body{gap:4px}
   .reward-meta{margin-bottom:0}
   .unlock-banner{gap:10px}.unlock-banner .portrait{width:64px}.unlock-banner>div{max-width:76%}
-  .unlock-banner p{font-size:12px}.unlock-banner strong{font-size:18px}
+  .unlock-banner strong{font-size:18px}
   .atlas-banner{min-height:108px}.atlas-banner h3{font-size:18px}
   .record-grid{gap:6px}.record-grid dd{font-size:17px}.record-grid dt{font-size:11px}
   .debug-switches{font-size:13px}

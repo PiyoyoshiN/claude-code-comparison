@@ -289,11 +289,10 @@ function creature(c,e,t,run,reduced) {
     c.beginPath();c.arc(x,y-4,e.r+4,-Math.PI/2,-Math.PI/2+TAU*feeding);
     c.strokeStyle=e.ink;c.lineWidth=1.5;c.stroke();
   }
-  if(e.elite&&art)diamond(c,x,y-height-6,2.5,e.ink||gold);
   if(e.kind==='smith'&&art){
     c.beginPath();c.arc(x,y-6,10,e.angle-.95,e.angle+.95);c.strokeStyle=e.ink;c.lineWidth=2;c.stroke();
   }
-  if(e.ink&&!art){diamond(c,x,y-sp.height-2,e.elite?3:1.7,e.ink);
+  if(e.ink&&!art){
     if(e.kind==='cog')gear(c,x,y-5,5.5,t*.09,e.ink);
     if(e.kind==='reader'){oval(c,x,y-sp.height+2,7,2,e.ink,false,.8);diamond(c,x+face*8,y-9,2,e.ink);}
     if(e.kind==='eater'||e.kind==='greater'){const reach=e.kind==='greater'?11:8;for(const s of [-1,1])crescent(c,x+reach*s*.65,y-7,s<0?Math.PI:0,reach*.7,1.4,2.3,e.ink);}

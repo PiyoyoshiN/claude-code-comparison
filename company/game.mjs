@@ -14,7 +14,7 @@ import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
-import {renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear} from './journal.mjs';
+import {scene,renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
@@ -22,7 +22,7 @@ import {companySets,label} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
-  loot,advanceRoom,readExpedition,retryPosition,bonusLoot,starLoot} from './campaign.mjs';
+  loot,advanceRoom,readExpedition,retryPosition,bonusLoot,starLoot,lateReward} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
@@ -144,11 +144,12 @@ function dismiss(){
   screen='';resetInput();previous=performance.now();debt=0;
 }
 let returnToPause=false,soundOrigin='',stopListening=null;
+const resting=()=>screen==='reward'&&battle?.room.rest;
 function show(name,html){
   fieldInput(false);
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
-  screen=name;resetInput();audio.setMusicPlaying(false);cover.pause();
+  screen=name;resetInput();audio.setMusicPlaying(resting()&&!document.hidden);cover.pause();
   const close=['journal','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
   panel.innerHTML=html+(close?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
@@ -172,7 +173,7 @@ function home(){
   el('fresh').hidden=!resume;
   if(saved){
     const room=saved.phase==='inherit'?ROOMS[retryPosition(saved)]:currentRoom(saved);
-    el('saved-note').textContent=(saved.reprise?'逆時計　':'')+(resume?two(room.index+1)+'室　'+room.name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放');
+    el('saved-note').textContent=(saved.reprise?'ハード　':'')+(resume?two(room.index+1)+'室　'+room.name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放');
   }
 }
 function journal(){
@@ -239,8 +240,8 @@ function roleChoices(mastery){
 }
 function chooseFirst(){
   const option=saved?.mastery===GUARDIAN_JOBS.length?
-    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>逆時計</strong><span>一行の直撃が0.2秒後にもう一度響く。敵の体力は1.5倍、番人は3倍。</span></label>':'';
-  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'最初はひとり。倒れた鐘守は、装備と技を引き継いだ仲間になります。')+
+    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>通常敵の体力は1.5倍、番人は3倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
+  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
     option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
 function codex(){
@@ -255,9 +256,10 @@ function codex(){
     '<div class="codex-grid">'+cards+'</div>'+actions(btn('home','タイトルへ','plain-action')));
 }
 function unlockBanner(run){
+  if(!run.newJob)return '';
   const room=currentRoom(run),job=GUARDIAN_JOBS.find(j=>j.tower===room.tower),r=ROLES[job.role];
   return '<div class="unlock-banner" style="--ink:'+r.color+';--guardian-art:url('+roleArt(room.tower==='heart'?'lord-2':'guardian-'+room.tower)+')">'+portrait(job.role)+'<div><small>'+job.boss+'の継承職</small>'+
-    '<strong>'+r.name+'</strong><p>'+r.skill+'　'+r.ability+'</p>'+
+    '<strong>'+r.name+'</strong>'+
     '<em>'+(run.phase==='won'?'次の遠征から':'次の命から')+(room.tower==='tower'?'　／　能力図鑑 解放':'')+'</em></div></div>';
 }
 
@@ -291,7 +293,7 @@ function toggleLegacy(button){
 async function beginLife(){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
   writeCheckpoint();
-  const started=await enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[run.role].skill+'。',run.company.at(-1));
+  const started=await enter(!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'',run.company.at(-1));
   if(started&&!entranceSound()){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
@@ -330,12 +332,17 @@ function announceTitles(){
   if(unlock)audio.cue('unlock','pick');
   audio.cue(earned.length===titles.length?'complete':'title','bell',false,unlock?.4:0);
 }
+function rewardExtras(item,stars){
+  const all=bonusLoot(run,item);
+  const fixed=stars.length?bonusLoot(run,item,stars[0]):all;
+  return {fixed,fallback:all[fixed.length]};
+}
 function selectStar(item){
-  const chosen=item==='rest'?'':label(item)+'を獲得　／　';
+  const options=starLoot(run);
+  const {fallback}=rewardExtras(item,options);
   show('stars',heading('星降りの間','星の遺物をひとつ')+
-    copy(chosen+'追加の遺物は見送っても構いません。')+
-    '<div class="choices relic-choices">'+starLoot(run).map(id=>rewardCard(run.relics,id,[])).join('')+'</div>'+
-    actions(btn('back','選び直す','plain-action')+btn('leave-star','星の遺物を見送る')));
+    '<div class="choices relic-choices">'+options.map(id=>rewardCard(run.relics,id,[])).join('')+'</div>'+
+    actions(btn('back','選び直す','plain-action')+btn('leave-star',fallback?'星を見送る　／　'+label(fallback):'星の遺物を見送る')));
   panel.dataset.reward=item;
 }
 async function acceptReward(item,star=null){
@@ -361,20 +368,29 @@ function showResult(){
       notice+buildCard(last,lifeName(run.company.length))+copy(note+' 次の鐘守は第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から出発します。')+
       roleChoices(run.mastery)+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='reward'){
-    const room=currentRoom(run),options=loot(run);
-    const choices=options.map(id=>rewardCard(run.relics,id,bonusLoot(run,id))).join('')||btn('rest','次の部屋へ','gold-action');
+    const room=currentRoom(run),next=ROOMS[run.position+1],options=loot(run),stars=starLoot(run);
+    const choices=options.map(id=>{
+      const {fixed,fallback}=rewardExtras(id,stars);
+      return rewardCard(run.relics,id,fixed,fallback);
+    }).join('')||btn('rest','次の部屋へ','gold-action');
     const skip=run.relics.bank&&options.length?btn('skip','報酬を見送る　全能力＋12%（累計＋'+(run.skips+1)*12+'%）'):'';
-    show('reward',heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':'区画を踏破した')+
-      notice+(room.guardian?unlockBanner(run):'')+
-      (run.bird||run.flawless||starLoot(run).length?'<p class="star-prize">'+
-        [run.bird?'金鈴鳥　追加報酬＋1':'',run.flawless?'無傷　追加報酬＋1':'',starLoot(run).length?'星降り　このあと星の遺物を選択':''].filter(Boolean).join('　／　')+'</p>':'')+
-      copy((options.length?roleName(run)+'の遺物を選択　／　':'')+'次の部屋　'+ROOMS[run.position+1].name)+
-      (run.bonus?'<p class="inherit-note">無倒で3室踏破　この命の最大体力 +1</p>':'')+
-      (run.lucky?'<p class="inherit-note">貪欲な砂時計　SR以上の出現率が2倍</p>':'')+
+    const title=heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':options.length?'遺物を選ぶ':'区画を踏破した');
+    const late=lateReward(run);
+    const perks=[];
+    if(run.bird)perks.push(late?'金鈴鳥撃破':'金鈴鳥 ＋1');
+    if(run.flawless&&!late)perks.push('無傷 ＋1');
+    if(late&&(stars.length||run.bird))perks.push((stars.length?'星の遺物も含めて':'')+'最大'+(run.bird?3:2)+'個');
+    if(stars.length&&!late)perks.push('このあと星の遺物を選択');
+    if(run.lucky)perks.push('SR以上の確率が2倍');
+    show('reward',(room.rest?'<div class="atlas-banner landscape" style="'+scene(room.tower)+'">'+title+'<span>体力が全回復した</span></div>':title)+
+      notice+unlockBanner(run)+
+      (perks.length?'<p class="star-prize">'+perks.join('　／　')+'</p>':'')+
+      (next.rest||next.guardian?copy((next.rest?'次は休息　／　':'次は番人　／　')+next.name):'')+
+      (run.bonus?'<p class="inherit-note">3室踏破　最大体力＋1</p>':'')+
       '<div class="choices relic-choices">'+choices+'</div>'+actions(skip+btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
-    show('won','<div class="return-scene">'+heading((run.reprise?'逆時計　':'')+'全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
-      notice+(awarded.includes('heart')?'<p class="reprise-unlocked">逆時計 解放　／　次の遠征から選択可</p>':'')+
+    show('won','<div class="return-scene">'+heading((run.reprise?'ハード　':'')+'全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
+      notice+(awarded.includes('heart')?'<p class="reprise-unlocked">ハード 解放　／　次の遠征から選択可</p>':'')+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
         (run.company.length?'帰還した残響は '+run.company.length+'人。仲間の手で '+run.echoKills+'体を倒しました。':'一度も倒れず、ひとりで帰還しました。'))+
       unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
@@ -388,7 +404,7 @@ function entranceSound(equippedStar=false){
 }
 async function enter(message,joinedBuild,equippedStar=false){
   awarded=[];cover.pause();
-  if(run.phase==='battle')audio.wake();
+  if(run.phase==='battle'||currentRoom(run).rest)audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
   if(battle.echoes.length)prepareLanternArt();
@@ -417,11 +433,22 @@ async function enter(message,joinedBuild,equippedStar=false){
   const tools=document.querySelector('.field-tools');
   tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
   if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
-  el('region').textContent=(debug?'戦闘テスト':(run.reprise?'逆時計・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
+  el('region').textContent=(debug?'戦闘テスト':(run.reprise?'ハード・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=run.relics.double?'固有技封印':role.skill;
   el('field').classList.toggle('star-chamber',battle.encounter.stars);
   el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
-  el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
+  signalUntil=0;el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
+  // Resolve the empty room with the usual clear event before enabling input.
+  // A resumed reward is already settled, so it only needs its scene and music.
+  if(room.rest&&!debug){
+    audio.beginFloor(sceneCue(),room);
+    if(run.phase==='battle'){
+      if(equippedStar)audio.combat.field('star-pick');
+      battle.tick();
+      for(const event of battle.events)onEvent(event);
+    }else showResult();
+    return false;
+  }
   if(run.phase!=='battle'){showResult();return false;}
   window.scrollTo(0,0);fieldInput(true);
   audio.beginFloor(sceneCue(),room);prepareAudio();
@@ -435,7 +462,7 @@ async function enter(message,joinedBuild,equippedStar=false){
   const cue=entranceSound(equippedStar);
   if(cue)audio.combat.field(cue);
   const rare=[battle.encounter.stars?'星降りの間':'',battle.encounter.bird?'金鈴鳥 出現':''].filter(Boolean).join('　／　');
-  tell(rare||message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
+  if(rare||message)tell(rare||message);
   return true;
 }
 function depart(){
@@ -454,12 +481,12 @@ function help(){
     '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Z長押しで自動照準。左クリック長押しで狙い撃ち。</dd>'+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
-    '<dt>一時停止</dt><dd>Esc・P ／ Ⅱ</dd></dl>'+
+    '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
     copy('遺物はN・R・SR・SSR・URの5段階。NとRには効果を直接表示します。会心は通常の2倍。仲間全体に働く同じ遺物は、出撃した中で最も高いランクが有効です。')+
-    copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。第24〜29室では報酬を一度に最大3つ受け取れます。')+
+    copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
-    copy('各地域に1室だけ「星降りの間」があり、通常報酬のあとで星の遺物を選べます。金鈴鳥を倒すと追加の遺物が手に入ります。')+
+    copy('星降りの間では星の遺物も選べます。第24〜29室は星・無傷の分も含めて計2個まで。金鈴鳥を倒した部屋だけ計3個まで。')+
     copy('残響は戦闘終了時に生き残った部屋が2室増えるごとに回避が上達します。隊員手帳で確認できます。')+
     copy('番人を倒すと次の命から新しい職を選べます。解放した職は次の遠征にも残ります。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
@@ -480,8 +507,7 @@ function openPause(){
     .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
     tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics):'')+
-    copy('中断すると、次はこの部屋の入口から再開します。')+
-    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','タイトルへ','plain-action')));
+    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','中断してタイトルへ','plain-action')));
 }
 function listen(){
   soundOrigin=screen;
@@ -543,11 +569,9 @@ function onEvent(e){
     else audio.play(e.type==='clear'?'bell':'rewind');
     showResult();return;
   }
-  if(e.type==='goldwing'){
-    tell('金鈴鳥　追加報酬＋1',1550);return;
-  }
+  if(e.type==='goldwing')return;
   if(e.type==='skill'){
-    if(!battle.lord&&(!e.echo||(e.role!=='blade'&&performance.now()>=signalUntil)))tell((e.echo?ROLES[e.role].name+'の':'')+ROLES[e.role].skill,1050);
+    if(!battle.lord&&!e.echo)tell(ROLES[e.role].skill,1050);
     if(e.seal&&audio.combat.field('seal-echo',{echo:e.echo}))return;
     audio.cue(e.role,e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut',!!e.echo);return;
   }
@@ -706,12 +730,20 @@ el('sound').onclick=()=>{
 };
 const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyZ','Space','KeyK','KeyE','KeyX']);
 window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||dialog.open)return;
+  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert)return;
+  if((e.code==='KeyP'||e.code==='Escape')&&(screen==='pause'||active())){
+    e.preventDefault();
+    if(!e.repeat){
+      if(screen==='pause')back();
+      else openPause();
+    }
+    return;
+  }
+  if(dialog.open)return;
   if(!active()){
     if(e.code==='Enter'&&!e.repeat&&!e.target.closest?.('button,a')&&!landing.hidden){e.preventDefault();depart();}return;
   }
   if(e.code==='KeyF'&&run.relics.sacrifice){e.preventDefault();if(!e.repeat)chooseSacrifice();return;}
-  if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();if(!e.repeat)pause();return;}
   if(!gameKeys.has(e.code)||e.target.closest?.('button,a'))return;
   e.preventDefault();
   if(!e.repeat&&!keys.has(e.code)){
@@ -724,7 +756,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{resetInput();pause();});
 document.addEventListener('visibilitychange',()=>{
-  if(film)audio.setMusicPlaying(!document.hidden);
+  if(film||resting())audio.setMusicPlaying(!document.hidden);
   if(document.hidden){stopListening?.();cover.pause();resetInput();pause();}else autoCover();
 });
 canvas.onpointerdown=e=>{

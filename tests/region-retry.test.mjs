@@ -37,7 +37,7 @@ test('a new life restarts its own region and leaves the fallen build at the orig
   }
 });
 
-test('six heart rooms rebuild a fresh life by 18 relic ranks and two vigor, with repeatable previews',()=>{
+test('six heart rooms rebuild a fresh life by 12 relic ranks and two vigor, with repeatable previews',()=>{
   let run=expedition(27182,'ward',4,29);
   const offers=new Set();
   for(let lap=0;lap<3;lap++){
@@ -48,8 +48,8 @@ test('six heart rooms rebuild a fresh life by 18 relic ranks and two vigor, with
       clear(run);
       const options=loot(run),item=options[0],bundle=[item,...bonusLoot(run,item)];
       if(room===23)offers.add(bundle.join(','));
-      assert.equal(new Set(bundle).size,3);
-      assert.ok(options.every(id=>bonusLoot(run,id).length===2));
+      assert.equal(new Set(bundle).size,2);
+      assert.ok(options.every(id=>bonusLoot(run,id).length===1));
       const copy=reload(run);
       assert.deepEqual(loot(copy),options);
       assert.deepEqual(bonusLoot(copy,item),bundle.slice(1));
@@ -63,10 +63,10 @@ test('six heart rooms rebuild a fresh life by 18 relic ranks and two vigor, with
       run=copy;
     }
     assert.equal(run.position,29);assert.equal(run.vigor,2);
-    assert.equal(lifeLevel(run)-1,20);
+    assert.equal(lifeLevel(run)-1,14);
   }
   assert.ok(offers.size>1);
-  assert.ok(run.company.slice(1).every(echo=>echo.origin===29&&lifeLevel(echo)===21));
+  assert.ok(run.company.slice(1).every(echo=>echo.origin===29&&lifeLevel(echo)===15));
 });
 
 test('bonus relics only appear before the final guardian and respect remaining rank limits',()=>{

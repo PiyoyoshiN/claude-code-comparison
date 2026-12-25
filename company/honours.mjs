@@ -7,7 +7,7 @@ export const titles=[
   ...GUARDIAN_JOBS.map(({tower,boss},i)=>({
     id:tower,name:guardianNames[i],task:boss+'を倒す',earned:r=>r.mastery>i
   })),
-  {id:'reprise',name:'逆さに響く鐘',task:'逆時計で全30室を踏破する',earned:r=>r.reprise&&r.phase==='won'}
+  {id:'reprise',name:'逆さに響く鐘',task:'ハードで全30室を踏破する',earned:r=>r.reprise&&r.phase==='won'}
 ];
 
 // Older checkpoints already carry proof of guardian clears, first falls and
