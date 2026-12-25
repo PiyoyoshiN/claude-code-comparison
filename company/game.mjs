@@ -9,7 +9,8 @@ import {createEpilogue,END_SECONDS} from './epilogue.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
 import {prepareLordArt} from './lord-art.mjs';
-import {suspended} from './lord.mjs';
+import {suspended,lordArena} from './lord.mjs';
+import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
@@ -26,6 +27,7 @@ import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
+const shell=document.querySelector('.company-shell');
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
 let debugSettings=debug?.initialSettings;
@@ -38,6 +40,10 @@ try{
   }
   sound=localStorage.getItem(soundKey)!=='off';
 }catch{/* Storage is optional. */}
+// Start the shared sprites and just the floor most likely to be entered.
+prepareCompanySprites();
+const first=saved&&saved.phase!=='won'?currentRoom(saved):ROOMS[0];
+renderer.prepareRoom(first.foes[0]==='lord'?lordArena:arenaFor(first),first.tower);
 const audio=new CompanyAudio(sound);
 const levelsKey=soundKey+'.levels';
 try{
@@ -66,7 +72,7 @@ cover.addEventListener('ended',()=>{cover.classList.remove('visible');motion.tex
 cover.addEventListener('error',()=>{cover.classList.remove('visible');motion.hidden=true;});
 motion.onclick=()=>{triedCover=true;if(cover.paused)playCover();else cover.pause();};
 reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)cover.pause();});
-let run=null,battle=null,screen='',previous=0,debt=0,signalUntil=0;
+let run=null,battle=null,screen='',previous=0,debt=0,signalUntil=0,pauseOnEntry=false;
 const keys=new Set(),buttonPointers={attack:new Set(),dash:new Set(),skill:new Set()};
 let stickId=null,joyX=0,joyY=0,mouseId=null,mousePoint=null,attackEdge=false,dashEdge=false,skillEdge=false;
 const two=n=>String(n).padStart(2,'0');
@@ -77,7 +83,7 @@ const copy=text=>'<p class="panel-copy">'+text+'</p>';
 const actions=html=>'<div class="panel-actions">'+html+'</div>';
 const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
-const active=()=>battle&&run.phase==='battle'&&!dialog.open&&!field.hidden;
+const active=()=>battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
 function writeCheckpoint(){
   if(debug)return;
   saved=readExpedition({version:1,run});
@@ -282,10 +288,11 @@ function toggleLegacy(button){
   start.textContent=count?'継承して出発':'継承せず出発';
 }
 
-function beginLife(){
+async function beginLife(){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
-  writeCheckpoint();enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[run.role].skill+'。',run.company.at(-1));
-  if(!entranceSound()){
+  writeCheckpoint();
+  const started=await enter(run.company.length?'残響 '+fieldCompany(run).length+'人と再出発':hint+ROLES[run.role].skill+'。',run.company.at(-1));
+  if(started&&!entranceSound()){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
 }
@@ -331,10 +338,11 @@ function selectStar(item){
     actions(btn('back','選び直す','plain-action')+btn('leave-star','星の遺物を見送る')));
   panel.dataset.reward=item;
 }
-function acceptReward(item,star=null){
+async function acceptReward(item,star=null){
   if(!advanceRoom(run,item,star))return;
-  writeCheckpoint();enter(undefined,undefined,!!star);
-  if(!entranceSound(!!star))audio.play('pick');
+  writeCheckpoint();
+  const started=await enter(undefined,undefined,!!star);
+  if(started&&!entranceSound(!!star))audio.play('pick');
 }
 function showResult(){
   if(debug){
@@ -378,12 +386,9 @@ function entranceSound(equippedStar=false){
   if(battle.perks.freezeTicks&&!battle.room.rest)return 'ice-lock';
   return battle.encounter.stars?'star-room':null;
 }
-function enter(message,joinedBuild,equippedStar=false){
-  awarded=[];
-  dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
-  cover.pause();prepareCompanySprites();
-  const tools=document.querySelector('.field-tools');
-  tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
+async function enter(message,joinedBuild,equippedStar=false){
+  awarded=[];cover.pause();
+  if(run.phase==='battle')audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
   if(battle.echoes.length)prepareLanternArt();
@@ -391,29 +396,50 @@ function enter(message,joinedBuild,equippedStar=false){
   if(joined)battle.markReturn(joined.actor);
   const room=currentRoom(run),role=ROLES[run.role];
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
-  if(battle.lord)prepareLordArt(battle);
-  else if(room.guardian)el('boss-face').src=roleArt('guardian-'+room.tower);
+  const images=[prepareCompanySprites()];
+  if(battle.lord)images.push(prepareLordArt(battle));
+  if(battle.encounter.bird||[...battle.party()].some(p=>p.gear.rewind||p.gear.seal))prepareStars();
+
+  // Keep the previous screen until the first complete frame. Reward and class
+  // choices are already checkpointed, so don't accept a second choice here.
+  pauseOnEntry=document.hidden;
+  shell.inert=panel.inert=true;
+  field.setAttribute('aria-busy','true');
+  const ready=await renderer.prepareBattle(battle,images);
+  shell.inert=panel.inert=false;
+  field.removeAttribute('aria-busy');
+  if(!ready){
+    home();
+    if(!debug)el('saved-note').textContent+='　画像を読み込めませんでした。もう一度再開してください。';
+    return false;
+  }
+  dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
+  const tools=document.querySelector('.field-tools');
+  tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
+  if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(debug?'戦闘テスト':(run.reprise?'逆時計・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=run.relics.double?'固有技封印':role.skill;
   el('field').classList.toggle('star-chamber',battle.encounter.stars);
-  if(battle.encounter.bird||[...battle.party()].some(p=>p.gear.rewind||p.gear.seal))prepareStars();
   el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
   el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
-  if(run.phase!=='battle'){showResult();return;}
+  if(run.phase!=='battle'){showResult();return false;}
   window.scrollTo(0,0);fieldInput(true);
-  audio.wake();audio.beginFloor(sceneCue(),room);prepareAudio();
+  audio.beginFloor(sceneCue(),room);prepareAudio();
   canvas.focus({preventScroll:true});
+  if(pauseOnEntry){openPause();return false;}
   if(battle.lord){
     if(battle.lord.form===2)onEvent({type:'lord',form:2,cue:'awaken'});
-    return;
+    return true;
   }
   // Choose one entrance accent, even with several effects equipped.
   const cue=entranceSound(equippedStar);
   if(cue)audio.combat.field(cue);
   const rare=[battle.encounter.stars?'星降りの間':'',battle.encounter.bird?'金鈴鳥 出現':''].filter(Boolean).join('　／　');
   tell(rare||message||(room.rest?'休息の鐘で、一行の体力が戻る。':room.guardian?'番人が待ち受けている。':room.name));
+  return true;
 }
 function depart(){
+  if(shell.inert)return;
   if(debug){openDebug();return;}
   if(saved&&saved.phase!=='won'){run=readExpedition({version:1,run:saved});enter();return;}
   chooseFirst();
@@ -439,7 +465,8 @@ function help(){
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
 function pause(){
-  if(active())openPause();
+  if(shell.inert)pauseOnEntry=true;
+  else if(active())openPause();
 }
 function openPause(){
   audio.combat.stop();
@@ -583,6 +610,7 @@ function frame(time){
   requestAnimationFrame(frame);
 }
 panel.addEventListener('click',event=>{
+  if(shell.inert)return;
   const target=event.target.closest('button');if(!target)return;
   if(target.closest('.listening'))return;
   audio.wake();const {role,item,action}=target.dataset;
@@ -637,6 +665,7 @@ panel.addEventListener('click',event=>{
   if(action==='roster')roster();
 });
 dialog.addEventListener('cancel',event=>{
+  if(shell.inert){event.preventDefault();return;}
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
   event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();

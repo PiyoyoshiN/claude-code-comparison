@@ -70,16 +70,24 @@ function loadSprites() {
     sprites[k]=bitmap(rows,pal);
     sprites[k+'Flash']=bitmap(rows,pal.map((c,i)=>i?'#fff2db':''));
   }
-  const sheet=new Image();
-  sheet.onload=()=>{
-    const flash=document.createElement('canvas');
-    flash.width=sheet.width;flash.height=sheet.height;
-    const ctx=flash.getContext('2d');
-    ctx.drawImage(sheet,0,0);ctx.globalCompositeOperation='source-in';
-    ctx.fillStyle='#fff2db';ctx.fillRect(0,0,sheet.width,sheet.height);
-    foeSheet=sheet;foeFlash=flash;
-  };
-  sheet.src=FOE_SHEET;
+}
+
+function foeImage(){
+  if(!foeSheet||(foeSheet.complete&&!foeSheet.naturalWidth)){
+    foeSheet=new Image();
+    foeSheet.src=FOE_SHEET;
+    foeFlash=null;
+  }
+  return foeSheet;
+}
+
+function prepareFoeFlash(sheet){
+  const flash=document.createElement('canvas');
+  flash.width=sheet.width;flash.height=sheet.height;
+  const ctx=flash.getContext('2d');
+  ctx.drawImage(sheet,0,0);ctx.globalCompositeOperation='source-in';
+  ctx.fillStyle='#fff2db';ctx.fillRect(0,0,sheet.width,sheet.height);
+  foeFlash=flash;
 }
 
 function line(c,x1,y1,x2,y2,color,width=1) {
@@ -172,13 +180,13 @@ function fighter(c,p,t,echo,appearance=1,iframes=0,reduced=false) {
       line(c,x-Math.cos(p.angle)*d,y-6+j,x-Math.cos(p.angle)*(d+6),y-6+j,echo?'#68cbb0aa':'#ecca8caa',1);
     }
   }
-  if(p.role&&drawCrewSprite(c,p,t,face,echo,reduced)){
-    companyIndicators(c,p,x,y,echo,35);
+  if(p.role){
+    drawCrewSprite(c,p,t,face,echo,reduced);
+    companyIndicators(c,p,x,y,echo);
     if(!echo&&iframes>35)diamond(c,x,y-37,1.4,color);
     c.restore();return;
   }
-  const hasBlade=!p.role||p.role==='blade';
-  if (hasBlade&&Math.sin(p.angle)<-.2) blade(c,x+face*4,y-7,p.angle,echo);
+  if (Math.sin(p.angle)<-.2) blade(c,x+face*4,y-7,p.angle,echo);
   c.save();c.translate(x,y+bob);c.scale(face,1);
   const sprite=sprites[echo?'echo':'hero'];
   c.drawImage(sprite,-8,-sprite.height+1);
@@ -186,43 +194,12 @@ function fighter(c,p,t,echo,appearance=1,iframes=0,reduced=false) {
     poly(c,[[-5,-12],[-9,-11],[-14,-13+Math.round(Math.sin(t*.38)*1.8)],[-10,-8],[-5,-10]],echo?'#73d8c0':'#d66b34');
   }
   c.restore();
-  if (hasBlade&&Math.sin(p.angle)>=-.2) blade(c,x+face*4,y-7+bob,p.angle,echo);
-  if(p.role)companyEquipment(c,p,x,y+bob,face,echo);
+  if (Math.sin(p.angle)>=-.2) blade(c,x+face*4,y-7+bob,p.angle,echo);
   if (!echo && iframes>35) diamond(c,x,y-24,1.4,color);
   c.restore();
 }
-function companyEquipment(c,p,x,y,face,echo) {
-  const color=ROLES[p.role].color;
-  c.save();c.translate(x,y);c.scale(face,1);
-  if(p.role==='ward'){
-    poly(c,[[2,-14],[7,-16],[11,-13],[10,-7],[6,-3],[2,-7]],'#234d48');
-    poly(c,[[3,-13],[7,-15],[10,-13],[9,-8],[6,-5],[3,-8]],color);
-    line(c,6,-13,6,-7,'#348879',1.5);
-  }else if(p.role==='chime'){
-    line(c,7,-1,10,-22,'#cbad85',1.6);diamond(c,10,-23,3,color);
-    oval(c,10,-23,5,5,color,false,.8);
-  }else if(p.role==='weaver'){
-    line(c,5,-3,10,-22,'#859ca4',1.8);oval(c,10,-22,5,5,color,false,1.5);
-    line(c,10,-22,10,-26,light,1);line(c,10,-22,13,-21,light,1);
-  }else if(p.role==='smith'){
-    line(c,3,-3,10,-19,'#cca777',2.5);
-    poly(c,[[3,-20],[8,-23],[16,-19],[14,-14],[9,-14],[3,-17]],'#975c45');
-    line(c,4,-20,13,-16,color,2);
-  }else if(p.role==='archer'){
-    c.beginPath();c.moveTo(5,-23);c.quadraticCurveTo(21,-12,5,-2);c.strokeStyle=color;c.lineWidth=2;c.stroke();
-    line(c,5,-23,7,-12,pale,.8);line(c,7,-12,5,-2,pale,.8);line(c,5,-12,16,-13,color,1.1);
-  }else if(p.role==='tide'){
-    line(c,1,0,14,-23,'#94b8b1',1.8);poly(c,[[10,-20],[16,-28],[15,-19],[12,-17]],color);
-  }else if(p.role==='conductor'){
-    line(c,3,-7,14,-21,color,1.6);diamond(c,14,-21,2.3,light);
-    line(c,-7,-9,-11,-13,'#ede2aa',1.5);
-  }else{
-    line(c,-7,-9,-13,-17,color,2);line(c,-11,-16,-14,-13,'#9c7c54',1.8);
-  }
-  c.restore();
-  companyIndicators(c,p,x,y,echo,28);
-}
-function companyIndicators(c,p,x,y,echo,height){
+function companyIndicators(c,p,x,y,echo){
+  const height=35;
   const color=ROLES[p.role].color;
   if(p.ward>0){
     oval(c,x,y-2,29,20,'#73ffd51b',true);oval(c,x,y-2,29,20,color,false,.9);
@@ -297,7 +274,7 @@ function creature(c,e,t,run,reduced) {
   const b=reduced?0:e.kind==='seer' ? Math.round(Math.sin((t+e.variant)*.1)*1.4)-2 :
     e.mode==='hunt' ? Math.round(Math.sin((t+e.id)*.42)) : 0;
   const sp=sprites[(e.sprite||e.kind)+(e.hit>2?'Flash':'')];
-  const art=foeSheet&&FIELD_GUIDE[e.kind];
+  const art=foeFlash&&FIELD_GUIDE[e.kind];
   const height=art?art.height:sp.height;
   const feeding=e.consume>0?e.consume/consumeTicks(e.kind,run.relics):0;
   oval(c,x,y+1,e.r+1.5,e.r*.36,'#02080baa',true);
@@ -465,18 +442,73 @@ function effects(c,f,reduced=false,opacity=1) {
   c.restore();
 }
 
+// Dimensions alone can be available before a paintable frame. Wait for load
+// and allow the browser to decode off the drawing path when supported.
+async function readyImage(image,signal){
+  if(!image.complete)await new Promise(resolve=>{
+    image.addEventListener('load',resolve,{signal});
+    image.addEventListener('error',resolve,{signal});
+  });
+  if(!image.naturalWidth)return false;
+  if(image.decode)await image.decode().catch(()=>{});
+  return image.complete&&image.naturalWidth>0;
+}
+
+function roomKey(arena,tower){
+  return arena?.backdrop??(arena?'rooms/'+arena.image:tower);
+}
+
+function backdrop(rooms,region){
+  let image=rooms.get(region);
+  if(!image||(image.complete&&!image.naturalWidth)){
+    image=new Image();
+    image.src='./assets/'+(region==='tower'?'arena':region)+'.jpg';
+    rooms.set(region,image);
+  }
+  return image;
+}
+
 export class Renderer {
   constructor(canvas) {
     this.canvas=canvas;canvas.width=W*2;canvas.height=H*2;
     this.c=canvas.getContext('2d',{alpha:false});
-    this.room=new Image();this.room.src='./assets/arena.jpg';
-    this.rooms=new Map([['tower',this.room]]);
+    this.rooms=new Map();
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     this.reduced=motion.matches;
     motion.addEventListener('change',e=>{this.reduced=e.matches;});
     this.scenery=null;this.floorKey=''; this.viewX=0;this.viewWidth=W;this.cameraRoom=null;
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
     loadSprites();
+    foeImage();
+  }
+  prepareRoom(arena,tower){
+    return backdrop(this.rooms,roomKey(arena,tower));
+  }
+  async prepareBattle(b,images){
+    const required=[...images,this.prepareRoom(b.plan.arena,b.run.tower)];
+    const useFoes=b.enemies.some(e=>!e.major&&FIELD_GUIDE[e.kind]);
+    if(useFoes)required.push(foeImage());
+    const controller=new AbortController();
+    let timer;
+    try{
+      const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),15000);});
+      const loaded=Promise.all(required.map(image=>readyImage(image,controller.signal)));
+      const results=await Promise.race([loaded,timeout]);
+      if(!results){
+        // Do not reuse a hung request when the same checkpoint is reopened.
+        for(const image of required)if(!image.complete)image.removeAttribute('src');
+        return false;
+      }
+      if(!results.every(Boolean))return false;
+      if(useFoes&&!foeFlash)prepareFoeFlash(foeSheet);
+      this.cameraRoom=null;
+      return true;
+    }catch{
+      return false;
+    }finally{
+      controller.abort();
+      clearTimeout(timer);
+    }
   }
   resize() {
     const width=this.canvas.clientWidth,height=this.canvas.clientHeight;
@@ -507,9 +539,8 @@ export class Renderer {
   }
   background(b) {
     const arena=b.plan.arena;
-    const region=arena?.backdrop??(arena?'rooms/'+arena.image:b.run.tower);
-    if(!this.rooms.has(region)){const backdrop=new Image();backdrop.src='./assets/'+region+'.jpg';this.rooms.set(region,backdrop);}
-    const roomImage=this.rooms.get(region);
+    const region=roomKey(arena,b.run.tower);
+    const roomImage=backdrop(this.rooms,region);
     // JPEG dimensions can arrive before the floor is drawable. Rebuild the
     // layer once the complete image replaces the temporary floor.
     const ready=roomImage.complete&&roomImage.naturalWidth>0;

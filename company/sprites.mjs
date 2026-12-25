@@ -9,10 +9,11 @@ const cellWidth=192,cellHeight=112,baseline=105;
 let atlas;
 
 export function prepareCompanySprites(){
-  if(atlas)return;
-  prepareAttackArt();
+  if(atlas&&(!atlas.complete||atlas.naturalWidth))return atlas;
+  if(!atlas)prepareAttackArt();
   atlas=new Image();
   atlas.src=new URL('../assets/company/battle-atlas.webp',import.meta.url);
+  return atlas;
 }
 
 function paint(c,row,pose,x,y,face,scale,flash=false){

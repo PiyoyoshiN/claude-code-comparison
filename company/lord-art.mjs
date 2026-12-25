@@ -11,11 +11,12 @@ export function prepareLordArt(battle){
     const portrait=new Image();portrait.src=roleArt(actor.role);
     portraits.set(actor.role,portrait);
   }
-  if(atlas)return;
+  if(atlas&&(!atlas.complete||atlas.naturalWidth))return atlas;
   atlas=new Image();eclipse=new Image();hourglass=new Image();
   hourglass.src=new URL('../assets/company/stolen-time.png',import.meta.url);
   atlas.src=new URL('../assets/company/lord.webp',import.meta.url);
   eclipse.src=new URL('../assets/company/eclipse.webp',import.meta.url);
+  return atlas;
 }
 
 function line(c,x,y,u,v,ink,width=1){
