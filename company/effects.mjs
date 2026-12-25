@@ -25,11 +25,10 @@ export class GearEffects {
     for(const build of [b.run,...b.echoes.map(g=>g.build)]){
       for(const [id,n] of Object.entries(build.relics))team[id]=Math.max(n,team[id]||0);
     }
-    this.freezeTicks=HZ*((team.freeze?2:0)+(team.still?1:0));
+    this.freezeTicks=team.freeze?2*HZ:0;
     for(const p of b.party()){
       const echo=p!==b.player,build=echo?b.echoes[p.slot].build:b.run;
       p.gear=build.relics;
-      if(p.gear.rewind)p.past=[{x:p.x,y:p.y,hp:p.hp,at:0}];
       p.base=echo?{...build.stats}:b.stats;
       p.factor=1+.12*(build.skips||0);
       p.theft=[];p.hits=0;p.chain=0;p.drainCount=echo?0:b.run.drainCount||0;
@@ -80,7 +79,7 @@ export class GearEffects {
     if(e.breachedUntil>this.time)mul*=1.15;
     if(p.gear.execute&&e.hp<=.3*e.maxHp)mul*=1.35;
     if(p.gear.giant)mul*=5;
-    if(p.gear.alone)mul*=1+.25*Math.max(0,2-living(b).length);
+    if(p.gear.alone&&!liveEcho(b))mul*=1.5;
     if(p.gear.blood)mul*=2;
     if(p.gear.regicide)mul*=e.major?3:.5;
     if(p.gear.embrace)mul*=1+2*Math.max(0,1-Math.max(0,dist(p,e)-e.r-5)/64);
@@ -94,21 +93,19 @@ export class GearEffects {
   // gates, but do not themselves start hit chains, timers or other procs.
   modify(e,damage,hit){
     const p=hit.actor,r=p.gear,echo=p!==this.b.player,t=this.team;
-    if(r.gambit&&this.rng()<.4){
-      hit.miss=true;this.b.effect('miss',e.x,e.y-13,18);return 0;
-    }
     let amount=damage*this.power(p,e);
-    if(hit.kind==='normal')amount*=(1+.15*(r.normal||0))*(r.eclipse?2:1);
+    if(hit.kind==='normal')amount*=(1+.15*(r.normal||0));
     if(r.combo){
       p.chain=p.previousEnemy===e.id?Math.min(10,p.chain+1):1;
       p.previousEnemy=e.id;amount*=1+.04*p.chain;
     }
     if(p.counter){p.counter=false;amount*=1.6;}
     const chance=p.base.crit+(echo&&t.echoCrit?.15:0);
-    hit.critical=!!(r.gambit||(r.opener&&e.hp===e.maxHp)||(echo&&this.synchronized)||(chance>0&&this.rng()<chance));
+    const ruthless=hit.kind==='normal'&&r.ruthless;
+    hit.critical=!!(ruthless||(r.opener&&e.hp===e.maxHp)||(echo&&this.synchronized)||(chance>0&&this.rng()<chance));
     if(echo)this.synchronized=false;
     if(hit.critical){
-      amount*=p.base.critMultiplier;
+      amount*=p.base.critMultiplier*(ruthless?3:1);
       if(!echo&&t.sync)this.synchronized=true;
       this.b.effect('critSpark',e.x,e.y-9,13,{echo,radius:10});
     }
@@ -186,8 +183,7 @@ export class GearEffects {
   }
   incoming(p,damage,source){
     const b=this.b,t=this.team,echo=p!==b.player;
-    if(p.gear.alone)damage*=1-.15*Math.max(0,2-living(b).length);
-    if(p.gear.boundary&&Number.isFinite(source?.x))damage*=dist(p,source)>p.base.reach?.5:2;
+    if(p.gear.alone&&!liveEcho(b))damage*=.7;
     if(t.glassTower)damage*=1.3;
     if(echo&&t.armor)damage*=.8;
     if(t.back&&(echo?dist(p,b.player)<=near:b.echoes.some(g=>g.pose&&dist(g.pose,p)<=near)))damage*=.8;
@@ -204,14 +200,6 @@ export class GearEffects {
     return damage;
   }
   onHurt(p){
-    if(p.gear.pain)p.skillCd=Math.max(0,p.skillCd-HZ);
-    const old=p.past?.[(this.time+1)%(2*HZ+1)];
-    if(old?.at===this.time-2*HZ&&old.hp>0&&this.rng()<.25){
-      p.x=old.x;p.y=old.y;p.hp=old.hp;
-      if(p===this.b.player)this.b.finalHit=null;
-      this.b.effect('starBurst',p.x,p.y-8,40);
-      this.b.event('fieldSound',{name:'heart-rewind',x:p.x,echo:p!==this.b.player});
-    }
     if(!p.hp&&p.gear.survive&&!p.saved){
       p.hp=1;p.inv=2*HZ;p.saved=true;
       if(p===this.b.player)this.b.finalHit=null;
@@ -269,7 +257,6 @@ export class GearEffects {
     return true;
   }
   stepActor(p){
-    if(p.past)p.past[this.time%(2*HZ+1)]={x:p.x,y:p.y,hp:p.hp,at:this.time};
     if(p.theft.length)p.theft=p.theft.filter(end=>end>this.time);
     if(p.refill>0&&--p.refill===0){
       p.dashStock++;
@@ -300,10 +287,10 @@ export class GearEffects {
     this.fields=this.fields.filter(f=>f.until>this.time);
     for(const p of b.party())this.stepActor(p);
     while(this.followups.length&&this.followups[0].due<=this.time){
-      const {actor:p,angle,heavy,damage,echo}=this.followups.shift();
+      const {actor:p,pose,heavy,damage,echo,stats}=this.followups.shift();
       if(!p.hp||(echo&&!b.echoes[p.slot].pose)||suspended(b.lord))continue;
-      launchAttack(b,{...point(p),role:p.role,slot:p.slot,angle},echo,p.base,p.gear,heavy,damage);
-      p.artAttackUntil=b.age+9;p.artAttackAngle=angle;
+      launchAttack(b,pose,echo,stats,p.gear,heavy,damage,false,true);
+      p.artAttackUntil=b.age+9;p.artAttackAngle=pose.angle;
     }
     if(this.shards.length)this.shards=this.shards.filter(s=>{
       if(dist(b.player,s)>16)return true;

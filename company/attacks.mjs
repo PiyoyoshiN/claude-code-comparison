@@ -52,25 +52,29 @@ function hitAlly(b,p,ally,damage,touched){
   touched.add(ally);
   const hit={actor:p,kind:'normal'};
   const amount=b.perks.modify(ally,damage,hit);
-  if(!hit.miss)b.damageActor(ally,amount,{kind:'ruthless',x:p.x,y:p.y});
+  b.damageActor(ally,amount,{kind:'ruthless',x:p.x,y:p.y});
 }
 
-export function launchAttack(b,pose,echo,stats,relics,heavy,damage,history=null){
+export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,second=false){
   const {x,y,angle,role}=pose,shape=ATTACKS[role].melee?.(heavy);
   const actor=echo?b.echoes[pose.slot]?.actor:b.player,area=stats.area??1,skill=!!pose.skillStrike;
   if(shape)for(const key of ['reach','half','radius'])if(shape[key])shape[key]*=area;
   b.effect('attack',x,y,11,{angle,role,heavy,echo,shape});
-  if(!echo&&!history)b.event(heavy?'heavy':'swing',{role});
+  if(!echo&&!replay)b.event(heavy?'heavy':'swing',{role});
   // The close strike and all three branches of a split attack share one hit set.
-  const touched=history||new Set(),pierce=!skill&&!!relics.ruthless;
-  if(shape&&!skill){
+  if(relics.double&&!second){
+    // Repeat each swing once, including heavy, conducted and replayed swings.
+    b.perks.followups.push({actor,echo,pose:{x,y,angle,role,slot:pose.slot,skillStrike:skill},
+      stats:{...stats},heavy,damage,due:b.perks.time+6});
+  }
+  const touched=new Set(),pierce=!skill&&!!relics.ruthless;
+  if(shape&&pierce){
     const inside=q=>{
       if(!inMelee(pose,shape,q))return false;
       const d=Math.hypot(q.x-x,q.y-y);
       return !d||!b.plan.props.some(o=>contact(pose,(q.x-x)/d,(q.y-y)/d,o,0)<d-q.r);
     };
-    if(actor?.seal&&inside(actor.seal))b.perks.stars.triggerSeal(actor);
-    if(pierce)for(const ally of b.party())if(inside(ally))hitAlly(b,actor,ally,damage,touched);
+    for(const ally of b.party())if(inside(ally))hitAlly(b,actor,ally,damage,touched);
   }
   if(shape)for(const e of b.enemies){
     if(!valid(e,touched)||!inMelee(pose,shape,e))continue;
@@ -113,13 +117,12 @@ export function advanceAttack(b,w){
     b.strike(e,w.damage,w.echo,w.angle,w.heavy,w.role,{actor:w.actor,kind:w.skill?'skill':'normal'});
     if(!w.heavy&&!profile.pierce&&!w.pierce){stop=d;break;}
   }
-  if(!w.skill&&(w.pierce||w.actor?.seal)){
+  if(w.pierce){
     const reaches=target=>{
       const d=contact(w,dx,dy,target,radius);
       return d<=travel&&d<stop;
     };
-    if(w.actor.seal&&reaches(w.actor.seal))b.perks.stars.triggerSeal(w.actor);
-    if(w.pierce)for(const p of b.party())if(reaches(p))hitAlly(b,w.actor,p,w.damage,w.touched);
+    for(const p of b.party())if(reaches(p))hitAlly(b,w.actor,p,w.damage,w.touched);
   }
   const step=Math.min(stop,travel);
   w.x+=dx*step;w.y+=dy*step;w.distance+=step;

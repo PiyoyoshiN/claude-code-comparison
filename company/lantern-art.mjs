@@ -56,14 +56,6 @@ function drawGearFloor(c,b,reduced){
   if(!k||suspended(b.lord))return;
   const t=k.time;
   c.save();c.lineWidth=1;
-  for(const p of b.party())if(p.seal){
-    const m=p.seal;
-    c.save();c.translate(m.x,m.y);c.globalAlpha=t<m.armed?.38:Math.min(1,(m.until-t)/20);
-    c.strokeStyle='#f7cbff';c.fillStyle='#aa65fc50';
-    c.beginPath();c.arc(0,0,m.r,0,TAU);c.fill();c.stroke();
-    c.rotate(reduced?0:t*.027);c.strokeRect(-4,-4,8,8);
-    c.rotate(TAU/8);c.strokeRect(-4,-4,8,8);c.restore();
-  }
   for(const f of k.fields){
     c.globalAlpha=Math.min(1,(f.until-t)/20);
     c.beginPath();c.arc(f.x,f.y,f.radius,0,TAU);

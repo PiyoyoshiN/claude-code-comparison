@@ -194,8 +194,8 @@ export class Battle {
   guarded(e, angle) {
     return shielded(this,e) || (e.kind==='smith' && Math.cos(angle-e.angle)<-.1);
   }
-  strike(e, damage, echo, angle, heavy=false, role, critical=false) {
-    if(this.guarded(e,angle)) {
+  strike(e, damage, echo, angle, heavy=false, role, critical=false, pierceGuard=false) {
+    if(!pierceGuard&&this.guarded(e,angle)) {
       if(!e.hit)this.effect('ward',e.x,e.y-12,12);
       this.event('guard',{echo});
       e.hit=5;return;

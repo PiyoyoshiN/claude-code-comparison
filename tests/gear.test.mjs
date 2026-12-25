@@ -25,11 +25,11 @@ function fight(relics={},allies=[]){
 const hit=(b,p=b.player,e=b.enemies[0],kind='normal')=>b.strike(e,10,p!==b.player,0,false,p.role,{actor:p,kind});
 const step=(b,ticks)=>{for(let i=0;i<ticks;i++)b.perks.step();};
 
-test('70 regular relics plus 24 star relics, only SR and higher have a title in the co-op UI',()=>{
+test('74 regular relics plus 8 star relics, only SR and higher have a title in the co-op UI',()=>{
   assert.equal(Object.keys(RELICS).length,32);
-  assert.equal(gearIds.length,94);assert.equal(regularIds.length,70);assert.equal(starIds.length,24);
+  assert.equal(gearIds.length,82);assert.equal(regularIds.length,74);assert.equal(starIds.length,8);
   const added=regularIds.filter(id=>!originalIds.includes(id));
-  assert.deepEqual(Object.keys(weights).map(t=>added.filter(id=>gear[id].tier===t).length),[9,16,18,9,4]);
+  assert.deepEqual(Object.keys(weights).map(t=>added.filter(id=>gear[id].tier===t).length),[9,16,18,11,4,2]);
   assert.equal(gearIds.filter(id=>!gear[id].name).length,38);
   assert.deepEqual(originalIds.filter(id=>gear[id].name),['split']);
   const list=gearList();
@@ -53,9 +53,16 @@ test('tier odds apply per slot, including lucky offers and a nearly empty pool',
         const tier=gear[id].tier;seen.add(id);counts[tier]=(counts[tier]||0)+1;
       }
     }
-    assert.equal(seen.size,70);
-    for(const [t,n] of Object.entries(lucky?{N:20,R:30,SR:30,SSR:16,UR:4}:weights)){
-      assert.ok(Math.abs(counts[t]/360-n)<1);
+    assert.equal(seen.size,74);
+    for(const [t,n] of Object.entries(lucky?{N:19.9,R:30,SR:30,SSR:16,UR:4,'UR+':.1}:weights)){
+      assert.ok(Math.abs(counts[t]/360-n)<(t==='UR+'?.05:1));
+    }
+  }
+  for(const pool of [regularIds,['vessel','bounty','ruthless']]){
+    for(const lucky of [false,true]){
+      const draw=x=>gear[drawGear(pool,1,()=>x,lucky)[0]].tier;
+      assert.notEqual(draw(.998999),'UR+');
+      assert.equal(draw(.999),'UR+');
     }
   }
   assert.deepEqual(drawGear(['vessel'],3,random(123)),['vessel']);
@@ -148,10 +155,10 @@ test('evade and skill effects expire on the combat clock, with two recoverable d
   step(b,2*HZ);assert.equal(b.perks.fields.length,0);
 });
 
-test('all 94 test loadout choices can run together across all eight classes without mutating recorded stats',()=>{
+test('all 82 test loadout choices can run together across all eight classes without mutating recorded stats',()=>{
   for(const role of Object.keys(ROLES)){
     const r=createRun({...settingsFor('?debug=1&lord=1'),power:0,gear:gearIds,role});
-    assert.equal(Object.keys(r.relics).length,94);
+    assert.equal(Object.keys(r.relics).length,82);
     const saved=structuredClone(r.company),b=new CompanyBattle(r);
     for(let i=0;i<300&&b.phase==='active';i++)b.tick({attack:true,skill:i%50===0,dash:i%60===0});
     for(const a of b.party())assert.ok([a.hp,a.x,a.y,a.cd,a.skillCd,a.dashCd].every(Number.isFinite));

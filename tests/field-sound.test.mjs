@@ -35,9 +35,9 @@ test('each recording has headroom, a distinct transient, trimmed leader and quie
 });
 test('preload follows the room and all deployed gear, leaving rests and final guardian alone',()=>{
   const r=expedition(51,'blade',0);
-  r.company.push(recordLife({...r,role:'ward',relics:{wall:1}}));
+  r.company.push(recordLife({...r,role:'ward',relics:{archive:1}}));
   const b=new CompanyBattle(r);
-  assert.deepEqual(visitSounds(b),['critical','wall-slam']);
+  assert.deepEqual(visitSounds(b),['critical','tenfold']);
   const rare=visitSounds(new CompanyBattle(expedition(35,'archer',5,1)));
   assert.ok(['star-room','bird-in','bird-out','star-pick'].every(k=>rare.includes(k)));
   const sky=visitSounds(new CompanyBattle(expedition(35,'archer',5,16)));

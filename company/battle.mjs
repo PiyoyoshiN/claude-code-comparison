@@ -45,7 +45,7 @@ export class CompanyBattle extends Battle {
       [plan.spawns[0].x,plan.spawns[0].y]=lordArena.boss;
     }
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
-    this.encounter=visit;this.wounded=false;
+    this.encounter=visit;
     this.lockRewind=true;
     Object.assign(this.player,{r:PLAYER_RADIUS,role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
     this.echoes=fieldCompany(run).map((build,i)=>newAlly(build,i,this.player));
@@ -81,39 +81,35 @@ export class CompanyBattle extends Battle {
   }
   strike(e,damage,echo,angle,heavy,role,hit){
     if(!e.alive||suspended(this.lord)||e===this.lord&&!this.player.hp)return;
-    if(this.guarded(e,angle))return super.strike(e,damage,echo,angle,heavy,role);
+    const pierceGuard=hit?.kind==='normal'&&hit.actor?.gear.ruthless;
+    if(!pierceGuard&&this.guarded(e,angle))return super.strike(e,damage,echo,angle,heavy,role);
     // Bare strikes are used for crosscuts and the lord's scripted counter.
     hit??={actor:echo?this.echoes.find(g=>g.pose)?.actor:this.player,kind:'shock'};
     const direct=hit.actor&&hit.kind!=='extra';
     if(direct){
       damage=this.perks.modify(e,damage,hit);
-      if(hit.miss){
-        if(!echo)this.event('fieldSound',{name:'whiff',x:e.x});
-        return;
-      }
     }
     if(e===this.lord){
       if(e.form===2&&!e.erasureUsed&&e.hp-damage<=e.maxHp/2){eraseEchoes(this,e);return;}
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
-    super.strike(e,damage,echo,angle,heavy,role,hit.critical);
+    super.strike(e,damage,echo,angle,heavy,role,hit.critical,pierceGuard);
     if(!e.alive&&e.kind==='goldwing'){
       this.effect('starBurst',e.x,e.y-10,40);this.event('goldwing');
     }
     if(!e.alive&&hit.actor)this.perks.killed(hit.actor);
     if(direct){
       this.perks.afterHit(e,damage,hit);
-      this.perks.stars.impact(e,hit.actor,angle);
     }
   }
   control(input) {
+    if(this.player.gear.double&&input.skill)input={...input,skill:false};
     if(input.skill&&!Number.isFinite(input.aim)&&['archer','tide'].includes(this.player.role)){
       const target=this.closestEnemy(this.player);
       if(target)input={...input,aim:angleTo(this.player,target)};
     }
     const p=this.player,perks=this.perks;
     perks.step();
-    if(p.gear.horizon&&p.cd>1)input={...input,aim:p.angle};
     if(Number.isInteger(input.sacrifice))perks.sacrifice(input.sacrifice);
     const speed=this.stats.speed;
     this.stats.speed=p.base.speed*perks.movement(p);
@@ -155,7 +151,6 @@ export class CompanyBattle extends Battle {
   }
   act(pose,echo,performer=-1,stats=this.stats,relics=this.run.relics){
     const owner=echo?this.echoes[performer]?.actor:this.player;
-    if(owner?.gear.anvil&&pose.flags&FRAME.swing)pose.flags|=FRAME.heavy;
     super.act(pose,echo,performer,owner?.base??stats,relics);
     if(pose.flags&FRAME.swing){
       const actor=echo?this.echoes[performer]?.actor:this.player;
@@ -170,9 +165,6 @@ export class CompanyBattle extends Battle {
     if(pose.skillStrike||suspended(this.lord))return;
     const actor=echo?this.echoes[pose.slot].actor:this.player;
     this.perks.stars.record(actor,pose,heavy,damage,echo);
-    if(relics.double&&!suspended(this.lord)){
-      this.perks.followups.push({actor,echo,angle:pose.angle,heavy,damage,due:this.perks.time+6});
-    }
   }
   stepWave(w){
     if(w.role){advanceAttack(this,w);this.perks.trace(w);}
@@ -242,7 +234,6 @@ export class CompanyBattle extends Battle {
   takeHit(actor,damage,source,shared=false){
     if(damage<=0||!actor.hp)return;
     if(actor===this.player){
-      this.wounded=true;
       super.hurt(damage,source);
       this.perks.onHurt(actor);
       return;
@@ -306,7 +297,6 @@ export class CompanyBattle extends Battle {
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
     this.perks.onSkill(actor);actor.artAttackUntil=this.age+9;
-    if(!suspended(this.lord))this.perks.stars.imprint(actor);
     if(role!=='conductor')actor.artAttackAngle=actor.angle;
     this.event('skill',{role,echo});return true;
   }
@@ -384,7 +374,7 @@ export class CompanyBattle extends Battle {
         else if(desired>40&&distance<desired*.52)goal={x:p.x-20*Math.cos(direction),y:p.y-20*Math.sin(direction)};
         else goal=p;
         if(dist(p,goal)>4)this.moveAlly(g,goal);
-        if(!p.gear.horizon||!p.cd)p.angle=angleTo(p,foe);
+        p.angle=angleTo(p,foe);
         if(!p.cd&&dist(p,foe)<=s.reach+foe.r&&!firstPillar(p,foe,this.plan.props)){
           p.flags|=FRAME.swing;if(++p.combo%3===0)p.flags|=FRAME.heavy;
           p.cd=this.perks.interval(p);this.act(p,true,g.i,s,g.build.relics);

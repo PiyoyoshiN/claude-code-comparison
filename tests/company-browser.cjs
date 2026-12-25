@@ -448,11 +448,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),94);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),82);
   await evaluate("document.querySelector('[data-filter=UR]').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),6);
   await evaluate("document.querySelector('[data-filter=星降り]').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),24);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
   await evaluate("document.querySelector('[data-filter=R]').click()");
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden]) small').length"),0);
   await snap('company-journal');await action('home');
@@ -510,13 +510,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('back');await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')"));
 
-  // Even a flawless clear with a goldwing and a star leaves just three slots.
-  const chamber={...expedition(78,'blade',5,23),phase:'reward',stars:true,bird:true,flawless:true,relics:{flawless:1}};
+  // Moon, goldwing and star all fit into four slots.
+  const chamber={...expedition(217,'blade',5,23),phase:'reward',stars:true,bird:true,relics:{bounty:1}};
   await setSave(chamber);
   assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),3);
   assert.match(await value('panel'),/星を見送る場合/);
-  assert.doesNotMatch(await value('panel'),/無傷 ＋1/);
-  assert.match(await value('panel'),/最大3個/);
+  assert.match(await value('panel'),/満ちる月 ＋1/);
+  assert.match(await value('panel'),/最大4個/);
   await snap('late-offer');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
@@ -529,10 +529,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await chooseItem();
   const picked=await stored();
   assert.equal(picked.relics[starChoice],1);
-  assert.equal(Object.values(picked.relics).reduce((s,n)=>s+n,0),4);
+  assert.equal(Object.values(picked.relics).reduce((s,n)=>s+n,0),5);
   await setSave(chamber);await chooseItem();await afterEntry(action('leave-star'));
   const skipped=await stored();
-  assert.equal(Object.values(skipped.relics).reduce((s,n)=>s+n,0),4);
+  assert.equal(Object.values(skipped.relics).reduce((s,n)=>s+n,0),5);
   assert.equal(skipped.relics[starChoice],undefined);
 
   await setSave({...expedition(253,'blade',4,28),phase:'reward',relics:{bank:1}});
@@ -767,7 +767,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<22&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(120);
   assert.equal(await value('dialog-heading'),'戦闘終了');
   await afterEntry(action('debug-retry'));await click('pause');await action('debug-settings');
-  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),94);
+  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),82);
   await evaluate("for(const id of ['sacrifice','vessel','barrier'])document.querySelector('[name=gear][value='+id+']').checked=true");
   await startTest();await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')&&!document.querySelector('#shield').hidden"));

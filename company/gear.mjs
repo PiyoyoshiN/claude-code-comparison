@@ -1,7 +1,7 @@
 import {RELICS} from '../content/relics.mjs';
 
-export const weights={N:45,R:30,SR:17,SSR:7,UR:1};
-const luckyWeights={N:20,R:30,SR:30,SSR:16,UR:4};
+export const weights={N:44.9,R:30,SR:17,SSR:7,UR:1,'UR+':.1};
+const luckyWeights={N:19.9,R:30,SR:30,SSR:16,UR:4,'UR+':.1};
 const original={
   edge:'R',heart:'R',reach:'R',tempo:'R',glide:'R',split:'SR',fang:'R',arc:'N',
   brake:'R',coil:'N',ribbon:'N',spine:'R',heel:'N',spring:'R'
@@ -77,32 +77,20 @@ add('glassTower','UR','blade','glass','全員の与ダメージ＋60%。全員�
 add('bank','UR','gear','cup','三択を見送るたび、自分の全ステータス＋12%。追加報酬も見送る。','時の貯金箱');
 add('reverse','UR','bell','dial','自分のHPが最大値から1%減るごとに、全員の攻撃力＋1%。','逆転の針');
 
-// Keep the existing 70-item draw order, including rewards waiting in a save.
-export const regularIds=Object.keys(gear);
-add('giant','SSR','blade','edge','直撃の威力が5倍。歩く速さは10分の1になる。','巨人の腕');
-add('gambit','SR','blade','fang','直撃は必ず会心。ただし40%の確率で外れる。','運命の賽子');
-add('lure','SR','bell','pearl','金鈴鳥の出現率が3倍になり、体力も2倍になる。','金の呼び鈴');
-add('comet','SR','gear','glide','回避距離が3倍。回避中は向きが固定される。','彗星の尾');
-add('double','SSR','blade','twin','通常攻撃を同じ方向にもう一度放つ。固有技は使えない。','双刃の呪い');
-add('horizon','SR','blade','trail','通常攻撃の射程が3倍。次の攻撃まで向きを変えられない。','水平線');
-add('flawless','SR','bell','cup','無傷なら遺物＋1（第23室まで）。戦闘後の自動回復を失う。','欠けない月');
-add('regicide','SSR','blade','spine','番人への直撃は3倍。それ以外への直撃は半分になる。','王殺し');
-add('blood','SSR','bell','heart','与える直撃ダメージが2倍。最大体力は半分になる。','赤い砂時計');
-add('still','SR','gear','frost','入室時に敵を1秒間停止。凍結の秒針と合わせると3秒間。','止まった一秒');
-add('eclipse','SSR','blade','arc','通常攻撃の範囲と威力が2倍。攻撃速度は半分になる。','日蝕');
-add('anvil','SR','blade','axle','通常攻撃がすべて強撃になる。攻撃間隔は40%長くなる。','鉄床の響き');
+add('blood','SSR','bell','heart','直撃ダメージが2倍。最大HPは半分になる。','赤い砂時計');
 add('embrace','SSR','blade','ribbon','近づくほど直撃の威力が上がる。密着時は3倍。','零距離');
-add('rewind','UR','gear','dial','被弾時に25%の確率で体力と位置が2秒前に戻る。','巻き戻る心臓');
-add('boundary','SR','gear','veil','通常射程の外から受けるダメージは半分、内側からは2倍になる。','遠い守り');
-add('chorus','SSR','echo','choir','出撃中の残響1人につき攻撃速度＋10%。最大体力−2。','連星');
-add('wall','SR','gear','clapper','直撃で敵を押し出す。壁や柱にぶつけると追加ダメージ5と1秒の気絶。番人は動かない。','鳴動の槌');
-add('seal','SSR','gear','glass','固有技を使った場所に5秒間、印を残す。通常攻撃が印に触れると、そこから一度だけ再発動。','星の焼印');
-add('mirror','UR','echo','silver','最も近い残響と、攻撃力・射程・攻撃速度・移動速度の高い方を共有。','合わせ鏡');
-add('archive','UR','echo','trail','11撃目に直前10回の通常攻撃を元の場所から一斉に再現。再現分は敵ごとに1回命中する。','十刻の記憶');
-add('pain','SR','gear','brake','被弾するたびに固有技の残り時間を1秒短縮。','苦痛の代償');
-add('twins','UR','echo','twin','固有技を使うと最寄りの残響も自分の固有技を放つ。8秒ごとに1回。','双魂の指輪');
-add('alone','SSR','echo','shade','生きている残響が2人未満なら、不足1人につき与ダメージ＋25%、被ダメージ−15%。','孤高の王冠');
-add('ruthless','SSR','blade','split','通常攻撃が全員を貫通。味方にも同じ威力で命中する。','無慈悲の刃');
+add('ruthless','UR+','blade','split','通常攻撃は範囲内で必中。ガードを無視し、必ず会心。会心ダメージはさらに3倍。味方も同じ威力で貫く。','無慈悲の刃');
+add('bounty','UR+','bell','cup','以降、報酬のあるすべての部屋で遺物を追加で1個獲得する。','満ちる月');
+
+export const regularIds=Object.keys(gear);
+add('comet','SR','gear','glide','回避距離が3倍。回避中は向きが固定される。','彗星の尾');
+add('giant','SSR','blade','edge','直撃の威力が5倍。歩く速さは10分の1になる。','巨人の腕');
+add('double','SSR','blade','twin','すべての通常攻撃が2連撃になる。固有技は使えなくなる。','双刃の呪い');
+add('regicide','SSR','blade','spine','番人への直撃は3倍。それ以外への直撃は半分になる。','王殺し');
+add('chorus','SSR','echo','choir','生きている残響1人につき攻撃速度＋10%。','連星');
+add('alone','SSR','echo','shade','生きている残響が0人の間、与ダメージ＋50%、被ダメージ−30%。','孤高の王冠');
+add('mirror','UR','echo','silver','装備者の攻撃力・射程・攻撃速度・移動速度が、生きている一行の各最高値になる。','合わせ鏡');
+add('archive','UR','echo','trail','11撃目に直前10回の通常攻撃を元の位置から一斉に再現。同じ敵にも全撃が当たる。','十刻の記憶');
 export const gearIds=Object.keys(gear);
 export const starIds=gearIds.slice(regularIds.length);
 export const label=id=>gear[id].name||gear[id].desc;
@@ -115,16 +103,23 @@ export function companySets(owned){
   return count;
 }
 
-// Draw a rarity, then an item within it. Only an exhausted pool loses its weight.
+// Reserve 0.1% for UR+ even on SR-or-higher bird drops and in depleted pools.
+// Use the same two random numbers per slot for deterministic saved previews.
 export function drawGear(pool,count,rng,lucky=false){
   const odds=lucky?luckyWeights:weights;
-  const tiers=Object.keys(odds).map(t=>({weight:odds[t],items:pool.filter(id=>gear[id].tier===t)}));
+  const rare=pool.filter(id=>gear[id].tier==='UR+');
+  const tiers=Object.keys(odds).filter(t=>t!=='UR+').map(t=>({weight:odds[t],items:pool.filter(id=>gear[id].tier===t)}));
   const result=[];
   while(result.length<count){
     const active=tiers.filter(t=>t.items.length);
-    if(!active.length)break;
-    let roll=rng()*active.reduce((n,t)=>n+t.weight,0);
-    const {items}=active.find(t=>(roll-=t.weight)<0)??active.at(-1);
+    if(!active.length&&!rare.length)break;
+    const cutoff=rare.length?1-odds['UR+']/100:1;
+    const roll=rng();
+    let items=rare;
+    if(active.length&&roll<cutoff){
+      let pick=roll/cutoff*active.reduce((n,t)=>n+t.weight,0);
+      items=(active.find(t=>(pick-=t.weight)<0)??active.at(-1)).items;
+    }
     result.push(...items.splice(Math.floor(rng()*items.length),1));
   }
   return result;

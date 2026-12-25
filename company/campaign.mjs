@@ -22,10 +22,9 @@ export const dodgeLevel=build=>Math.min(5,1+Math.floor((build.training||0)/2));
 export function encounter(run){
   const room=currentRoom(run);
   if(!chambers.includes(room))return {stars:false,bird:false};
-  const area=chambers.filter(r=>r.tower===room.tower);
-  const starRoll=random(run.seed^Math.imul(area[0].index,0x165667b1))();
+  const starRoll=random(run.seed^Math.imul(room.index,0x165667b1))();
   const birdRoll=random(run.seed^Math.imul(1+room.index,0x27d4eb2f))();
-  return {stars:room===area[Math.floor(area.length*starRoll)],bird:birdRoll<(run.relics.lure?.3:.1)};
+  return {stars:starRoll<.05,bird:birdRoll<.1};
 }
 export function retryPosition(run){
   const {tower}=currentRoom(run);
@@ -66,12 +65,8 @@ export function lifeStats(build) {
   s.dashCd=Math.max(1,Math.round(s.dashCd/factor));
   s.area=size*factor;
   if(r.blood)s.hp/=2;
-  if(r.chorus)s.hp-=2;
   s.hp=Math.max(1,s.hp);
   if(r.giant)s.speed/=10;
-  if(r.anvil)s.cooldown=Math.round(s.cooldown*1.4);
-  if(r.eclipse){s.cooldown*=2;s.area*=2;s.reach*=2;}
-  if(r.horizon)s.reach*=3;
   s.crit=.1*(r.crit||0)*factor;
   s.critMultiplier=(2+.3*(r.critPower||0))*factor;
   return s;
@@ -89,7 +84,7 @@ function locate(run) {
 }
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
-  run.stars=false;run.bird=false;run.flawless=false;
+  run.stars=false;run.bird=false;
   run.bonus=false;run.lucky=false;run.legacyOffer=false;run.newJob=false;
   locate(run);
 }
@@ -97,7 +92,7 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false)
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,flawless:false,
+  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,
     newJob:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
   equipLife(run,role);locate(run);
@@ -120,7 +115,6 @@ export function settleRoom(battle) {
   }
   run.stars=!!battle.encounter?.stars;
   run.bird=!!battle.enemies?.some(e=>e.kind==='goldwing'&&!e.alive);
-  run.flawless=!!(run.relics.flawless&&!room.rest&&battle.wounded===false);
   const job=room.guardian?GUARDIAN_JOBS.findIndex(x=>x.tower===room.tower)+1:0;
   run.newJob=job>run.mastery;
   if(run.newJob)run.mastery=job;
@@ -130,8 +124,7 @@ export function settleRoom(battle) {
     if(run.cleanRooms%3===0 && run.vigor<3){run.vigor++;run.bonus=true;}
   }
   const maxHp=lifeStats(run).hp;
-  run.hp=room.rest?maxHp:run.relics.flawless?Math.min(battle.player.hp>0?battle.player.hp:1,maxHp):
-    room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
+  run.hp=room.rest||room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
   run.drainCount=battle.player.drainCount||0;
   run.lucky=!!run.relics.sand&&battle.age<=30*HZ;
   run.phase=run.position===ROOMS.length-1?'won':'reward';
@@ -184,10 +177,10 @@ export function lateReward(run){
   return room.tower==='heart'&&!room.guardian;
 }
 export function bonusLoot(run,item,star=null){
-  // Rooms 24–29 share one extra slot between regular, flawless and star loot.
+  // The moon adds a separate slot even when a star replaces the late bonus.
   // A defeated bird reserves a separate high-rarity slot in every region.
   const late=lateReward(run);
-  const count=Number(!!run.bird)+(late?Number(!star):Number(!!run.flawless));
+  const count=Number(!!run.bird)+Number(late&&!star)+Number(!!run.relics.bounty);
   if(!count||!loot(run).includes(item))return [];
   const pool=availableGear(run).filter(id=>id!==item);
   const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
@@ -229,6 +222,9 @@ function readCompanion(raw) {
   const build=readBuild(raw);
   if(!build)return null;
   const stats=lifeStats(build);
+  // Retired gear can leave stale range, cooldown or set bonuses in old snapshots.
+  if(Object.keys(raw.relics||{}).some(id=>!Object.hasOwn(gear,id))||
+    (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
   // Keep the actual numbers from that life, including across balance updates.
   for(const [key,fallback] of Object.entries(stats)){
     // Older shields and hammers stored projectile range. Rebase only that stat.
@@ -258,7 +254,6 @@ export function readExpedition(raw) {
   if(run.phase==='reward'){
     const seen=encounter(run);
     run.stars=seen.stars&&r.stars===true;run.bird=seen.bird&&r.bird===true;
-    run.flawless=!!run.relics.flawless&&!currentRoom(run).rest&&r.flawless===true;
   }
   run.newJob=(run.phase==='reward'||run.phase==='won')&&currentRoom(run).guardian&&r.newJob!==false&&mastery===reached;
   // Preserve the seeded options on pending pre-expansion rewards.

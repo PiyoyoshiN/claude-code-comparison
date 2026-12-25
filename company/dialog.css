@@ -62,6 +62,7 @@
 [data-tier="SR"]{--tier:#d6b3ff}
 [data-tier="SSR"]{--tier:#ffd482}
 [data-tier="UR"]{--tier:#ffab94}
+[data-tier="UR+"]{--tier:#ff98ce}
 .rarity{display:inline-block;font:bold 12px/1.5 var(--display);letter-spacing:.06em;color:var(--tier);border:1px solid currentColor;min-width:32px;padding:0 5px;text-align:center;margin-right:7px;background:#09161e}
 .relic-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
 #panel .relic-choices .choice-btn{align-items:stretch;flex-direction:column;padding:16px 18px;background:#0c1b22;border-top:2px solid var(--tier);background-image:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--tier) 18%,transparent),transparent 80%)}

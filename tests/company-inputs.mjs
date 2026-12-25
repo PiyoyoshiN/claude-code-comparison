@@ -59,10 +59,12 @@ export function rehearseCompany({reprise=false}={}){
     }
     wins.add(run.position);
     if(run.phase==='reward'){
-      const options=loot(run),item=['heart','barrier','doubleDash','edge','tempo','spine','split'].find(id=>options.includes(id))||options[0]||'rest';
+      const options=loot(run),priority=['heart','barrier','doubleDash','edge','tempo','spine','split'];
+      if(!reprise)priority.unshift('vessel','survive');
+      const item=priority.find(id=>options.includes(id))||(!reprise&&options.find(id=>!['ruthless','blood','glassTower'].includes(id)))||options[0]||'rest';
       // Take a star without a drawback when offered, including the late-game swap.
       const stars=starLoot(run);
-      const star=['archive','twins','mirror','rewind','seal','pain','wall','still'].find(id=>stars.includes(id));
+      const star=(reprise?['archive','mirror']:['archive','mirror','chorus','alone']).find(id=>stars.includes(id));
       const n=run.position;assert.ok(advanceRoom(run,item,star));assert.equal(advanceRoom(run,item),false);assert.equal(run.position,n+1);
     }
   }

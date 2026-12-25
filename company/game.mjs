@@ -378,8 +378,8 @@ function showResult(){
     const late=lateReward(run);
     const perks=[];
     if(run.bird)perks.push(late?'金鈴鳥撃破':'金鈴鳥 ＋1');
-    if(run.flawless&&!late)perks.push('無傷 ＋1');
-    if(late&&(stars.length||run.bird))perks.push((stars.length?'星の遺物も含めて':'')+'最大'+(run.bird?3:2)+'個');
+    if(run.relics.bounty)perks.push('満ちる月 ＋1');
+    if(late&&(stars.length||run.bird))perks.push((stars.length?'星の遺物も含めて':'')+'最大'+((run.bird?3:2)+Number(!!run.relics.bounty))+'個');
     if(stars.length&&!late)perks.push('このあと星の遺物を選択');
     if(run.lucky)perks.push('SR以上の確率が2倍');
     show('reward',(room.rest?'<div class="atlas-banner landscape" style="'+scene(room.tower)+'">'+title+'<span>体力が全回復した</span></div>':title)+
@@ -414,7 +414,7 @@ async function enter(message,joinedBuild,equippedStar=false){
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   const images=[prepareCompanySprites()];
   if(battle.lord)images.push(prepareLordArt(battle));
-  if(battle.encounter.bird||[...battle.party()].some(p=>p.gear.rewind||p.gear.seal))prepareStars();
+  if(battle.encounter.bird)prepareStars();
 
   // Keep the previous screen until the first complete frame. Reward and class
   // choices are already checkpointed, so don't accept a second choice here.
@@ -434,7 +434,7 @@ async function enter(message,joinedBuild,equippedStar=false){
   tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
   if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(debug?'戦闘テスト':(run.reprise?'ハード・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
-  el('room-name').textContent=room.name;el('skill-name').textContent=run.relics.double?'固有技封印':role.skill;
+  el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
   el('field').classList.toggle('star-chamber',battle.encounter.stars);
   el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
   signalUntil=0;el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
@@ -486,7 +486,7 @@ function help(){
     copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
-    copy('星降りの間では星の遺物も選べます。第24〜29室は星・無傷の分も含めて計2個まで。金鈴鳥を倒した部屋だけ計3個まで。')+
+    copy('星降りの間では星の遺物も選べます。第24〜29室は星を含めて基本2個。金鈴鳥の撃破と「満ちる月」で各＋1個。')+
     copy('残響は戦闘終了時に生き残った部屋が2室増えるごとに回避が上達します。隊員手帳で確認できます。')+
     copy('番人を倒すと次の命から新しい職を選べます。解放した職は次の遠征にも残ります。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
@@ -572,7 +572,6 @@ function onEvent(e){
   if(e.type==='goldwing')return;
   if(e.type==='skill'){
     if(!battle.lord&&!e.echo)tell(ROLES[e.role].skill,1050);
-    if(e.seal&&audio.combat.field('seal-echo',{echo:e.echo}))return;
     audio.cue(e.role,e.role==='chime'?'heal':e.role==='ward'?'joined':'crosscut',!!e.echo);return;
   }
   if(e.type==='guardianTell'){audio.cue('tell-'+e.tower,'bell');return;}

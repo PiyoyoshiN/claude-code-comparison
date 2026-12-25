@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
 import {memberText,profile} from '../company/party.mjs';
-import {hearts,controlRate} from '../company/hud.mjs';
+import {hearts,controlRate,prepareHud} from '../company/hud.mjs';
 
 test('health keeps a slot for every heart, including fractional health and empty slots',()=>{
   const values=(hp,max)=>[...hearts(hp,max).matchAll(/--life:(\d+)%/g)].map(m=>Number(m[1]));
@@ -52,4 +52,25 @@ test('each party member has their own ranked inventory and export with detailed 
   assert.match(full,/刻の器/);assert.match(full,/×2/);
   assert.match(memberText(run,1),/第2代 盾衛/);
   assert.doesNotMatch(memberText(run,1),/刻の器/);
+});
+
+test('double hides and disables the skill button only for its active bearer',()=>{
+  const nodes=new Map(),prior=globalThis.document;
+  globalThis.document={getElementById(id){
+    if(!nodes.has(id)){
+      const node={classList:{remove(){},toggle(){}},dataset:{}};
+      node.parentElement=node;nodes.set(id,node);
+    }
+    return nodes.get(id);
+  }};
+  try{
+    for(const double of [1,0]){
+      prepareHud({run:{relics:{double}},player:{role:'blade'},room:{},enemies:[],echoes:[]});
+      const skill=nodes.get('touch-skill');
+      assert.equal(skill.hidden,!!double);assert.equal(skill.disabled,!!double);
+    }
+  }finally{
+    if(prior===undefined)delete globalThis.document;
+    else globalThis.document=prior;
+  }
 });

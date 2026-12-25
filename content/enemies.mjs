@@ -50,7 +50,6 @@ export function scaleEnemy(spawn,run) {
     if(bossHp!==undefined)hp=bossHp;
     else if(!type.major&&spawn.kind!=='smith')hp=Math.round(hp*1.2**(run.difficulty||0));
     hp=repriseHp(run,hp,type.major);
-    if(spawn.kind==='goldwing'&&run.relics.lure)hp*=2;
   }
   return {...spawn,...type,hp,maxHp:hp,alive:true,mode:'portal',timer:0,angle:Math.PI/2,cd:12+spawn.variant%15,
     hit:0,stunned:0,pattern:0,attack:'',hitPlayer:false,consume:0};
