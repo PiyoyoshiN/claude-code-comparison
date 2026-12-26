@@ -55,3 +55,9 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
   background-position:calc(var(--col) * 100% / 7) calc(var(--row) * 100% / 3);
   image-rendering:pixelated;
 }
+.relic-sprite[data-relic] {
+  background-image:url('./assets/company/relics.png');
+  background-size:400% 1900%;
+  background-position:calc(var(--col) * 100% / 3) calc(var(--row) * 100% / 18);
+  image-rendering:auto;
+}

@@ -1,3 +1,4 @@
+import {relicIcon} from '../ui/relics.mjs';
 import {soundLabels as sounds} from './sound-list.mjs';
 import {gear,gearIds,label,series,equip,amount,stack} from './gear.mjs';
 import {ROOMS} from '../content/rooms.mjs';
@@ -75,7 +76,7 @@ export function drawFloor(c,battle){
 
 function statInputs(){
   return Object.entries(series).map(([key,s])=>
-    '<div class="debug-stat" data-series="'+key+'"><strong>'+s.title+'</strong><output></output>'+
+    '<div class="debug-stat" data-series="'+key+'"><strong>'+relicIcon(key)+s.title+'</strong><output></output>'+
     s.ids.map(id=>{
       const {tier,value}=gear[id];
       return '<label><i class="rarity" data-tier="'+tier+'">'+tier+'</i>'+amount(key,value)+
@@ -100,7 +101,7 @@ export function formMarkup(inBattle){
     '<details class="gear-list debug-stats"><summary>自分の能力を調整（N・R・SR）</summary>'+statInputs()+'</details>'+
     '<details class="gear-list"><summary>ほかの遺物を追加（各1枚）</summary><div class="debug-gear">'+
       gearIds.filter(id=>!gear[id].series).map(id=>'<label><input type="checkbox" name="gear" value="'+id+'">'+
-        '<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
+        relicIcon(gear[id].icon)+'<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
         (gear[id].name?'　'+gear[id].desc:'')+'</span></label>').join('')+'</div></details>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondForm">残刻の主を第二形態から開始</label>'+
     '<label><input type="checkbox" name="secondHalf">番人の体力を半分にして開始</label>'+

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {relicIcon,relicArt} from '../ui/relics.mjs';
 import {HZ,random,shuffled} from '../content/math.mjs';
 import {RELICS} from '../content/relics.mjs';
-import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights,series} from '../company/gear.mjs';
+import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights,series,legacyGear} from '../company/gear.mjs';
 import {rewardCard,gearList} from '../company/journal.mjs';
 import {expedition,recordLife,lifeStats,loot,advanceRoom,bonusLoot,readExpedition,settleRoom} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {createRun,settingsFor} from '../company/debug.mjs';
+import {createRun,settingsFor,formMarkup} from '../company/debug.mjs';
 import {ROLES} from '../company/roles.mjs';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -34,12 +36,35 @@ test('84 regular cards and 8 stars, named cards start at SR and stat cards use j
   const list=gearList();
   for(const id of gearIds){
     const g=gear[id],card=rewardCard({},id,[]);
-    assert.ok(RELICS[g.icon]);assert.ok(g.desc);
+    assert.ok(relicArt.includes(g.icon));assert.ok(g.desc);
     assert.equal(!!g.name,!g.series&&!['N','R'].includes(g.tier));
     assert.equal(card.split(g.desc).length,2);
     assert.ok(list.includes(g.series?series[g.series].title:label(id)));
     if(!g.name&&RELICS[id])assert.ok(!list.includes(RELICS[id].name));
   }
+});
+
+test('each relic family has its own illustration across rewards, journal and test loadouts',()=>{
+  const png=readFileSync(new URL('../assets/company/relics.png',import.meta.url));
+  assert.equal(png.readUInt32BE(16),4*64);
+  assert.equal(png.readUInt32BE(20),19*64);
+  assert.equal(relicArt.length,76);
+  assert.equal(new Set(relicArt).size,76);
+  const journal=gearList(),debug=formMarkup(false);
+  for(const id of gearIds){
+    const key=gear[id].series??id;
+    assert.equal(gear[id].icon,key);
+    assert.ok(rewardCard({},id,[]).includes(relicIcon(key)));
+  }
+  for(const [slot,key] of relicArt.entries()){
+    const icon=relicIcon(key);
+    assert.ok(icon.includes('--col:'+slot%4+';--row:'+Math.floor(slot/4)+'"'));
+    assert.equal(journal.split(icon).length,2);
+    assert.equal(debug.split(icon).length,2);
+  }
+  const previous=Object.values(legacyGear).map(item=>relicIcon(item.icon));
+  assert.equal(new Set(previous).size,82);
+  assert.equal(previous.filter(icon=>!icon.includes('data-relic=')).length,6);
 });
 
 test('tier odds apply per slot, including lucky offers and a nearly empty pool',()=>{
