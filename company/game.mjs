@@ -156,8 +156,9 @@ function show(name,html){
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;(panel.querySelector('[autofocus]')||panel.querySelector('button'))?.focus({preventScroll:true});
 }
-function tell(message,duration=2250){
+function tell(message,duration=2250,kind=''){
   if(suspended(battle?.lord))return;
+  el('signal').dataset.kind=kind;
   el('signal').textContent=message;el('signal').hidden=false;signalUntil=performance.now()+duration;
 }
 function home(){
@@ -550,11 +551,12 @@ function onEvent(e){
     return;
   }
   if(e.type==='echoesReturn'){
-    tell('残響'+e.count+'人が帰還。最後の鐘を、共に。',1800);
+    tell('残響'+e.count+'人が帰還。最後の鐘を、共に。',1800,'reunion');
     audio.cue('answer','joined');return;
   }
   if(e.type==='reclaim'){
-    tell('時を奪還',800);
+    // A reclaim can land on the very next beat of the reunion.
+    if(el('signal').dataset.kind!=='reunion'||performance.now()>=signalUntil)tell('時を奪還',800);
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
