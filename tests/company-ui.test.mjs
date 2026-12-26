@@ -13,12 +13,12 @@ test('health keeps a slot for every heart, including fractional health and empty
 });
 
 test('the party journal shows only obtainable relics and possible family bonuses',()=>{
-  const list=gearList({heart:1,edge:2,tempo:1,reach:1});
-  assert.equal(list.match(/class="gear-entry"/g).length,gearIds.length);
+  const list=gearList({heart:1,edge:2,hasteR:1,reach:1});
+  assert.equal(list.match(/class="gear-entry"/g).length,gearIds.length-16);
   assert.equal(list.match(/装備中/g).length,4);
   assert.match(list,/発動中　攻撃の威力＋1/);
   assert.doesNotMatch(gearPreview({},'heart'),/揃い/);
-  assert.match(gearPreview({edge:2,reach:1},'tempo'),/3種揃う/);
+  assert.match(gearPreview({edge:2,reach:1},'hasteR'),/3種揃う/);
 });
 
 test('the journal counts the completed room before choosing its reward and keeps the final room visible',()=>{
@@ -42,7 +42,7 @@ test('room control only reaches 100 percent once the last enemy falls',()=>{
 
 test('each party member has their own ranked inventory and export with detailed stats',()=>{
   const run=expedition(61);
-  run.company.push(recordLife({...run,relics:{tempo:2,crit:2,vessel:1}}));
+  run.company.push(recordLife({...run,relics:{hasteR:2,crit:2,vessel:1}}));
   run.role='ward';run.relics={bank:1};
   const html=profile(run,0),full=memberText(run,0);
   assert.ok(html.indexOf('data-tier="UR"')<html.indexOf('data-tier="R"'));

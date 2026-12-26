@@ -438,7 +438,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   // Fall in the next fight and resume the
   // class picker after a reload, checking both the map and actual spawn.
   const forge=expedition(1729,'blade',1,8);
-  forge.relics={reach:2,tempo:1};forge.hp=1;
+  forge.relics={reach:2,hasteR:1};forge.hp=1;
   await setSave(forge);
   for(let n=0;n<30&&!(await evaluate("document.querySelector('#company-dialog').open"));n++)await advance(80);
   assert.equal((await stored()).phase,'inherit');
@@ -448,9 +448,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),82);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),76);
   await evaluate("document.querySelector('[data-filter=UR]').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),6);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),7);
   await evaluate("document.querySelector('[data-filter=星降り]').click()");
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
   await evaluate("document.querySelector('[data-filter=R]').click()");
@@ -485,7 +485,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   })()`));
   const {settleRoom}=await import('../company/campaign.mjs');
   const veteran=expedition(17,'blade',4,25);
-  veteran.relics={bank:1,vessel:1,tempo:3,heart:2,crit:2,normal:1,reach:1,barrier:1,haste:2,edge:2,wide:2};
+  veteran.relics={bank:1,vessel:1,hasteR:3,heart:2,crit:2,normal:1,reach:1,barrier:1,spring:2,edge:2,wide:2};
   settleRoom({run:veteran,phase:'fallen',stats:lifeStats(veteran)});
   await setSave(veteran);await pick('blade');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
@@ -494,7 +494,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await snap('carry-mobile');
   await afterEntry(tap('[data-continue]'));
   assert.deepEqual((await stored()).relics,{vessel:1});
-  assert.equal((await stored()).company[0].relics.tempo,3);
+  assert.equal((await stored()).company[0].relics.hasteR,3);
   await click('members');await evaluate("document.querySelectorAll('[data-member]')[1].click()");
   await evaluate(`window.memberCopy='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
     writeText:async s=>{window.memberCopy=s;}
@@ -561,8 +561,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await advance(50);await snap('room-'+image);
   }
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,tempo:1,heart:1};guardian.hp=lifeStats(guardian).hp;
-  guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,tempo:1}}]
+  const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,hasteR:1,heart:1};guardian.hp=lifeStats(guardian).hp;
+  guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,hasteR:1}}]
     .map(build=>recordLife({...guardian,...build}));
   await setSave(guardian);
   await watchSprites();
@@ -767,8 +767,16 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<22&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(120);
   assert.equal(await value('dialog-heading'),'戦闘終了');
   await afterEntry(action('debug-retry'));await click('pause');await action('debug-settings');
-  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear]').length"),82);
-  await evaluate("for(const id of ['sacrifice','vessel','barrier'])document.querySelector('[name=gear][value='+id+']').checked=true");
+  assert.equal(await evaluate("document.querySelectorAll('#debug-form [name=gear], #debug-form [data-stat]').length"),92);
+  await evaluate(`(()=>{
+    for(const id of ['haste','hasteR','hasteSR','barrier']){
+      const input=document.querySelector('[data-stat='+id+']');
+      input.value='1';input.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    for(const id of ['sacrifice','vessel'])document.querySelector('[name=gear][value='+id+']').checked=true;
+  })()`);
+  assert.match(await evaluate("document.querySelector('[data-series=haste] output').textContent"),/＋50%.*3\/3枚/);
+  assert.ok(await evaluate("document.querySelector('[data-stat=hasteR]').options[2].disabled"));
   await startTest();await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')&&!document.querySelector('#shield').hidden"));
   await click('sacrifice');

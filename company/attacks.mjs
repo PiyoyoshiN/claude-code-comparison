@@ -58,7 +58,20 @@ function hitAlly(b,p,ally,damage,touched){
 export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,second=false){
   const {x,y,angle,role}=pose,shape=ATTACKS[role].melee?.(heavy);
   const actor=echo?b.echoes[pose.slot]?.actor:b.player,area=stats.area??1,skill=!!pose.skillStrike;
-  if(shape)for(const key of ['reach','half','radius'])if(shape[key])shape[key]*=area;
+  if(shape){
+    if(stats.forward===undefined){
+      for(const key of ['reach','half','radius'])if(shape[key])shape[key]*=area;
+    }else if(shape.kind==='slam'){
+      // Keep the hammer's leading edge at the listed range as width changes.
+      const edge=(shape.reach+shape.radius)*stats.forward;
+      shape.radius=Math.min(edge,shape.radius*area);
+      shape.reach=edge-shape.radius;
+    }else{
+      shape.reach*=stats.forward;
+      if(shape.half)shape.half*=area;
+      if(shape.arc)shape.arc=Math.min(Math.PI,shape.arc*area);
+    }
+  }
   b.effect('attack',x,y,11,{angle,role,heavy,echo,shape});
   if(!echo&&!replay)b.event(heavy?'heavy':'swing',{role});
   // The close strike and all three branches of a split attack share one hit set.

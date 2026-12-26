@@ -59,7 +59,7 @@ export function rehearseCompany({reprise=false}={}){
     }
     wins.add(run.position);
     if(run.phase==='reward'){
-      const options=loot(run),priority=['heart','barrier','doubleDash','edge','tempo','spine','split'];
+      const options=loot(run),priority=['heart','barrier','doubleDash','edge','hasteR','hasteSR','split'];
       if(!reprise)priority.unshift('vessel','survive');
       const item=priority.find(id=>options.includes(id))||(!reprise&&options.find(id=>!['ruthless','blood','glassTower'].includes(id)))||options[0]||'rest';
       // Take a star without a drawback when offered, including the late-game swap.

@@ -14,11 +14,11 @@ import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
-import {scene,renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear} from './journal.mjs';
+import {scene,renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
-import {companySets,label} from './gear.mjs';
+import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
@@ -179,7 +179,7 @@ function home(){
 function journal(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
   show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+titleList(earned,cleared)+
-    (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics):'')+
+    (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved)):'')+
     (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
     actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','音量・試聴')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
@@ -341,8 +341,8 @@ function selectStar(item){
   const options=starLoot(run);
   const {fallback}=rewardExtras(item,options);
   show('stars',heading('星降りの間','星の遺物をひとつ')+
-    '<div class="choices relic-choices">'+options.map(id=>rewardCard(run.relics,id,[])).join('')+'</div>'+
-    actions(btn('back','選び直す','plain-action')+btn('leave-star',fallback?'星を見送る　／　'+label(fallback):'星の遺物を見送る')));
+    '<div class="choices relic-choices">'+options.map(id=>rewardCard(run.relics,id,[],null,catalog(run))).join('')+'</div>'+
+    actions(btn('back','選び直す','plain-action')+btn('leave-star',fallback?'星を見送る　／　'+bonusLabel(run.relics,fallback,catalog(run)):'星の遺物を見送る')));
   panel.dataset.reward=item;
 }
 async function acceptReward(item,star=null){
@@ -371,7 +371,7 @@ function showResult(){
     const room=currentRoom(run),next=ROOMS[run.position+1],options=loot(run),stars=starLoot(run);
     const choices=options.map(id=>{
       const {fixed,fallback}=rewardExtras(id,stars);
-      return rewardCard(run.relics,id,fixed,fallback);
+      return rewardCard(run.relics,id,fixed,fallback,catalog(run));
     }).join('')||btn('rest','次の部屋へ','gold-action');
     const skip=run.relics.bank&&options.length?btn('skip','報酬を見送る　全能力＋12%（累計＋'+(run.skips+1)*12+'%）'):'';
     const title=heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':options.length?'遺物を選ぶ':'区画を踏破した');
@@ -503,10 +503,10 @@ function openPause(){
       btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
     return;
   }
-  const sets=Object.entries(companySets(run.relics)).filter(([,count])=>count>=3)
+  const sets=Object.entries(companySets(run.relics,catalog(run))).filter(([,count])=>count>=3)
     .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
-    tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics):'')+
+    tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run)):'')+
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','中断してタイトルへ','plain-action')));
 }
 function listen(){

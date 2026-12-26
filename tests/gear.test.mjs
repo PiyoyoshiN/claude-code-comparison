@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HZ,random,shuffled} from '../content/math.mjs';
 import {RELICS} from '../content/relics.mjs';
-import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights} from '../company/gear.mjs';
+import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights,series} from '../company/gear.mjs';
 import {rewardCard,gearList} from '../company/journal.mjs';
 import {expedition,recordLife,lifeStats,loot,advanceRoom,bonusLoot,readExpedition,settleRoom} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
@@ -25,20 +25,19 @@ function fight(relics={},allies=[]){
 const hit=(b,p=b.player,e=b.enemies[0],kind='normal')=>b.strike(e,10,p!==b.player,0,false,p.role,{actor:p,kind});
 const step=(b,ticks)=>{for(let i=0;i<ticks;i++)b.perks.step();};
 
-test('74 regular relics plus 8 star relics, only SR and higher have a title in the co-op UI',()=>{
+test('84 regular cards and 8 stars, named cards start at SR and stat cards use just their effect',()=>{
   assert.equal(Object.keys(RELICS).length,32);
-  assert.equal(gearIds.length,82);assert.equal(regularIds.length,74);assert.equal(starIds.length,8);
-  const added=regularIds.filter(id=>!originalIds.includes(id));
-  assert.deepEqual(Object.keys(weights).map(t=>added.filter(id=>gear[id].tier===t).length),[9,16,18,11,4,2]);
-  assert.equal(gearIds.filter(id=>!gear[id].name).length,38);
-  assert.deepEqual(originalIds.filter(id=>gear[id].name),['split']);
+  assert.equal(gearIds.length,92);assert.equal(regularIds.length,84);assert.equal(starIds.length,8);
+  assert.deepEqual(Object.keys(weights).map(t=>regularIds.filter(id=>gear[id].tier===t).length),[14,26,30,7,5,2]);
+  assert.equal(gearIds.filter(id=>!gear[id].name).length,48);
+  assert.deepEqual(originalIds.filter(id=>gear[id]?.name),['split']);
   const list=gearList();
   for(const id of gearIds){
     const g=gear[id],card=rewardCard({},id,[]);
     assert.ok(RELICS[g.icon]);assert.ok(g.desc);
-    assert.equal(!!g.name,!['N','R'].includes(g.tier));
+    assert.equal(!!g.name,!g.series&&!['N','R'].includes(g.tier));
     assert.equal(card.split(g.desc).length,2);
-    assert.ok(list.includes(label(id)));
+    assert.ok(list.includes(g.series?series[g.series].title:label(id)));
     if(!g.name&&RELICS[id])assert.ok(!list.includes(RELICS[id].name));
   }
 });
@@ -53,7 +52,7 @@ test('tier odds apply per slot, including lucky offers and a nearly empty pool',
         const tier=gear[id].tier;seen.add(id);counts[tier]=(counts[tier]||0)+1;
       }
     }
-    assert.equal(seen.size,74);
+    assert.equal(seen.size,84);
     for(const [t,n] of Object.entries(lucky?{N:19.9,R:30,SR:30,SSR:16,UR:4,'UR+':.1}:weights)){
       assert.ok(Math.abs(counts[t]/360-n)<(t==='UR+'?.05:1));
     }
@@ -70,7 +69,7 @@ test('tier odds apply per slot, including lucky offers and a nearly empty pool',
 
 test('legacy pending reward keeps its three choices and first bonus under the new limit',()=>{
   const r=expedition(171,'blade',4,23);
-  r.phase='reward';delete r.legacyOffer;
+  r.phase='reward';delete r.gearVersion;delete r.legacyOffer;
   const save=restore(r),seed=r.seed^Math.imul(24,785347);
   const options=shuffled(originalIds,random(seed)).slice(0,3);
   assert.deepEqual(loot(save),options);
@@ -91,7 +90,7 @@ test('fast clear, fractional health, kill progress and bank survive save/load wi
   assert.deepEqual(save.relics,r.relics);assert.equal(save.skips,1);
   close(restore(save).hp,2.63);close(lifeStats(save).hp,4*1.12);
   const b=new CompanyBattle(restore(save));
-  b.player.hp=1;b.perks.killed(b.player);close(b.player.hp,1+.03*4*1.12);
+  b.player.hp=1;b.perks.killed(b.player);close(b.player.hp,1+.30*4*1.12);
   assert.equal(b.player.drainCount,0);
 });
 
@@ -100,7 +99,7 @@ test('a party uses the highest shared rank once, and personal bonuses belong to 
   const g=b.echoes[0],old=structuredClone(g.build);
   close(g.actor.maxHp,g.build.stats.hp*1.3);
   const e=b.enemies[0];hit(b);hit(b,g.actor);
-  close(e.hp,500-10*1.15*1.15-10*1.4*1.15);
+  close(e.hp,500-10*1.08*1.15-10*1.4*1.15);
   b.damageActor(b.echoes[1].actor,500,{});
   close(b.perks.power(g.actor,e),1.4);
   assert.deepEqual(g.build,old);
@@ -133,8 +132,8 @@ test('sacrifice is deliberate, works on one living ally, and lasts only for this
   p.hp=1;p.skillCd=100;b.echoes[1].actor.skillCd=100;
   assert.ok(b.perks.sacrifice(0));assert.equal(b.perks.sacrifice(0),false);
   close(p.hp,2.2);assert.equal(p.skillCd,0);assert.equal(b.echoes[1].actor.skillCd,0);
-  assert.equal(b.enemies[0].hp,500);assert.equal(b.perks.shards.length,1);
-  b.perks.step();assert.equal(b.perks.picked,1);
+  assert.equal(b.enemies[0].hp,500);assert.equal(b.perks.shards.length,0);
+  b.perks.step();assert.equal(b.perks.picked,0);
   for(let i=0;i<=HZ;i++)b.tendLantern();
   assert.equal(b.echoes[0].pose,null);assert.ok(!b.recall.used);
   b.damageActor(b.echoes[1].actor,100,{});
@@ -155,10 +154,10 @@ test('evade and skill effects expire on the combat clock, with two recoverable d
   step(b,2*HZ);assert.equal(b.perks.fields.length,0);
 });
 
-test('all 82 test loadout choices can run together across all eight classes without mutating recorded stats',()=>{
+test('all 92 test choices respect shared limits and run together across all eight classes without mutating recorded stats',()=>{
   for(const role of Object.keys(ROLES)){
     const r=createRun({...settingsFor('?debug=1&lord=1'),power:0,gear:gearIds,role});
-    assert.equal(Object.keys(r.relics).length,82);
+    assert.equal(Object.keys(r.relics).length,88);
     const saved=structuredClone(r.company),b=new CompanyBattle(r);
     for(let i=0;i<300&&b.phase==='active';i++)b.tick({attack:true,skill:i%50===0,dash:i%60===0});
     for(const a of b.party())assert.ok([a.hp,a.x,a.y,a.cd,a.skillCd,a.dashCd].every(Number.isFinite));

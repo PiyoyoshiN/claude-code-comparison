@@ -77,6 +77,7 @@ export class CompanyBattle extends Battle {
     if(e.mode==='shatter'){awakenLord(this,e);return;}
     if(e.mode==='erase'){duel(this,e);return;}
     super.strike(e,0,e.finish.echo,e.finish.angle);
+    if(!e.alive&&!this.perks.legacy)this.perks.killed();
     this.phase='clear';this.event('clear');
   }
   strike(e,damage,echo,angle,heavy,role,hit){
@@ -97,7 +98,7 @@ export class CompanyBattle extends Battle {
     if(!e.alive&&e.kind==='goldwing'){
       this.effect('starBurst',e.x,e.y-10,40);this.event('goldwing');
     }
-    if(!e.alive&&hit.actor)this.perks.killed(hit.actor);
+    if(!e.alive&&(hit.actor||!this.perks.legacy))this.perks.killed(hit.actor);
     if(direct){
       this.perks.afterHit(e,damage,hit);
     }

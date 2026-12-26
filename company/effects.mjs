@@ -15,6 +15,7 @@ const source=(actor,kind)=>({actor,kind});
 export class GearEffects {
   constructor(b){
     this.b=b;
+    this.legacy=b.run.gearVersion===1;
     this.rng=random(b.run.seed^Math.imul(b.run.position+1,31337)^b.run.company.length);
     this.time=0;
     this.pending=[];this.fields=[];this.paths=[];this.shards=[];this.traces=[];this.followups=[];
@@ -31,11 +32,12 @@ export class GearEffects {
       p.gear=build.relics;
       p.base=echo?{...build.stats}:b.stats;
       p.factor=1+.12*(build.skips||0);
-      p.theft=[];p.hits=0;p.chain=0;p.drainCount=echo?0:b.run.drainCount||0;
+      p.theft=[];p.hits=0;p.chain=0;p.drainCount=build.drainCount||0;
       p.dashStock=1+Number(!!p.gear.doubleDash);
       if(echo){
         const scale=1+.2*(team.echoReach||0);
         p.base.reach*=scale;p.base.area*=scale;
+        if(!this.legacy)p.base.forward*=scale;
         if(team.sturdy)p.hp=p.maxHp=p.maxHp*1.3;
         if(team.vanguard){
           const e=b.enemies.reduce((a,e)=>!a||dist(e,b.player)<dist(a,b.player)?e:a,null);
@@ -45,7 +47,7 @@ export class GearEffects {
           }
         }
       }
-      p.shield=.2*(p.gear.barrier||0)*p.maxHp;
+      p.shield=(p.base.barrierRate??.2*(p.gear.barrier||0))*p.maxHp;
     }
     this.stars=new StarEffects(this);
   }
@@ -60,7 +62,14 @@ export class GearEffects {
     const echo=p!==this.b.player;
     const speed=(1+.1*p.theft.length)*(p.gear.chorus?1+.1*living(this.b).length:1)*(echo?1+.15*(this.team.swift||0):1)*
       (echo&&this.team.resolve&&p.hp<=p.maxHp/2?1.35:1);
-    return Math.max(1,Math.round(p.base.cooldown/speed));
+    const exact=Math.max(1,p.base.cooldown/speed);
+    if(this.legacy)return Math.round(exact);
+    // Carry only the rounding error of consecutive swings, never idle time.
+    const delay=exact+(p.nextSwing===this.time?p.swingRemainder:0);
+    const frames=Math.round(delay);
+    p.swingRemainder=delay-frames;
+    p.nextSwing=this.time+frames;
+    return frames;
   }
   skillInterval(p){
     return Math.max(1,Math.round(ROLES[p.role].cooldown*(p.gear.engine?.6:1)*
@@ -94,7 +103,7 @@ export class GearEffects {
   modify(e,damage,hit){
     const p=hit.actor,r=p.gear,echo=p!==this.b.player,t=this.team;
     let amount=damage*this.power(p,e);
-    if(hit.kind==='normal')amount*=(1+.15*(r.normal||0));
+    if(hit.kind==='normal')amount*=1+(p.base.normalBonus??.15*(r.normal||0));
     if(r.combo){
       p.chain=p.previousEnemy===e.id?Math.min(10,p.chain+1):1;
       p.previousEnemy=e.id;amount*=1+.04*p.chain;
@@ -112,16 +121,24 @@ export class GearEffects {
     return amount;
   }
   killed(p){
-    const b=this.b,r=p.gear;
+    const b=this.b,r=p?.gear||{};
     if(r.theft){
       p.theft.push(this.time+2*HZ);
       if(p.theft.length>5)p.theft.shift();
     }
-    if(r.drain&&++p.drainCount>=10){
-      p.drainCount=0;
-      this.heal(p,.03*r.drain*p.maxHp);
+    if(this.legacy){
+      if(r.drain&&++p.drainCount>=10){
+        p.drainCount=0;
+        this.heal(p,.03*r.drain*p.maxHp);
+      }
+    }else if(this.team.drain){
+      for(const owner of b.party()){
+        if(!owner.gear.drain||owner.hp<=0||++owner.drainCount<10)continue;
+        owner.drainCount=0;
+        this.heal(owner,.30*owner.maxHp);
+      }
     }
-    if(p!==b.player&&this.team.relay)b.player.skillCd=Math.max(0,b.player.skillCd-HZ);
+    if(p&&p!==b.player&&this.team.relay)b.player.skillCd=Math.max(0,b.player.skillCd-HZ);
   }
   afterHit(e,damage,hit){
     const {actor:p,kind,critical}=hit,b=this.b,r=p.gear;
@@ -168,12 +185,13 @@ export class GearEffects {
   }
 
   heal(p,points){
-    if(p.hp<=0||points<=0||p.hp>=p.maxHp)return;
+    if(p.hp<=0||points<=0)return;
     const b=this.b,old=p.hp;
-    p.hp=Math.min(p.maxHp,p.hp+points);
-    b.effect('heal',p.x,p.y,20,{echo:p!==b.player});
+    p.hp=Math.min(p.maxHp,old+points);
+    if(p.hp>old)b.effect('heal',p.x,p.y,20,{echo:p!==b.player});
     if(p===b.player&&this.team.shareHeal){
-      for(const g of living(b))this.heal(g.actor,g.actor.maxHp*(p.hp-old)/p.maxHp);
+      const fraction=(this.legacy?p.hp-old:points)/p.maxHp;
+      for(const g of living(b))this.heal(g.actor,g.actor.maxHp*fraction);
     }
   }
   onSkill(p){
@@ -213,7 +231,7 @@ export class GearEffects {
     g.pose=null;g.sacrificed=sacrifice;
     this.b.effect('break',p.x,p.y-5,25,{echo:true});
     this.b.event('allyDown',{role:p.role,sacrifice});
-    if(this.team.crystal)this.shards.push(point(p));
+    if(this.legacy&&this.team.crystal)this.shards.push(point(p));
     if(this.team.bomb&&!sacrifice)this.blast(p,p,52,p.maxHp*3,true);
   }
   sacrifice(slot){

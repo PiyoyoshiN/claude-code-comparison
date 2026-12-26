@@ -78,11 +78,11 @@ test('bonus relics only appear before the final guardian and respect remaining r
     if(room.guardian&&room.tower==='heart')continue;
     assert.ok(advanceRoom(run,item));assert.deepEqual(run.relics,{[item]:1});
   }
-  const full=Object.fromEntries(regularIds.map(id=>[id,RELICS[id].max]));
+  const full=Object.fromEntries(regularIds.filter(id=>!RELICS[id].series||RELICS[id].tier==='SR').map(id=>[id,RELICS[id].max]));
   const run=expedition(77,'blade',4,23);
-  run.relics={...full,heart:2,edge:2};run.hp=lifeStats(run).hp-2;
+  run.relics={...full,heartSR:2,heart:1,edge:1};run.hp=lifeStats(run).hp-2;
   clear(run);
-  assert.deepEqual(bonusLoot(run,'edge'),['heart']);
+  assert.deepEqual(bonusLoot(run,'edge'),['heartSR']);
   assert.deepEqual(bonusLoot(run,'split'),[]);
   assert.ok(advanceRoom(run,'edge'));assert.deepEqual(run.relics,full);
   assert.equal(run.hp,lifeStats(run).hp-1+.45);
@@ -93,7 +93,7 @@ test('bonus relics only appear before the final guardian and respect remaining r
 test('inheritance counts rooms in the donor life and retains only one rank per selection',()=>{
   for(const [position,limit] of [[0,0],[1,1],[5,1],[6,2],[11,2],[12,3],[17,3],[18,4],[23,4],[24,5],[29,5]]){
     const run=expedition(453,'blade',4,position);
-    run.relics={edge:2,heart:3,tempo:2,normal:1,vessel:1,bank:1};run.vigor=3;run.skips=2;
+    run.relics={edge:2,heart:3,hasteR:2,normal:1,vessel:1,bank:1};run.vigor=3;run.skips=2;
     fall(run);
     const loaded=reload(run),offer=inheritanceFor(loaded,'blade');
     assert.equal(offer?.limit??0,limit);

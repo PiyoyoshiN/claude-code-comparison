@@ -1,5 +1,5 @@
 import {soundLabels as sounds} from './sound-list.mjs';
-import {gear,gearIds,label} from './gear.mjs';
+import {gear,gearIds,label,series,equip,amount,stack} from './gear.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
@@ -7,7 +7,7 @@ import {expedition,lifeStats,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 import {awakenLord} from './lord.mjs';
 
-const upgrades='edge heart tempo vigor reach glide split edge tempo heart vigor spine fang spring reach brake glide heart tempo vigor ribbon edge heel arc reach coil'.split(' ');
+const upgrades='edge heart hasteR vigor reach glide split edge hasteSR heart vigor normalR fang spring reach brake glide heart hasteR vigor critR stride barrier stride coil crit'.split(' ');
 const powers=[0,50,75,100];
 
 export function settingsFor(search){
@@ -26,16 +26,26 @@ function gearFor(power,index){
   let vigor=0;
   for(const item of upgrades.slice(0,count)){
     if(item==='vigor')vigor++;
-    else relics[item]=(relics[item]||0)+1;
+    else equip(relics,item);
   }
   return {vigor,relics};
+}
+
+function playerGear(power,statGear){
+  const preset=gearFor(power,0);
+  if(statGear){
+    const {relics}=preset;
+    for(const id of Object.keys(relics))if(gear[id].series)delete relics[id];
+    for(const id of statGear)if(gear[id]?.series)equip(relics,id);
+  }
+  return preset;
 }
 
 export function createRun(settings){
   const run=expedition(412,settings.role,GUARDIAN_JOBS.length,settings.position);
   const power=settings.position===ROOMS.length-1&&powers.includes(settings.power)?settings.power:0;
-  Object.assign(run,gearFor(power,0));
-  for(const id of settings.gear||[])if(Object.hasOwn(gear,id))run.relics[id]=Math.min(gear[id].max,(run.relics[id]||0)+1);
+  Object.assign(run,playerGear(power,settings.statGear));
+  for(const id of settings.gear||[])equip(run.relics,id);
   run.hp=lifeStats(run).hp;
   // The equipped finale rehearsals model a party trained on earlier floors.
   run.company=settings.allies.map((role,i)=>({...recordLife({...run,role,...gearFor(power,i+1)}),training:power?8:0}));
@@ -63,6 +73,18 @@ export function drawFloor(c,battle){
   c.restore();
 }
 
+function statInputs(){
+  return Object.entries(series).map(([key,s])=>
+    '<div class="debug-stat" data-series="'+key+'"><strong>'+s.title+'</strong><output></output>'+
+    s.ids.map(id=>{
+      const {tier,value}=gear[id];
+      return '<label><i class="rarity" data-tier="'+tier+'">'+tier+'</i>'+amount(key,value)+
+        '<select data-stat="'+id+'" aria-label="'+s.title+' '+tier+'の枚数">'+
+        Array.from({length:s.max+1},(_,n)=>'<option value="'+n+'">'+n+'枚</option>').join('')+
+        '</select></label>';
+    }).join('')+'</div>').join('');
+}
+
 export function formMarkup(inBattle){
   const options=TOWERS.map(tower=>'<optgroup label="'+tower.name+'">'+ROOMS.filter(r=>r.tower===tower.id).map(r=>
     '<option value="'+r.index+'">'+String(r.index+1).padStart(2,'0')+'　'+r.name+(r.guardian?'（番人）':r.rest?'（休息）':'')+'</option>'
@@ -71,12 +93,13 @@ export function formMarkup(inBattle){
   return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+
     '<div class="debug-audio"><label class="debug-select">操作する職<select name="role">'+
       roles.map(([id,r])=>'<option value="'+id+'">'+r.name+'</option>').join('')+'</select></label>'+
-    '<label class="debug-select" title="全員の遺物と生命力">全員の従来装備・生命力<select name="power">'+
+    '<label class="debug-select" title="全員の遺物と生命力">全員の初期装備・生命力<select name="power">'+
       powers.map(n=>'<option value="'+n+'">'+n+'%</option>').join('')+'</select></label></div>'+
     '<fieldset><legend>連れていく残響</legend><div class="debug-allies">'+roles.map(([id,r])=>
       '<label><input type="checkbox" name="ally" value="'+id+'">'+r.name+'</label>').join('')+'</div></fieldset>'+
-    '<details class="gear-list"><summary>自分に遺物を追加（各1段階）</summary><div class="debug-gear">'+
-      gearIds.map(id=>'<label><input type="checkbox" name="gear" value="'+id+'">'+
+    '<details class="gear-list debug-stats"><summary>自分の能力を調整（N・R・SR）</summary>'+statInputs()+'</details>'+
+    '<details class="gear-list"><summary>ほかの遺物を追加（各1枚）</summary><div class="debug-gear">'+
+      gearIds.filter(id=>!gear[id].series).map(id=>'<label><input type="checkbox" name="gear" value="'+id+'">'+
         '<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
         (gear[id].name?'　'+gear[id].desc:'')+'</span></label>').join('')+'</div></details>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondForm">残刻の主を第二形態から開始</label>'+
@@ -97,6 +120,25 @@ export function bindForm(form,settings,start){
   secondHalf.checked=settings.secondHalf;showFloor.checked=settings.showFloor;
   for(const box of form.querySelectorAll('[name="ally"]'))box.checked=settings.allies.includes(box.value);
   for(const box of form.querySelectorAll('[name="gear"]'))box.checked=!!settings.gear?.includes(box.value);
+  const rows=[...form.querySelectorAll('[data-series]')];
+  function refresh(row){
+    const key=row.dataset.series,max=series[key].max;
+    const inputs=row.querySelectorAll('[data-stat]');
+    const owned=Object.fromEntries([...inputs].map(el=>[el.dataset.stat,Number(el.value)]));
+    const {count,total}=stack(owned,key);
+    row.querySelector('output').textContent=(total?amount(key,total)+'　':'')+count+'/'+max+'枚';
+    for(const el of inputs){
+      const available=max-count+Number(el.value);
+      for(const option of el.options)option.disabled=Number(option.value)>available;
+    }
+  }
+  function setStats(cards){
+    for(const row of rows){
+      for(const el of row.querySelectorAll('[data-stat]'))el.value=String(cards[el.dataset.stat]||0);
+      row.onchange=()=>refresh(row);
+      refresh(row);
+    }
+  }
   function updatePhase(){
     for(const option of [secondForm,power]){
       option.disabled=Number(position.value)!==ROOMS.length-1;
@@ -106,10 +148,19 @@ export function bindForm(form,settings,start){
     secondHalf.disabled=!ROOMS[Number(position.value)].guardian;
     if(secondHalf.disabled)secondHalf.checked=false;
   }
-  updatePhase();position.onchange=updatePhase;
+  updatePhase();
+  const preset=statGear=>playerGear(Number(power.value),statGear).relics;
+  setStats(preset(settings.statGear));
+  position.onchange=()=>{
+    const previous=power.value;
+    updatePhase();
+    if(previous!==power.value)setStats(preset());
+  };
+  power.onchange=()=>setStats(preset());
   form.onsubmit=event=>{
     event.preventDefault();
-    start({gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
+    const statGear=[...form.querySelectorAll('[data-stat]')].flatMap(el=>Array(Number(el.value)).fill(el.dataset.stat));
+    start({statGear,gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
       power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,
       secondHalf:!secondHalf.disabled&&secondHalf.checked,showFloor:showFloor.checked});
   };

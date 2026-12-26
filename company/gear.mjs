@@ -7,9 +7,10 @@ const original={
   brake:'R',coil:'N',ribbon:'N',spine:'R',heel:'N',spring:'R'
 };
 export const originalIds=Object.keys(original);
-export const gear={};
+// Keep IDs, draw order and definitions intact for expeditions already in progress.
+export const legacyGear={};
 function add(id,tier,family,icon,desc,name='',max=1){
-  gear[id]={tier,family,icon,desc,name,max};
+  legacyGear[id]={tier,family,icon,desc,name,max};
 }
 for(const [id,tier] of Object.entries(original)){
   const r=RELICS[id];
@@ -82,7 +83,7 @@ add('embrace','SSR','blade','ribbon','近づくほど直撃の威力が上がる
 add('ruthless','UR+','blade','split','通常攻撃は範囲内で必中。ガードを無視し、必ず会心。会心ダメージはさらに3倍。味方も同じ威力で貫く。','無慈悲の刃');
 add('bounty','UR+','bell','cup','以降、報酬のあるすべての部屋で遺物を追加で1個獲得する。','満ちる月');
 
-export const regularIds=Object.keys(gear);
+export const legacyRegular=Object.keys(legacyGear);
 add('comet','SR','gear','glide','回避距離が3倍。回避中は向きが固定される。','彗星の尾');
 add('giant','SSR','blade','edge','直撃の威力が5倍。歩く速さは10分の1になる。','巨人の腕');
 add('double','SSR','blade','twin','すべての通常攻撃が2連撃になる。固有技は使えなくなる。','双刃の呪い');
@@ -91,24 +92,124 @@ add('chorus','SSR','echo','choir','生きている残響1人につき攻撃速�
 add('alone','SSR','echo','shade','生きている残響が0人の間、与ダメージ＋50%、被ダメージ−30%。','孤高の王冠');
 add('mirror','UR','echo','silver','装備者の攻撃力・射程・攻撃速度・移動速度が、生きている一行の各最高値になる。','合わせ鏡');
 add('archive','UR','echo','trail','11撃目に直前10回の通常攻撃を元の位置から一斉に再現。同じ敵にも全撃が当たる。','十刻の記憶');
+export const legacyIds=Object.keys(legacyGear);
+export const starIds=legacyIds.slice(legacyRegular.length);
+
+// Values use whole percentage points (or hearts). The tier on the card and the
+// value used in combat always come from the same table. The three IDs retain
+// the exact mix of cards in the existing {id: count} inventory format.
+export const ranks=['N','R','SR'];
+const share={N:.50,R:.20,SR:.10};
+export const series={
+  haste:  {title:'攻撃速度',       values:[5,15,30], max:3,weight:2.2},
+  normal: {title:'通常攻撃の威力', values:[8,18,35],max:3,weight:1},
+  crit:   {title:'会心率',         values:[7,15,25],max:3,weight:1,unit:'pt'},
+  reach:  {title:'通常攻撃の射程', values:[12,25,40],max:2,weight:1},
+  stride: {title:'移動速度',       values:[6,12,20],max:2,weight:1.3},
+  heart:  {title:'最大HP',         values:[1,2,3],max:3,weight:.5,unit:''},
+  spring: {title:'回避待ち時間',   values:[6,12,20],max:2,weight:.5,sign:'−'},
+  barrier:{title:'入室シールド',   values:[10,20,35],max:2,weight:.5}
+};
+export function amount(key,value){
+  const s=series[key];
+  return (s.sign??'＋')+value+(s.unit??'%');
+}
+const removed=new Set(['ribbon','tempo','arc','heel','spine','crystal']);
+export const gear={};
+for(const [id,item] of Object.entries(legacyGear)){
+  if(removed.has(id))continue;
+  const s=series[id];
+  if(!s){gear[id]={...item};continue;}
+  s.ids=ranks.map(tier=>tier===item.tier?id:id+tier);
+  s.ids.forEach((key,i)=>{
+    const value=s.values[i];
+    const desc=id==='barrier'?'入室時に最大HPの'+value+'%分の盾を得る':s.title+amount(id,value);
+    gear[key]={...item,tier:ranks[i],series:id,value,max:s.max,desc};
+  });
+}
+
+Object.assign(gear.edge,{max:2,desc:'攻撃力＋1'});
+Object.assign(gear.glide,{desc:'移動速度＋8%、回避待ち−8%'});
+Object.assign(gear.wide,{desc:'攻撃の幅＋20%'});
+Object.assign(gear.drain,{max:1,desc:'敵が10体倒れるたび、自分のHPを30%回復'});
+Object.assign(gear.breach,{tier:'SR',name:'砕けた外殻',desc:'命中した敵は3秒間、被ダメージ＋15%'});
+gear.sturdy.tier='SR';
+gear.shareHeal.tier='SR';
+Object.assign(gear.embrace,{tier:'UR',desc:'近いほど直撃が強まり、密着で3倍'});
+
 export const gearIds=Object.keys(gear);
-export const starIds=gearIds.slice(regularIds.length);
-export const label=id=>gear[id].name||gear[id].desc;
-export function companySets(owned){
-  const count={blade:0,gear:0};
+export const regularIds=gearIds.filter(id=>!starIds.includes(id));
+export const catalog=build=>build?.gearVersion===1?legacyGear:gear;
+export const label=(id,book=gear)=>book[id].name||book[id].desc;
+export const groupOf=(id,book=gear)=>book[id].series??id;
+export function groupItems(ids,book=gear){
+  const groups=new Map();
+  for(const id of ids){
+    const key=groupOf(id,book);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(id);
+  }
+  return [...groups.values()];
+}
+export function companySets(owned,book=gear){
+  const count={blade:0,gear:0},seen=new Set();
   for(const id of Object.keys(owned)){
-    const family=gear[id]?.family;
-    if(owned[id]&&family in count)count[family]++;
+    const family=book[id]?.family;
+    if(!owned[id]||!(family in count))continue;
+    const key=groupOf(id,book);
+    if(!seen.has(key)){seen.add(key);count[family]++;}
   }
   return count;
 }
+export function stack(owned,key){
+  const s=series[key];
+  let count=0,total=0,lowest;
+  for(const id of s.ids){
+    if(!owned[id])continue;
+    lowest??=id;
+    count+=owned[id];total+=owned[id]*gear[id].value;
+  }
+  return {count,total,lowest};
+}
 
-// Reserve 0.1% for UR+ even on SR-or-higher bird drops and in depleted pools.
-// Use the same two random numbers per slot for deterministic saved previews.
-export function drawGear(pool,count,rng,lucky=false){
+// One transaction for the preview, actual reward and test loadout.
+export function upgrade(owned,id,book=gear){
+  const item=book[id];
+  if(!item||!Object.hasOwn(book,id))return null;
+  if(!item.series)return (owned[id]||0)<item.max?{count:owned[id]||0}:null;
+  const {count,total,lowest}=stack(owned,item.series);
+  const replace=count>=item.max?lowest:null;
+  if(replace&&gear[replace].value>=item.value)return null;
+  return {count,total,replace,after:total+item.value-(replace?gear[replace].value:0)};
+}
+export function equip(owned,id,book=gear){
+  const change=upgrade(owned,id,book);
+  if(!change)return false;
+  if(change.replace){
+    const replaced=change.replace;
+    if(--owned[replaced]===0)delete owned[replaced];
+  }
+  owned[id]=(owned[id]||0)+1;
+  return true;
+}
+
+// Reuse the second random number for both group and card so seeded rewards
+// always consume exactly two numbers, even when one group is exhausted.
+function pickCard(items,roll,book){
+  const part=share[book[items[0]].tier];
+  if(book===legacyGear||!part)return items[Math.floor(roll*items.length)];
+  const stats=items.filter(id=>gear[id].series);
+  const unique=items.filter(id=>!gear[id].series);
+  const fraction=stats.length?(unique.length?part:1):0;
+  if(roll>=fraction)return unique[Math.min(unique.length-1,Math.floor((roll-fraction)/(1-fraction)*unique.length))];
+  let target=roll/fraction*stats.reduce((sum,id)=>sum+series[gear[id].series].weight,0);
+  return stats.find(id=>(target-=series[gear[id].series].weight)<0)??stats.at(-1);
+}
+
+export function drawGear(pool,count,rng,lucky=false,book=gear){
   const odds=lucky?luckyWeights:weights;
-  const rare=pool.filter(id=>gear[id].tier==='UR+');
-  const tiers=Object.keys(odds).filter(t=>t!=='UR+').map(t=>({weight:odds[t],items:pool.filter(id=>gear[id].tier===t)}));
+  const rare=pool.filter(id=>book[id].tier==='UR+');
+  const tiers=Object.keys(odds).filter(t=>t!=='UR+').map(t=>({weight:odds[t],items:pool.filter(id=>book[id].tier===t)}));
   const result=[];
   while(result.length<count){
     const active=tiers.filter(t=>t.items.length);
@@ -120,7 +221,11 @@ export function drawGear(pool,count,rng,lucky=false){
       let pick=roll/cutoff*active.reduce((n,t)=>n+t.weight,0);
       items=(active.find(t=>(pick-=t.weight)<0)??active.at(-1)).items;
     }
-    result.push(...items.splice(Math.floor(rng()*items.length),1));
+    const id=pickCard(items,rng(),book);
+    result.push(id);
+    if(book[id].series){
+      for(const t of tiers)t.items=t.items.filter(k=>book[k].series!==book[id].series);
+    }else items.splice(items.indexOf(id),1);
   }
   return result;
 }

@@ -1,8 +1,8 @@
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,availableRoles} from './roles.mjs';
-import {fieldCompany,gearIds,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
-import {gear,companySets,label,weights,starIds} from './gear.mjs';
+import {fieldCompany,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
+import {gear,companySets,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
@@ -33,50 +33,75 @@ const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase
 const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
 export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
 
-const collections=Object.keys(FAMILIES).map(family=>({
-  family,items:gearIds.filter(id=>gear[id].family===family)
-}));
-
-export function gearPreview(owned,id){
-  const {family}=gear[id],count=companySets(owned)[family];
+export function gearPreview(owned,id,book=gear){
+  const {family,series:key}=book[id],count=companySets(owned,book)[family];
   if(count===undefined)return FAMILIES[family]+'の遺物';
   if(count>=3)return FAMILIES[family]+'の揃い発動中';
-  if(count===2&&!owned[id])return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
-  return FAMILIES[family]+'の揃い　'+(count+(owned[id]?0:1))+' / 3種';
+  const held=key?stack(owned,key).count:owned[id];
+  if(count===2&&!held)return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
+  return FAMILIES[family]+'の揃い　'+(count+(held?0:1))+' / 3種';
 }
 export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
-function extraItem(id){
-  const {tier,name,desc}=gear[id];
-  return '<span>'+badge(tier)+label(id)+(name?'　'+desc:'')+'</span>';
+function progressFor(owned,id,book){
+  const {series:key,max}=book[id],change=upgrade(owned,id,book);
+  if(max===1||!change)return '';
+  const {count,total,after,replace}=change;
+  if(key&&count)return (replace?'交換 ':'合計 ')+amount(key,total)+' → '+amount(key,after);
+  return count?'Lv.'+count+' → '+(count+1):'Lv.1 / '+max;
 }
-export function rewardCard(owned,id,extra,fallback){
-  const {tier,name,desc,icon,max}=gear[id],level=owned[id]||0;
-  const progress=max===1?'':level?'Lv.'+level+' → '+(level+1):'Lv.1 / '+max;
+// Even on a simultaneous reward, show the cost before the player commits.
+const tradeoffs={
+  blood:'直撃2倍、最大HP半減',engine:'固有技待ち−40%、発動時にHP消費',
+  glassTower:'全員の与ダメージ＋60%、被ダメージ＋30%',ruthless:'必中・確定会心、味方も貫通'
+};
+export function bonusLabel(owned,id,book=gear){
+  if(tradeoffs[id])return label(id,book)+'（'+tradeoffs[id]+'）';
+  const progress=book[id].series?progressFor(owned,id,book):'';
+  return label(id,book)+(progress?'（'+progress+'）':'');
+}
+function extraItem(owned,id,book){
+  return '<span>'+badge(book[id].tier)+bonusLabel(owned,id,book)+'</span>';
+}
+export function rewardCard(owned,id,extra,fallback,book=gear){
+  const {tier,name,desc,icon}=book[id];
   return '<button class="choice-btn" data-item="'+id+'" data-tier="'+tier+'">'+
     '<div class="reward-art">'+relicIcon(icon)+'</div><span class="reward-body">'+
-    '<span class="reward-meta">'+badge(tier)+'<em>'+progress+'</em></span>'+
-    '<strong class="'+(name?'named':'plain')+'">'+label(id)+'</strong>'+
+    '<span class="reward-meta">'+badge(tier)+'<em>'+progressFor(owned,id,book)+'</em></span>'+
+    '<strong class="'+(name?'named':'plain')+'">'+label(id,book)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
-    '<small class="set-info">'+gearPreview(owned,id)+'</small>'+
-    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(extraItem).join('')+'</small>':'')+
-    (fallback?'<small class="bonus-loot star-alternative">星を見送る場合'+extraItem(fallback)+'</small>':'')+
+    '<small class="set-info">'+gearPreview(owned,id,book)+'</small>'+
+    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(key=>extraItem(owned,key,book)).join('')+'</small>':'')+
+    (fallback?'<small class="bonus-loot star-alternative">星を見送る場合'+extraItem(owned,fallback,book)+'</small>':'')+
     '</span></button>';
 }
 
-export function gearList(owned={}){
-  const groups=collections.map(({family,items})=>{
-    const count=items.filter(id=>owned[id]).length;
-    const effect=family in companySets(owned)?(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family]:'';
+function entry(ids,owned,book){
+  const id=ids[0],item=book[id],key=item.series,star=starIds.includes(id);
+  const count=key?stack(owned,key).count:owned[id];
+  const ranks=ids.map(k=>book[k].tier).join(' ');
+  let info;
+  if(key){
+    const equipped=count?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'/'+item.max+'</b>':'';
+    info='<strong>'+series[key].title+'</strong>'+equipped+'<div class="gear-ranks">'+ids.map(k=>
+      '<span data-rank="'+book[k].tier+'" data-owned="'+!!owned[k]+'">'+badge(book[k].tier)+
+      amount(key,book[k].value)+(owned[k]?' ×'+owned[k]:'')+'</span>').join('')+'</div>';
+  }else{
+    info=badge(item.tier)+'<strong>'+label(id,book)+'</strong>'+(star?'<b>星降り</b>':'')+
+      (count?'<b>装備中 Lv.'+count+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'');
+  }
+  return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+!!count+'">'+
+    relicIcon(item.icon)+'<div>'+info+'</div></div>';
+}
+export function gearList(owned={},book=gear){
+  const rows=groupItems(Object.keys(book),book);
+  const groups=Object.keys(FAMILIES).map(family=>{
+    const items=rows.filter(ids=>book[ids[0]].family===family);
+    const count=items.filter(ids=>ids.some(id=>owned[id])).length;
+    const effect=family in companySets(owned,book)?(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family]:'';
     return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
-      items.map(id=>{
-        const item=gear[id];
-        const star=starIds.includes(id);
-        return '<div class="gear-entry" data-star="'+star+'" data-tier="'+item.tier+'" data-equipped="'+!!owned[id]+'">'+relicIcon(item.icon)+
-          '<div>'+badge(item.tier)+'<strong>'+label(id)+'</strong>'+(star?'<b>星降り</b>':'')+
-          (owned[id]?'<b>装備中 Lv.'+owned[id]+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'')+'</div></div>';
-      }).join('')+'</section>';
+      items.map(ids=>entry(ids,owned,book)).join('')+'</section>';
   }).join('');
-  return '<details class="gear-list"><summary>能力図鑑　全'+gearIds.length+'種</summary>'+
+  return '<details class="gear-list"><summary>能力図鑑　全'+rows.length+'種</summary>'+
     '<div class="gear-filters">'+['全て',...Object.keys(weights),'星降り','所持'].map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
     groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p></details>';
@@ -84,9 +109,13 @@ export function gearList(owned={}){
 
 export function filterGear(button){
   const list=button.closest('.gear-list'),filter=button.dataset.filter;
-  for(const option of list.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(button===option));
+  for(const option of list.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(option===button));
   for(const row of list.querySelectorAll('.gear-entry')){
-    row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter==='星降り'?row.dataset.star!=='true':filter!=='全て'&&row.dataset.tier!==filter;
+    row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter==='星降り'?row.dataset.star!=='true':
+      filter!=='全て'&&!row.dataset.tier.split(' ').includes(filter);
+    for(const card of row.querySelectorAll('[data-rank]')){
+      card.hidden=filter==='所持'?card.dataset.owned!=='true':filter!=='全て'&&card.dataset.rank!==filter;
+    }
   }
   for(const group of list.querySelectorAll('section'))group.hidden=!group.querySelector('.gear-entry:not([hidden])');
   list.querySelector('.empty-gear').hidden=!!list.querySelector('section:not([hidden])');

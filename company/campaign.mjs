@@ -1,6 +1,7 @@
 import {newRun} from '../engine.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {gear,gearIds,regularIds,starIds,originalIds,companySets,drawGear} from './gear.mjs';
+import {gearIds,regularIds,starIds,originalIds,companySets,drawGear,catalog,legacyGear,
+  legacyRegular,legacyIds,groupOf,groupItems,stack,upgrade,equip} from './gear.mjs';
 import {statsFor,setsFor} from '../content/relics.mjs';
 import {clamp,random,shuffled,HZ} from '../content/math.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
@@ -40,11 +41,14 @@ export function fieldCompany(run) {
 }
 export function lifeStats(build) {
   const r=build.relics;
-  const original=Object.fromEntries(originalIds.filter(id=>r[id]).map(id=>[id,r[id]]));
-  const s=statsFor({relics:original,marks:{}});
-  const old=setsFor(original),counts=companySets(r);
-  if(!old.blade&&counts.blade>=3)s.power++;
-  if(!old.gear&&counts.gear>=3)s.dashCd=Math.round(s.dashCd*.85);
+  const old=build.gearVersion===1,counts=companySets(r,catalog(build));
+  // Only unscaled legacy passives go through statsFor on a new run. Apply
+  // percentage cards after role adjustments, including the two contact classes.
+  const baseIds=old?originalIds:['edge','split','fang','brake','coil'];
+  const original=Object.fromEntries(baseIds.filter(id=>r[id]).map(id=>[id,r[id]]));
+  const s=statsFor({relics:original,marks:{}}),sets=setsFor(original);
+  if(!sets.blade&&counts.blade>=3)s.power++;
+  if(old&&!sets.gear&&counts.gear>=3)s.dashCd=Math.round(s.dashCd*.85);
   const reach=contactReach(build.role);
   if(reach)s.reach=s.reach/79*reach;
   s.hp+=build.vigor;
@@ -57,17 +61,33 @@ export function lifeStats(build) {
   if(build.role==='tide'){s.hp++;s.reach+=18;}
   if(build.role==='conductor'){s.reach+=32;s.cooldown+=2;}
   const factor=1+.12*(build.skips||0);
-  const size=1+.15*(r.wide||0);
+  const size=1+(old ? .15 : .20)*(r.wide||0);
+  if(old){
+    s.reach*=size*factor;
+    s.speed*=(1+.12*(r.stride||0))*factor;
+    s.cooldown=Math.max(1,Math.round(s.cooldown/((1+.12*(r.haste||0))*factor)));
+    s.dashCd=Math.max(1,Math.round(s.dashCd/factor));
+    s.crit=.1*(r.crit||0)*factor;
+  }else{
+    const points=key=>stack(r,key).total;
+    const mobility=8*(r.glide||0);
+    s.hp+=points('heart');
+    s.forward=(1+points('reach')/100)*factor;
+    s.reach*=s.forward;
+    s.speed*=(1+(points('stride')+mobility)/100)*factor;
+    s.cooldown=Math.max(1,s.cooldown/((1+points('haste')/100)*factor));
+    const reduction=(points('spring')+mobility)/100;
+    s.dashCd=Math.max(1,Math.round(s.dashCd*(1-reduction)*(counts.gear>=3 ? .85 : 1)/factor));
+    s.crit=Math.min(1,points('crit')/100*factor);
+    s.normalBonus=points('normal')/100;
+    s.barrierRate=points('barrier')/100;
+  }
   s.hp=(s.hp+25*(r.vessel||0))*factor;
-  s.power*=factor;s.heavy*=factor;s.reach*=size*factor;
-  s.speed*=(1+.12*(r.stride||0))*factor;
-  s.cooldown=Math.max(1,Math.round(s.cooldown/((1+.12*(r.haste||0))*factor)));
-  s.dashCd=Math.max(1,Math.round(s.dashCd/factor));
+  s.power*=factor;s.heavy*=factor;
   s.area=size*factor;
   if(r.blood)s.hp/=2;
   s.hp=Math.max(1,s.hp);
   if(r.giant)s.speed/=10;
-  s.crit=.1*(r.crit||0)*factor;
   s.critMultiplier=(2+.3*(r.critPower||0))*factor;
   return s;
 }
@@ -92,14 +112,17 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false)
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
-  Object.assign(run,{position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,
+  Object.assign(run,{gearVersion:2,position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,
     newJob:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
   equipLife(run,role);locate(run);
   return run;
 }
 export function recordLife(run,stats=lifeStats(run)) {
-  return {role:run.role,vigor:run.vigor,skips:run.skips||0,relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
+  const member={gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
+    relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
+  if(run.gearVersion===2&&run.relics.drain)member.drainCount=0;
+  return member;
 }
 export function settleRoom(battle) {
   const run=battle.run;
@@ -112,6 +135,9 @@ export function settleRoom(battle) {
   const room=currentRoom(run);
   if(!room.rest&&run.position<ROOMS.length-1){
     for(const g of battle.echoes||[])if(g.pose)g.build.training=Math.min(8,(g.build.training||0)+1);
+  }
+  if(run.gearVersion===2&&run.position<ROOMS.length-1){
+    for(const g of battle.echoes||[])if(g.build.relics.drain)g.build.drainCount=g.actor.drainCount;
   }
   run.stars=!!battle.encounter?.stars;
   run.bird=!!battle.enemies?.some(e=>e.kind==='goldwing'&&!e.alive);
@@ -139,10 +165,13 @@ export function inheritanceFor(run,role){
   const index=run.company.indexOf(donor);
   const start=index?retryPosition({position:run.company[index-1].origin}):0;
   const cleared=donor.origin-start;
-  const items=gearIds.filter(id=>donor.relics[id]>0);
+  const book=catalog(run);
+  const owned=Object.keys(book).filter(id=>donor.relics[id]>0);
+  // The catalogue lists the three cards of each series in ascending order.
+  const items=groupItems(owned,book).map(group=>group.at(-1));
   if(cleared<1||!items.length)return null;
   const limit=Math.min(items.length,5,1+Math.floor(cleared/6));
-  return {generation:index+1,cleared,items,limit};
+  return {generation:index+1,cleared,items,limit,gearVersion:run.gearVersion};
 }
 export function succeedLife(run,role,picks=[]) {
   if(run.phase!=='inherit'||!availableRoles(run.mastery).includes(role)||!Array.isArray(picks))return false;
@@ -158,7 +187,9 @@ export function succeedLife(run,role,picks=[]) {
   return true;
 }
 function availableGear(run){
-  return (run.legacyOffer?originalIds:regularIds).filter(key=>(run.relics[key]||0)<gear[key].max);
+  const book=catalog(run);
+  const pool=run.legacyOffer?originalIds:book===legacyGear?legacyRegular:regularIds;
+  return pool.filter(id=>upgrade(run.relics,id,book));
 }
 function lootSeed(run){
   // A new life changes the offers, while reloading a reward keeps the same choices.
@@ -166,7 +197,7 @@ function lootSeed(run){
 }
 export function loot(run) {
   const pool=availableGear(run),rng=random(lootSeed(run));
-  return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky);
+  return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky,catalog(run));
 }
 export function starLoot(run){
   if(!run.stars||run.phase!=='reward')return [];
@@ -182,15 +213,18 @@ export function bonusLoot(run,item,star=null){
   const late=lateReward(run);
   const count=Number(!!run.bird)+Number(late&&!star)+Number(!!run.relics.bounty);
   if(!count||!loot(run).includes(item))return [];
-  const pool=availableGear(run).filter(id=>id!==item);
-  const seed=lootSeed(run)^Math.imul(gearIds.indexOf(item)+1,0x85ebca6b);
+  const book=catalog(run),ids=book===legacyGear?legacyIds:gearIds;
+  const pool=availableGear(run).filter(id=>groupOf(id,book)!==groupOf(item,book));
+  const seed=lootSeed(run)^Math.imul(ids.indexOf(item)+1,0x85ebca6b);
   if(run.legacyOffer)return shuffled(pool,random(seed)).slice(0,count);
   const result=[],rng=random(seed);
   if(run.bird){
-    const high=pool.filter(id=>!['N','R'].includes(gear[id].tier));
-    result.push(...drawGear(high.length?high:pool,1,rng));
+    const high=pool.filter(id=>!['N','R'].includes(book[id].tier));
+    result.push(...drawGear(high.length?high:pool,1,rng,false,book));
   }
-  return result.concat(drawGear(pool.filter(id=>!result.includes(id)),count-result.length,rng));
+  const used=new Set(result.map(id=>groupOf(id,book)));
+  const rest=pool.filter(id=>!used.has(groupOf(id,book)));
+  return result.concat(drawGear(rest,count-result.length,rng,false,book));
 }
 export function advanceRoom(run,item,star=null) {
   if(run.phase!=='reward')return false;
@@ -201,7 +235,7 @@ export function advanceRoom(run,item,star=null) {
   const previous=lifeStats(run).hp;
   if(skip)run.skips++;
   else if(options.length){
-    for(const id of [item,...bonusLoot(run,item,star)])run.relics[id]=(run.relics[id]||0)+1;
+    for(const id of [item,...bonusLoot(run,item,star)])equip(run.relics,id,catalog(run));
   }
   if(star)run.relics[star]=1;
   const after=lifeStats(run).hp;
@@ -209,21 +243,24 @@ export function advanceRoom(run,item,star=null) {
   enterRoom(run,run.position+1);
   return true;
 }
-function readBuild(raw) {
+function readBuild(raw,gearVersion) {
   if(!raw||!Object.hasOwn(ROLES,raw.role))return null;
-  const relics={};
-  for(const id of gearIds){
-    const count=whole(raw.relics?.[id],gear[id].max);
-    if(count)relics[id]=count;
+  const relics={},book=catalog({gearVersion});
+  for(const id of Object.keys(book)){
+    const count=whole(raw.relics?.[id],book[id].max);
+    // Also enforce shared caps for malformed saves, keeping stronger cards.
+    for(let i=0;i<count;i++)equip(relics,id,book);
   }
-  return {role:raw.role,relics,vigor:whole(raw.vigor,3),skips:relics.bank?whole(raw.skips,ROOMS.length-1):0};
+  return {role:raw.role,gearVersion,relics,vigor:whole(raw.vigor,3),skips:relics.bank?whole(raw.skips,ROOMS.length-1):0};
 }
-function readCompanion(raw) {
-  const build=readBuild(raw);
+function readCompanion(raw,gearVersion) {
+  const build=readBuild(raw,gearVersion);
   if(!build)return null;
   const stats=lifeStats(build);
+  if(gearVersion===2&&build.relics.drain)build.drainCount=whole(raw.drainCount,9);
   // Retired gear can leave stale range, cooldown or set bonuses in old snapshots.
-  if(Object.keys(raw.relics||{}).some(id=>!Object.hasOwn(gear,id))||
+  if(Object.keys(raw.relics||{}).some(id=>!Object.hasOwn(catalog(build),id)||
+    (gearVersion===2&&raw.relics[id]!==build.relics[id]))||
     (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
   // Keep the actual numbers from that life, including across balance updates.
   for(const [key,fallback] of Object.entries(stats)){
@@ -236,7 +273,12 @@ function readCompanion(raw) {
   return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
 }
 export function readExpedition(raw) {
-  const r=raw?.run,build=readBuild(r);
+  const r=raw?.run;
+  // Old unversioned campaigns keep their catalogue and seeded offers until
+  // completion, even when starting another life. Only a new run opts in.
+  const gearVersion=r?.gearVersion??1;
+  if(![1,2].includes(gearVersion))return null;
+  const build=readBuild(r,gearVersion);
   if(raw?.version!==1||!build||!Number.isInteger(r.seed)||!Number.isInteger(r.position)||
     r.position<0||r.position>=ROOMS.length||!phases.has(r.phase)||!Array.isArray(r.company))return null;
   if((r.phase==='won'&&r.position!==ROOMS.length-1)||(r.phase==='reward'&&r.position===ROOMS.length-1))return null;
@@ -246,7 +288,7 @@ export function readExpedition(raw) {
   if(!availableRoles(mastery).includes(build.role))return null;
   const run=Object.assign(expedition(r.seed,build.role,mastery,r.position,r.reprise),build);
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
-  run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(readCompanion).filter(Boolean);
+  run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(member=>readCompanion(member,gearVersion)).filter(Boolean);
   if(run.phase==='inherit'&&!run.company.length)return null;
   run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);
   run.drainCount=whole(r.drainCount,9);
@@ -257,6 +299,6 @@ export function readExpedition(raw) {
   }
   run.newJob=(run.phase==='reward'||run.phase==='won')&&currentRoom(run).guardian&&r.newJob!==false&&mastery===reached;
   // Preserve the seeded options on pending pre-expansion rewards.
-  run.legacyOffer=run.phase==='reward'&&r.legacyOffer!==false&&Object.keys(run.relics).every(id=>originalIds.includes(id));
+  run.legacyOffer=gearVersion===1&&run.phase==='reward'&&r.legacyOffer!==false&&Object.keys(run.relics).every(id=>originalIds.includes(id));
   locate(run);return run;
 }

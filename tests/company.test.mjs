@@ -12,7 +12,7 @@ const restore=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 function idle(b,max=4500){for(let i=0;i<max&&b.phase==='active';i++)b.tick();return b.phase;}
 test('a real death stores that exact build once, including after closing and reopening the game',()=>{
   const r=expedition(51021,'chime');
-  r.relics={edge:2,reach:3,heart:1,split:1,tempo:2};r.vigor=1;r.hp=lifeStats(r).hp;
+  r.relics={edge:2,reach:2,heart:1,split:1,hasteR:2};r.vigor=1;r.hp=lifeStats(r).hp;
   const fight=new CompanyBattle(r),expected={...fight.stats};
   assert.equal(idle(fight),'fallen');assert.ok(settleRoom(fight));assert.equal(settleRoom(fight),false);
   const loaded=restore(r);assert.deepEqual(loaded.company[0].stats,expected);assert.equal(loaded.company.length,1);
@@ -20,18 +20,18 @@ test('a real death stores that exact build once, including after closing and reo
   const next=new CompanyBattle(loaded),g=next.echoes[0];
   assert.equal(g.actor.hp,expected.hp);assert.equal(g.build.role,'chime');assert.deepEqual(g.build.relics,r.relics);
   assert.notEqual(next.stats.power,expected.power);assert.deepEqual(loaded.relics,{});assert.equal(loaded.position,r.position);
-  loaded.relics.reach=1;assert.equal(g.build.relics.reach,3);
+  loaded.relics.reach=1;assert.equal(g.build.relics.reach,2);
   assert.equal(SAVE_KEY,'afterbell.inheritance.v1');
   assert.equal(readExpedition({version:1,run:{...loaded,phase:'inherit',company:[]}}),null);
 });
 test('an heir independently changes target and uses the late life’s range, power and attack interval',()=>{
   const run=expedition(7,'ward'),past=expedition(7,'chime');
-  past.relics={edge:3,reach:2,tempo:2};run.company.push(recordLife(past));
+  past.relics={edge:2,reach:2,hasteR:2};run.company.push(recordLife(past));
   const b=new CompanyBattle(run),g=b.echoes[0],p=g.actor,s=g.build.stats;
   b.plan.props=[];Object.assign(p,{x:210,y:138});Object.assign(b.player,{x:210,y:180});
   const foe=x=>({...scaleEnemy({kind:'guard',x,y:138,id:x,variant:0,at:0},run),mode:'recover',timer:1000,hp:100,maxHp:100});
   const left=foe(120),right=foe(306);b.enemies=[left,right];b.updateEchoes();
-  assert.equal(p.cd,s.cooldown);assert.ok(Math.cos(p.angle)<0);assert.equal(b.waves.length,1);
+  assert.equal(p.cd,Math.round(s.cooldown));assert.ok(Math.cos(p.angle)<0);assert.equal(b.waves.length,1);
   assert.equal(b.waves[0].range,s.reach);assert.equal(b.waves[0].damage,s.power);
   for(let i=0;i<26;i++)b.projectiles();assert.equal(left.hp,100-s.power);
   left.alive=false;
