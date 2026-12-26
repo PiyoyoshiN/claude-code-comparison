@@ -554,9 +554,12 @@ function onEvent(e){
     tell('残響'+e.count+'人が帰還。最後の鐘を、共に。',1800,'reunion');
     audio.cue('answer','joined');return;
   }
-  if(e.type==='reclaim'){
-    // A reclaim can land on the very next beat of the reunion.
-    if(el('signal').dataset.kind!=='reunion'||performance.now()>=signalUntil)tell('時を奪還',800);
+  if(e.type==='reclaim'||e.type==='crosscut'){
+    // Both move names can land in the first few frames of the reunion.
+    if(el('signal').dataset.kind!=='reunion'||performance.now()>=signalUntil){
+      if(e.type==='reclaim')tell('時を奪還',800);
+      else tell('交差斬り',900);
+    }
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
@@ -598,7 +601,6 @@ function onEvent(e){
     if(!audio.combat.phase())audio.play('bell');
     return;
   }
-  if(e.type==='crosscut')tell('交差斬り',900);
   audio.playEvent(e);
 }
 let sacrificeSlot=null;
