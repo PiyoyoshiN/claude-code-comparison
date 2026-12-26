@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
 import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {ROLES} from '../company/roles.mjs';
-import {gear,series,stack} from '../company/gear.mjs';
+import {gear,stack} from '../company/gear.mjs';
 import {lifeLevel,lifeStats} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {createRun,initialSettings,prepareBattle,settingsFor} from '../company/debug.mjs';
@@ -52,7 +52,7 @@ test('the finale debug party shares the chosen percentage of the original 208 up
     if(power===100){
       const full=run.relics;
       for(const [id,n] of Object.entries(full))assert.ok(n<=gear[id].max);
-      for(const [key,s] of Object.entries(series))assert.ok(stack(full,key).count<=s.max);
+      assert.equal(stack(full,'haste').total,60);
       for(const member of members){
         assert.equal(member.vigor,3);
         assert.deepEqual(member.relics,full);

@@ -69,7 +69,7 @@ test('six heart rooms rebuild a fresh life by 12 relic ranks and two vigor, with
   assert.ok(run.company.slice(1).every(echo=>echo.origin===29&&lifeLevel(echo)===15));
 });
 
-test('bonus relics only appear before the final guardian and respect remaining rank limits',()=>{
+test('late bonuses remain available after collecting all unique relics',()=>{
   for(const room of ROOMS.filter(r=>r.tower!=='heart'||r.guardian)){
     const run=expedition(1,'blade',4,room.index);
     clear(run);
@@ -78,16 +78,23 @@ test('bonus relics only appear before the final guardian and respect remaining r
     if(room.guardian&&room.tower==='heart')continue;
     assert.ok(advanceRoom(run,item));assert.deepEqual(run.relics,{[item]:1});
   }
-  const full=Object.fromEntries(regularIds.filter(id=>!RELICS[id].series||RELICS[id].tier==='SR').map(id=>[id,RELICS[id].max]));
   const run=expedition(77,'blade',4,23);
-  run.relics={...full,heartSR:2,heart:1,edge:1};run.hp=lifeStats(run).hp-2;
+  run.relics=Object.fromEntries(regularIds.filter(id=>RELICS[id].tier!=='UR+')
+    .map(id=>[id,RELICS[id].max===1?1:4]));
+  run.hp=lifeStats(run).hp-2;
   clear(run);
-  assert.deepEqual(bonusLoot(run,'edge'),['heartSR']);
+  const options=loot(run);
+  assert.equal(options.length,3);
+  for(const item of options){
+    const extra=bonusLoot(run,item);
+    assert.equal(extra.length,1);
+    assert.ok([item,...extra].every(id=>RELICS[id].max===Infinity));
+  }
   assert.deepEqual(bonusLoot(run,'split'),[]);
-  assert.ok(advanceRoom(run,'edge'));assert.deepEqual(run.relics,full);
-  assert.equal(run.hp,lifeStats(run).hp-1+.45);
-  clear(run);assert.deepEqual(loot(run),[]);assert.deepEqual(bonusLoot(run,'rest'),[]);
-  assert.ok(advanceRoom(run,'rest'));assert.deepEqual(run.relics,full);
+  const picked=[options[0],...bonusLoot(run,options[0])];
+  assert.ok(advanceRoom(run,options[0]));
+  assert.ok(picked.every(id=>run.relics[id]===5));
+  assert.deepEqual(reload(run).relics,run.relics);
 });
 
 test('inheritance counts rooms in the donor life and retains only one rank per selection',()=>{

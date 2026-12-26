@@ -31,7 +31,8 @@ export function withCompanions(role='blade'){
 // expedition. The browser doesn't need access to the live battle object.
 export function rehearseCompany({reprise=false}={}){
   const wins=new Set(),roles=['ward','weaver','smith','archer','tide','chime','blade'];
-  let run=expedition(27182,'blade',reprise?5:0,0,reprise),attempts=0,finale;
+  // Keep a second-form telegraph before the half-HP cutscene in the normal replay.
+  let run=expedition(reprise?27182:27183,'blade',reprise?5:0,0,reprise),attempts=0,finale;
   const first=new CompanyBattle(run);
   for(let t=0;t<4500&&first.phase==='active';t++)first.tick();
   assert.equal(first.phase,'fallen');settleRoom(first);assert.ok(succeedLife(run,roles[0]));

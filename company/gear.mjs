@@ -1,7 +1,20 @@
 import {RELICS} from '../content/relics.mjs';
 
-export const weights={N:44.9,R:30,SR:17,SSR:7,UR:1,'UR+':.1};
-const luckyWeights={N:19.9,R:30,SR:30,SSR:16,UR:4,'UR+':.1};
+// Per-slot percentages. Hard redistributes N in the same R:SR:SSR:UR ratio.
+// The hourglass doubles SR through UR, never the hard-exclusive UR+ roll.
+export const weights={N:54,R:30,SR:10,SSR:5,UR:1,'UR+':0};
+const hardPlus=.1;
+const scale=(100-hardPlus)/(100-weights.N);
+const hardWeights={N:0,R:weights.R*scale,SR:weights.SR*scale,SSR:weights.SSR*scale,UR:weights.UR*scale,'UR+':hardPlus};
+function hourglass(base){
+  const lower=base.N?'N':'R';
+  return {...base,[lower]:base[lower]-base.SR-base.SSR-base.UR,
+    SR:base.SR*2,SSR:base.SSR*2,UR:base.UR*2};
+}
+const luckyWeights=hourglass(weights),hardLuckyWeights=hourglass(hardWeights);
+export function oddsFor(hard,lucky=false){
+  return hard?(lucky?hardLuckyWeights:hardWeights):(lucky?luckyWeights:weights);
+}
 const original={
   edge:'R',heart:'R',reach:'R',tempo:'R',glide:'R',split:'SR',fang:'R',arc:'N',
   brake:'R',coil:'N',ribbon:'N',spine:'R',heel:'N',spring:'R'
@@ -76,7 +89,7 @@ add('crystal','SSR','echo','残響が離脱するたびに時の欠片を落と�
 add('vessel','UR','bell','最大HP＋25。現在HPも25回復する。','刻の器');
 add('glassTower','UR','blade','全員の与ダメージ＋60%。全員の被ダメージも＋30%。','ガラスの時計塔');
 add('bank','UR','gear','三択を見送るたび、自分の全ステータス＋12%。追加報酬も見送る。','時の貯金箱');
-add('reverse','UR','bell','自分のHPが最大値から1%減るごとに、全員の攻撃力＋1%。','逆転の針');
+add('reverse','UR','bell','自分のHPが1%減るごとに全員の攻撃力＋4%（最大5倍）','逆転の針');
 
 add('blood','SSR','bell','直撃ダメージが2倍。最大HPは半分になる。','赤い砂時計');
 add('embrace','SSR','blade','近づくほど直撃の威力が上がる。密着時は3倍。','零距離');
@@ -99,16 +112,15 @@ export const starIds=legacyIds.slice(legacyRegular.length);
 // value used in combat always come from the same table. The three IDs retain
 // the exact mix of cards in the existing {id: count} inventory format.
 export const ranks=['N','R','SR'];
-const share={N:.50,R:.20,SR:.10};
 export const series={
-  haste:  {title:'攻撃速度',       values:[5,15,30], max:3,weight:2.2},
-  normal: {title:'通常攻撃の威力', values:[8,18,35],max:3,weight:1},
-  crit:   {title:'会心率',         values:[7,15,25],max:3,weight:1,unit:'pt'},
-  reach:  {title:'通常攻撃の射程', values:[12,25,40],max:2,weight:1},
-  stride: {title:'移動速度',       values:[6,12,20],max:2,weight:1.3},
-  heart:  {title:'最大HP',         values:[1,2,3],max:3,weight:.5,unit:''},
-  spring: {title:'回避待ち時間',   values:[6,12,20],max:2,weight:.5,sign:'−'},
-  barrier:{title:'入室シールド',   values:[10,20,35],max:2,weight:.5}
+  haste:  {title:'攻撃速度',       values:[5,15,30]},
+  normal: {title:'通常攻撃の威力', values:[8,18,35]},
+  crit:   {title:'会心率',         values:[7,15,25],unit:'pt'},
+  reach:  {title:'通常攻撃の射程', values:[12,25,40]},
+  stride: {title:'移動速度',       values:[6,12,20]},
+  heart:  {title:'最大HP',         values:[1,2,3],unit:''},
+  spring: {title:'回避待ち時間',   values:[6,12,20],sign:'−'},
+  barrier:{title:'入室シールド',   values:[10,20,35]}
 };
 export function amount(key,value){
   const s=series[key];
@@ -124,11 +136,14 @@ for(const [id,item] of Object.entries(legacyGear)){
   s.ids.forEach((key,i)=>{
     const value=s.values[i];
     const desc=id==='barrier'?'入室時に最大HPの'+value+'%分の盾を得る':s.title+amount(id,value);
-    gear[key]={...item,tier:ranks[i],series:id,value,max:s.max,desc};
+    gear[key]={...item,tier:ranks[i],series:id,value,max:Infinity,desc};
   });
 }
 
-Object.assign(gear.edge,{max:2,desc:'攻撃力＋1'});
+// Only repeat effects that scale per copy. Triggers and special rules stay unique.
+for(const id of ['edge','glide','fang','brake','coil','critPower','wide','restHeal','iframe',
+  'echoReach','memory','swift','armor','echoCrit','sturdy'])gear[id].max=Infinity;
+gear.edge.desc='攻撃力＋1';
 Object.assign(gear.glide,{desc:'移動速度＋8%、回避待ち−8%'});
 Object.assign(gear.wide,{desc:'攻撃の幅＋20%'});
 Object.assign(gear.drain,{max:1,desc:'敵が10体倒れるたび、自分のHPを30%回復'});
@@ -163,53 +178,35 @@ export function companySets(owned,book=gear){
 }
 export function stack(owned,key){
   const s=series[key];
-  let count=0,total=0,lowest;
+  let count=0,total=0;
   for(const id of s.ids){
     if(!owned[id])continue;
-    lowest??=id;
     count+=owned[id];total+=owned[id]*gear[id].value;
   }
-  return {count,total,lowest};
+  return {count,total};
 }
 
 // One transaction for the preview, actual reward and test loadout.
 export function upgrade(owned,id,book=gear){
   const item=book[id];
   if(!item||!Object.hasOwn(book,id))return null;
-  if(!item.series)return (owned[id]||0)<item.max?{count:owned[id]||0}:null;
-  const {count,total,lowest}=stack(owned,item.series);
-  const replace=count>=item.max?lowest:null;
-  if(replace&&gear[replace].value>=item.value)return null;
-  return {count,total,replace,after:total+item.value-(replace?gear[replace].value:0)};
+  const count=owned[id]||0;
+  if(!item.series)return count<item.max?{count}:null;
+  const summary=stack(owned,item.series);
+  return {...summary,after:summary.total+item.value};
 }
 export function equip(owned,id,book=gear){
-  const change=upgrade(owned,id,book);
-  if(!change)return false;
-  if(change.replace){
-    const replaced=change.replace;
-    if(--owned[replaced]===0)delete owned[replaced];
-  }
+  if(!upgrade(owned,id,book))return false;
   owned[id]=(owned[id]||0)+1;
   return true;
 }
 
-// Reuse the second random number for both group and card so seeded rewards
-// always consume exactly two numbers, even when one group is exhausted.
-function pickCard(items,roll,book){
-  const part=share[book[items[0]].tier];
-  if(book===legacyGear||!part)return items[Math.floor(roll*items.length)];
-  const stats=items.filter(id=>gear[id].series);
-  const unique=items.filter(id=>!gear[id].series);
-  const fraction=stats.length?(unique.length?part:1):0;
-  if(roll>=fraction)return unique[Math.min(unique.length-1,Math.floor((roll-fraction)/(1-fraction)*unique.length))];
-  let target=roll/fraction*stats.reduce((sum,id)=>sum+series[gear[id].series].weight,0);
-  return stats.find(id=>(target-=series[gear[id].series].weight)<0)??stats.at(-1);
-}
-
-export function drawGear(pool,count,rng,lucky=false,book=gear){
-  const odds=lucky?luckyWeights:weights;
-  const rare=pool.filter(id=>book[id].tier==='UR+');
-  const tiers=Object.keys(odds).filter(t=>t!=='UR+').map(t=>({weight:odds[t],items:pool.filter(id=>book[id].tier===t)}));
+// Two rolls per slot: rarity, then a uniform pick among its eligible cards.
+export function drawGear(pool,count,rng,lucky=false,book=gear,hard=false){
+  const odds=oddsFor(hard,lucky);
+  const rare=odds['UR+']?pool.filter(id=>book[id].tier==='UR+'):[];
+  const tiers=Object.keys(odds).filter(t=>t!=='UR+'&&odds[t]>0)
+    .map(t=>({weight:odds[t],items:pool.filter(id=>book[id].tier===t)}));
   const result=[];
   while(result.length<count){
     const active=tiers.filter(t=>t.items.length);
@@ -221,7 +218,7 @@ export function drawGear(pool,count,rng,lucky=false,book=gear){
       let pick=roll/cutoff*active.reduce((n,t)=>n+t.weight,0);
       items=(active.find(t=>(pick-=t.weight)<0)??active.at(-1)).items;
     }
-    const id=pickCard(items,rng(),book);
+    const id=items[Math.floor(rng()*items.length)];
     result.push(id);
     if(book[id].series){
       for(const t of tiers)t.items=t.items.filter(k=>book[k].series!==book[id].series);

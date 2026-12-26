@@ -511,7 +511,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')"));
 
   // Moon, goldwing and star all fit into four slots.
-  const chamber={...expedition(217,'blade',5,23),phase:'reward',stars:true,bird:true,relics:{bounty:1}};
+  const chamber={...expedition(217,'blade',5,23,true),phase:'reward',stars:true,bird:true,relics:{bounty:1}};
   await setSave(chamber);
   assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),3);
   assert.match(await value('panel'),/星を見送る場合/);
@@ -771,12 +771,16 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await evaluate(`(()=>{
     for(const id of ['haste','hasteR','hasteSR','barrier']){
       const input=document.querySelector('[data-stat='+id+']');
-      input.value='1';input.dispatchEvent(new Event('change',{bubbles:true}));
+      input.value='1';input.dispatchEvent(new Event('input',{bubbles:true}));
     }
     for(const id of ['sacrifice','vessel'])document.querySelector('[name=gear][value='+id+']').checked=true;
   })()`);
-  assert.match(await evaluate("document.querySelector('[data-series=haste] output').textContent"),/＋50%.*3\/3枚/);
-  assert.ok(await evaluate("document.querySelector('[data-stat=hasteR]').options[2].disabled"));
+  assert.match(await evaluate("document.querySelector('[data-series=haste] output').textContent"),/＋50%.*3枚/);
+  await evaluate(`(()=>{
+    const input=document.querySelector('[data-stat=hasteR]');
+    input.value='4';input.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  assert.match(await evaluate("document.querySelector('[data-series=haste] output').textContent"),/＋95%.*6枚/);
   await startTest();await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')&&!document.querySelector('#shield').hidden"));
   await click('sacrifice');

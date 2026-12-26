@@ -38,7 +38,7 @@ export class GearEffects {
         const scale=1+.2*(team.echoReach||0);
         p.base.reach*=scale;p.base.area*=scale;
         if(!this.legacy)p.base.forward*=scale;
-        if(team.sturdy)p.hp=p.maxHp=p.maxHp*1.3;
+        if(team.sturdy)p.hp=p.maxHp=p.maxHp*(1+.3*team.sturdy);
         if(team.vanguard){
           const e=b.enemies.reduce((a,e)=>!a||dist(e,b.player)<dist(a,b.player)?e:a,null);
           if(e){
@@ -78,7 +78,7 @@ export class GearEffects {
   power(p,e){
     const t=this.team,b=this.b,hero=b.player;
     let mul=(t.glassTower?1.6:1)*(1+.15*this.picked)*(this.formation()?1.15:1);
-    if(t.reverse)mul*=2-hero.hp/hero.maxHp;
+    if(t.reverse)mul*=1+4*Math.min(1,Math.max(0,1-hero.hp/hero.maxHp));
     if(this.fields.some(f=>dist(f,p)<=f.radius))mul*=1.2;
     if(p!==hero){
       mul*=1+.2*(t.memory||0);
@@ -109,7 +109,7 @@ export class GearEffects {
       p.previousEnemy=e.id;amount*=1+.04*p.chain;
     }
     if(p.counter){p.counter=false;amount*=1.6;}
-    const chance=p.base.crit+(echo&&t.echoCrit?.15:0);
+    const chance=Math.min(1,p.base.crit+(echo ? .15*(t.echoCrit||0) : 0));
     const ruthless=hit.kind==='normal'&&r.ruthless;
     hit.critical=!!(ruthless||(r.opener&&e.hp===e.maxHp)||(echo&&this.synchronized)||(chance>0&&this.rng()<chance));
     if(echo)this.synchronized=false;
@@ -203,7 +203,7 @@ export class GearEffects {
     const b=this.b,t=this.team,echo=p!==b.player;
     if(p.gear.alone&&!liveEcho(b))damage*=.7;
     if(t.glassTower)damage*=1.3;
-    if(echo&&t.armor)damage*=.8;
+    if(echo&&t.armor)damage*=.8**t.armor;
     if(t.back&&(echo?dist(p,b.player)<=near:b.echoes.some(g=>g.pose&&dist(g.pose,p)<=near)))damage*=.8;
     const soaked=Math.min(p.shield,damage);
     damage-=soaked;p.shield-=soaked;

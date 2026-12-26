@@ -45,9 +45,10 @@ export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
 function progressFor(owned,id,book){
   const {series:key,max}=book[id],change=upgrade(owned,id,book);
   if(max===1||!change)return '';
-  const {count,total,after,replace}=change;
-  if(key&&count)return (replace?'交換 ':'合計 ')+amount(key,total)+' → '+amount(key,after);
-  return count?'Lv.'+count+' → '+(count+1):'Lv.1 / '+max;
+  const {count,total,after}=change;
+  if(key&&count)return '合計 '+amount(key,total)+' → '+amount(key,after);
+  if(!count)return max===Infinity?'':'Lv.1 / '+max;
+  return 'Lv.'+count+' → '+(count+1);
 }
 // Even on a simultaneous reward, show the cost before the player commits.
 const tradeoffs={
@@ -81,12 +82,12 @@ function entry(ids,owned,book){
   const ranks=ids.map(k=>book[k].tier).join(' ');
   let info;
   if(key){
-    const equipped=count?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'/'+item.max+'</b>':'';
+    const equipped=count?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'枚</b>':'';
     info='<strong>'+series[key].title+'</strong>'+equipped+'<div class="gear-ranks">'+ids.map(k=>
       '<span data-rank="'+book[k].tier+'" data-owned="'+!!owned[k]+'">'+badge(book[k].tier)+
       amount(key,book[k].value)+(owned[k]?' ×'+owned[k]:'')+'</span>').join('')+'</div>';
   }else{
-    info=badge(item.tier)+'<strong>'+label(id,book)+'</strong>'+(star?'<b>星降り</b>':'')+
+    info=badge(item.tier)+'<strong>'+label(id,book)+'</strong>'+(star?'<b>星降り</b>':item.tier==='UR+'?'<b>ハード限定</b>':'')+
       (count?'<b>装備中 Lv.'+count+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'');
   }
   return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+!!count+'">'+

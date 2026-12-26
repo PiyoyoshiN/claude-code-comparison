@@ -21,8 +21,8 @@ test('all 24 card values apply to the adjusted stats of every class and their ec
   for(const role of Object.keys(ROLES)){
     const r=expedition(6,role,5),base=lifeStats(r);
     for(const [key,values] of Object.entries(valueTable)){
-      const {ids,max}=series[key];
-      assert.equal(max,['haste','normal','crit','heart'].includes(key)?3:2);
+      const {ids}=series[key];
+      assert.ok(ids.every(id=>gear[id].max===Infinity));
       assert.deepEqual(ids.map(id=>gear[id].tier),['N','R','SR']);
       for(const [i,value] of values.entries()){
         const id=ids[i],fraction=value/100;
@@ -71,44 +71,66 @@ test('a minute of consecutive attacks tracks the exact fractional cooldown, with
   }
 });
 
-test('shared caps replace a single minimum, preserve level and set count and show the exact change',()=>{
-  const r=expedition(105);
+test('mixed ranks add to level and power, but each stat still counts once towards sets',()=>{
+  const r=expedition(126);
   r.relics={haste:2,hasteR:1};r.phase='reward';
   assert.ok(loot(r).includes('hasteSR'));
-  assert.equal(upgrade(r.relics,'haste'),null);
-  assert.deepEqual(upgrade(r.relics,'hasteSR'),{count:3,total:25,replace:'haste',after:50});
-  assert.match(rewardCard(r.relics,'hasteSR',[]),/交換 ＋25% → ＋50%/);
+  assert.deepEqual(upgrade(r.relics,'hasteSR'),{count:3,total:25,after:55});
+  assert.match(rewardCard(r.relics,'hasteSR',[]),/合計 ＋25% → ＋55%/);
+  assert.doesNotMatch(gearList(r.relics)+rewardCard({},'edge',[]),/Infinity|交換|3\/3/);
   const saved=restore(r),level=lifeLevel(saved);
   assert.ok(advanceRoom(saved,'hasteSR'));
-  assert.deepEqual(restore(saved).relics,{haste:1,hasteR:1,hasteSR:1});
-  assert.equal(lifeLevel(saved),level);assert.equal(companySets(saved.relics).blade,1);
-  close(lifeStats(saved).cooldown,14);
-  assert.match(profile(saved,0),/攻撃速度＋50%/);
-  assert.match(memberText(saved,0),/攻撃速度＋50%/);
-  assert.ok(equip(saved.relics,'hasteR'));assert.equal(stack(saved.relics,'haste').total,60);
-  assert.equal(equip(saved.relics,'hasteR'),false);
-  assert.ok(equip(saved.relics,'hasteSR'));assert.ok(equip(saved.relics,'hasteSR'));
-  assert.equal(equip(saved.relics,'hasteSR'),false);
-  assert.deepEqual(saved.relics,{hasteSR:3});
+  assert.deepEqual(restore(saved).relics,{haste:2,hasteR:1,hasteSR:1});
+  assert.equal(lifeLevel(saved),level+1);assert.equal(companySets(saved.relics).blade,1);
+  close(lifeStats(saved).cooldown,21/1.55);
+  assert.match(profile(saved,0),/攻撃速度＋55%/);
+  assert.match(memberText(saved,0),/攻撃速度＋55%/);
+  for(let n=0;n<7;n++)assert.ok(equip(saved.relics,'hasteSR'));
+  assert.equal(stack(saved.relics,'haste').total,265);
   saved.relics.reach=1;saved.relics.normal=1;
   assert.equal(companySets(saved.relics).blade,3);
   assert.equal(lifeStats(saved).power,5);
 });
 
-test('offer weights keep the original mix, one group per offer and one per acquired bundle',()=>{
-  const rng=random(967);
-  let speed=0,any=0;
-  const distinct=ids=>assert.equal(new Set(ids.map(id=>groupOf(id))).size,ids.length);
-  for(let i=0;i<15000;i++){
-    const cards=drawGear(regularIds,3,rng);
-    distinct(cards);
-    if(cards.some(id=>gear[id].series==='haste'))speed++;
-    if(cards.some(id=>gear[id].series))any++;
+test('flat stats scale beyond the old limits, while special effects stay unique',()=>{
+  const r=expedition(7);
+  for(const id of ['edge','glide','fang','brake','coil','critPower','wide','restHeal','iframe',
+    'echoReach','memory','swift','armor','echoCrit','sturdy','critSR','springSR','heart','barrier']){
+    for(let i=0;i<5;i++)assert.ok(equip(r.relics,id));
   }
-  assert.ok(Math.abs(speed/15000-.236)<.015);
-  assert.ok(Math.abs(any/15000-.661)<.015);
+  for(const id of ['drain','stun','combo','doubleDash','engine','reverse','alone']){
+    assert.ok(equip(r.relics,id));assert.equal(equip(r.relics,id),false);
+  }
+  assert.deepEqual(restore(r).relics,r.relics);
+  const s=lifeStats(r);
+  assert.equal(s.crit,1);assert.equal(s.dashCd,1);
+  assert.equal(s.hp,14);assert.equal(s.barrierRate,1);
+  assert.equal(s.power,10);assert.equal(s.heavy,12);
+  assert.equal(s.grace,122);assert.equal(s.dashTime,25);
+  assert.equal(s.critMultiplier,3.5);assert.equal(s.area,2);
+  const echo=recordLife({...r,role:'ward',relics:{}});
+  r.hp=s.hp;r.company=[echo];
+  const b=new CompanyBattle(r),a=b.echoes[0].actor;
+  close(a.maxHp,echo.stats.hp*2.5);close(a.base.reach,echo.stats.reach*2);
+  close(b.perks.incoming(a,10),10*.8**5);
+  close(b.perks.movement(a),1.75);
+  const foe=b.enemies[0];close(b.perks.power(a,foe),2);
+  b.perks.rng=()=>.74;
+  close(b.perks.modify(foe,1,{actor:a,kind:'normal'}),4);
+});
+
+test('each card in a tier has equal odds and a bundle never repeats a stat family',()=>{
+  const rng=random(967);
+  const distinct=ids=>assert.equal(new Set(ids.map(id=>groupOf(id))).size,ids.length);
+  for(const tier of ['N','R','SR']){
+    const pool=regularIds.filter(id=>gear[id].tier===tier);
+    for(const [i,id] of pool.entries()){
+      assert.deepEqual(drawGear(pool,1,()=>(i+.5)/pool.length),[id]);
+    }
+  }
+  for(let i=0;i<1000;i++)distinct(drawGear(regularIds,3,rng));
   for(let seed=1;seed<=500;seed++){
-    const run=expedition(seed,'blade',4,23);
+    const run=expedition(seed,'blade',5,23,true);
     run.phase='reward';run.relics={bounty:1,heartN:2,heart:1};run.bird=true;
     const options=loot(run);distinct(options);
     for(const id of options){
@@ -133,8 +155,21 @@ test('mixed stacks are preserved on the recorded life but only the highest tier 
   assert.equal(next.hp,7);
   assert.deepEqual(next.company[0].relics,r.relics);
   assert.deepEqual(next.relics,{heartSR:1,hasteR:1});
-  next.relics={stride:99,strideR:1,strideSR:1,heart:2,heartSR:3,crystal:1};
-  assert.deepEqual(restore(next).relics,{strideR:1,strideSR:1,heartSR:3});
+  next.relics={stride:9,strideR:1,strideSR:1,heart:2,heartSR:3,crystal:1};
+  assert.deepEqual(restore(next).relics,{stride:9,strideR:1,strideSR:1,heart:2,heartSR:3});
+});
+
+test('previously earned UR+ stays on the old life but cannot be inherited in normal',()=>{
+  for(const hard of [false,true]){
+    const r=expedition(90,'blade',5,7,hard);
+    r.relics={heart:1,bounty:1,ruthless:1};
+    settleRoom({run:r,phase:'fallen',stats:lifeStats(r)});
+    const saved=restore(r),offer=inheritanceFor(saved,'blade');
+    assert.equal(saved.company[0].relics.bounty,1);
+    assert.equal(offer.items.includes('bounty'),hard);
+    assert.equal(offer.items.includes('ruthless'),hard);
+    assert.equal(succeedLife(saved,'blade',['bounty']),hard);
+  }
 });
 
 function kill(b,attacker,kind='guard'){
@@ -178,7 +213,7 @@ test('overheal shares only with the heal relic, and the final boss counts once a
   assert.equal(r.kills,1);
 });
 
-test('old in-progress saves retain stats, loot, retired gear and the original kill counter',()=>{
+test('old in-progress saves retain stats, retired gear and the original kill counter under the new odds',()=>{
   const r=expedition(10507,'chime',4,23);
   delete r.gearVersion;r.phase='reward';
   r.relics={haste:2,heart:2,reach:3,tempo:2,glide:1,normal:2,crit:3,crystal:1};
@@ -186,8 +221,8 @@ test('old in-progress saves retain stats, loot, retired gear and the original ki
   assert.equal(old.gearVersion,1);assert.deepEqual(old.relics,r.relics);
   assert.equal(stats.hp,5);assert.equal(stats.cooldown,10);close(stats.reach,184.25);close(stats.speed,92.96);
   assert.equal(stats.dashCd,48);close(stats.crit,.3);
-  assert.deepEqual(loot(old),['echoReach','vanguard','command']);
-  assert.deepEqual(loot(old).map(id=>bonusLoot(old,id)),[['wide'],['stride'],['bomb']]);
+  assert.deepEqual(loot(old),['stride','vanguard','command']);
+  assert.deepEqual(loot(old).map(id=>bonusLoot(old,id)),[['stun'],['stride'],['bomb']]);
   assert.match(gearList(old.relics,catalog(old)),/残響の結晶/);
   assert.ok(advanceRoom(old,'command'));
   old.relics.drain=3;old.drainCount=9;old.hp=1;
@@ -205,9 +240,9 @@ test('old in-progress saves retain stats, loot, retired gear and the original ki
 
 test('manual test counts replace the selected player preset without editing the echoes',()=>{
   const settings=settingsFor('?debug=1&lord=1');
-  const r=createRun({...settings,statGear:['haste','haste','hasteSR','strideR','strideR']});
+  const r=createRun({...settings,statGear:{haste:2,hasteSR:1,strideR:2,edge:7}});
   assert.equal(stack(r.relics,'haste').total,40);
   assert.equal(stack(r.relics,'stride').total,24);
-  assert.equal(stack(r.relics,'heart').count,0);
+  assert.equal(stack(r.relics,'heart').count,0);assert.equal(r.relics.edge,7);
   assert.deepEqual(r.company,createRun(settings).company);
 });

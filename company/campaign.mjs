@@ -166,7 +166,7 @@ export function inheritanceFor(run,role){
   const start=index?retryPosition({position:run.company[index-1].origin}):0;
   const cleared=donor.origin-start;
   const book=catalog(run);
-  const owned=Object.keys(book).filter(id=>donor.relics[id]>0);
+  const owned=Object.keys(book).filter(id=>donor.relics[id]>0&&(run.reprise||book[id].tier!=='UR+'));
   // The catalogue lists the three cards of each series in ascending order.
   const items=groupItems(owned,book).map(group=>group.at(-1));
   if(cleared<1||!items.length)return null;
@@ -189,7 +189,7 @@ export function succeedLife(run,role,picks=[]) {
 function availableGear(run){
   const book=catalog(run);
   const pool=run.legacyOffer?originalIds:book===legacyGear?legacyRegular:regularIds;
-  return pool.filter(id=>upgrade(run.relics,id,book));
+  return pool.filter(id=>book[id].tier!==(run.reprise?'N':'UR+')&&upgrade(run.relics,id,book));
 }
 function lootSeed(run){
   // A new life changes the offers, while reloading a reward keeps the same choices.
@@ -197,7 +197,7 @@ function lootSeed(run){
 }
 export function loot(run) {
   const pool=availableGear(run),rng=random(lootSeed(run));
-  return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky,catalog(run));
+  return run.legacyOffer?shuffled(pool,rng).slice(0,3):drawGear(pool,3,rng,run.lucky,catalog(run),run.reprise);
 }
 export function starLoot(run){
   if(!run.stars||run.phase!=='reward')return [];
@@ -220,11 +220,11 @@ export function bonusLoot(run,item,star=null){
   const result=[],rng=random(seed);
   if(run.bird){
     const high=pool.filter(id=>!['N','R'].includes(book[id].tier));
-    result.push(...drawGear(high.length?high:pool,1,rng,false,book));
+    result.push(...drawGear(high.length?high:pool,1,rng,false,book,run.reprise));
   }
   const used=new Set(result.map(id=>groupOf(id,book)));
   const rest=pool.filter(id=>!used.has(groupOf(id,book)));
-  return result.concat(drawGear(rest,count-result.length,rng,false,book));
+  return result.concat(drawGear(rest,count-result.length,rng,false,book,run.reprise));
 }
 export function advanceRoom(run,item,star=null) {
   if(run.phase!=='reward')return false;
@@ -248,8 +248,8 @@ function readBuild(raw,gearVersion) {
   const relics={},book=catalog({gearVersion});
   for(const id of Object.keys(book)){
     const count=whole(raw.relics?.[id],book[id].max);
-    // Also enforce shared caps for malformed saves, keeping stronger cards.
-    for(let i=0;i<count;i++)equip(relics,id,book);
+    // No per-copy loop over an untrusted count. Preserve every equipped tier.
+    if(count)relics[id]=count;
   }
   return {role:raw.role,gearVersion,relics,vigor:whole(raw.vigor,3),skips:relics.bank?whole(raw.skips,ROOMS.length-1):0};
 }

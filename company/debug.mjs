@@ -36,8 +36,12 @@ function playerGear(power,statGear){
   const preset=gearFor(power,0);
   if(statGear){
     const {relics}=preset;
-    for(const id of Object.keys(relics))if(gear[id].series)delete relics[id];
-    for(const id of statGear)if(gear[id]?.series)equip(relics,id);
+    for(const id of gearIds){
+      if(gear[id].max!==Infinity)continue;
+      const n=statGear[id];
+      if(Number.isSafeInteger(n)&&n>0)relics[id]=n;
+      else delete relics[id];
+    }
   }
   return preset;
 }
@@ -74,15 +78,16 @@ export function drawFloor(c,battle){
   c.restore();
 }
 
+function countInput(id,title){
+  return '<input type="number" min="0" step="1" inputmode="numeric" data-stat="'+id+'" aria-label="'+title+'の枚数">';
+}
 function statInputs(){
   return Object.entries(series).map(([key,s])=>
     '<div class="debug-stat" data-series="'+key+'"><strong>'+relicIcon(key)+s.title+'</strong><output></output>'+
     s.ids.map(id=>{
       const {tier,value}=gear[id];
       return '<label><i class="rarity" data-tier="'+tier+'">'+tier+'</i>'+amount(key,value)+
-        '<select data-stat="'+id+'" aria-label="'+s.title+' '+tier+'の枚数">'+
-        Array.from({length:s.max+1},(_,n)=>'<option value="'+n+'">'+n+'枚</option>').join('')+
-        '</select></label>';
+        countInput(id,s.title+' '+tier)+'</label>';
     }).join('')+'</div>').join('');
 }
 
@@ -99,8 +104,9 @@ export function formMarkup(inBattle){
     '<fieldset><legend>連れていく残響</legend><div class="debug-allies">'+roles.map(([id,r])=>
       '<label><input type="checkbox" name="ally" value="'+id+'">'+r.name+'</label>').join('')+'</div></fieldset>'+
     '<details class="gear-list debug-stats"><summary>自分の能力を調整（N・R・SR）</summary>'+statInputs()+'</details>'+
-    '<details class="gear-list"><summary>ほかの遺物を追加（各1枚）</summary><div class="debug-gear">'+
-      gearIds.filter(id=>!gear[id].series).map(id=>'<label><input type="checkbox" name="gear" value="'+id+'">'+
+    '<details class="gear-list"><summary>ほかの遺物を調整</summary><div class="debug-gear">'+
+      gearIds.filter(id=>!gear[id].series).map(id=>'<label>'+
+        (gear[id].max===Infinity?countInput(id,label(id)):'<input type="checkbox" name="gear" value="'+id+'">')+
         relicIcon(gear[id].icon)+'<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
         (gear[id].name?'　'+gear[id].desc:'')+'</span></label>').join('')+'</div></details>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondForm">残刻の主を第二形態から開始</label>'+
@@ -121,25 +127,20 @@ export function bindForm(form,settings,start){
   secondHalf.checked=settings.secondHalf;showFloor.checked=settings.showFloor;
   for(const box of form.querySelectorAll('[name="ally"]'))box.checked=settings.allies.includes(box.value);
   for(const box of form.querySelectorAll('[name="gear"]'))box.checked=!!settings.gear?.includes(box.value);
-  const rows=[...form.querySelectorAll('[data-series]')];
-  function refresh(row){
-    const key=row.dataset.series,max=series[key].max;
-    const inputs=row.querySelectorAll('[data-stat]');
-    const owned=Object.fromEntries([...inputs].map(el=>[el.dataset.stat,Number(el.value)]));
-    const {count,total}=stack(owned,key);
-    row.querySelector('output').textContent=(total?amount(key,total)+'　':'')+count+'/'+max+'枚';
-    for(const el of inputs){
-      const available=max-count+Number(el.value);
-      for(const option of el.options)option.disabled=Number(option.value)>available;
+  const counts=[...form.querySelectorAll('[data-stat]')];
+  const statCounts=()=>Object.fromEntries(counts.map(el=>[el.dataset.stat,Number(el.value)]));
+  function refresh(){
+    const owned=statCounts();
+    for(const row of form.querySelectorAll('[data-series]')){
+      const key=row.dataset.series,{count,total}=stack(owned,key);
+      row.querySelector('output').textContent=(total?amount(key,total)+'　':'')+count+'枚';
     }
   }
   function setStats(cards){
-    for(const row of rows){
-      for(const el of row.querySelectorAll('[data-stat]'))el.value=String(cards[el.dataset.stat]||0);
-      row.onchange=()=>refresh(row);
-      refresh(row);
-    }
+    for(const el of counts)el.value=String(cards[el.dataset.stat]||0);
+    refresh();
   }
+  for(const el of counts)el.oninput=refresh;
   function updatePhase(){
     for(const option of [secondForm,power]){
       option.disabled=Number(position.value)!==ROOMS.length-1;
@@ -160,8 +161,7 @@ export function bindForm(form,settings,start){
   power.onchange=()=>setStats(preset());
   form.onsubmit=event=>{
     event.preventDefault();
-    const statGear=[...form.querySelectorAll('[data-stat]')].flatMap(el=>Array(Number(el.value)).fill(el.dataset.stat));
-    start({statGear,gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
+    start({statGear:statCounts(),gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
       power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,
       secondHalf:!secondHalf.disabled&&secondHalf.checked,showFloor:showFloor.checked});
   };

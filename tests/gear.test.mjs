@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {relicIcon,relicArt} from '../ui/relics.mjs';
 import {HZ,random,shuffled} from '../content/math.mjs';
 import {RELICS} from '../content/relics.mjs';
-import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights,series,legacyGear} from '../company/gear.mjs';
+import {gear,gearIds,starIds,regularIds,originalIds,drawGear,label,weights,oddsFor,series,legacyGear} from '../company/gear.mjs';
 import {rewardCard,gearList} from '../company/journal.mjs';
 import {expedition,recordLife,lifeStats,loot,advanceRoom,bonusLoot,readExpedition,settleRoom} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
@@ -67,29 +67,66 @@ test('each relic family has its own illustration across rewards, journal and tes
   assert.equal(previous.filter(icon=>!icon.includes('data-relic=')).length,6);
 });
 
-test('tier odds apply per slot, including lucky offers and a nearly empty pool',()=>{
-  for(const lucky of [false,true]){
-    const counts={},seen=new Set(),rng=random(281);
+test('mode and hourglass define the per-slot distribution; UR+ is hard only',()=>{
+  assert.deepEqual(weights,{N:54,R:30,SR:10,SSR:5,UR:1,'UR+':0});
+  assert.deepEqual(oddsFor(false,true),{N:38,R:30,SR:20,SSR:10,UR:2,'UR+':0});
+  for(const hard of [false,true])for(const lucky of [false,true]){
+    const odds=oddsFor(hard,lucky),counts={},seen=new Set(),rng=random(281);
+    close(Object.values(odds).reduce((a,b)=>a+b),100);
+    if(hard){
+      assert.equal(odds.N,0);assert.equal(odds['UR+'],.1);
+      for(const t of ['SR','SSR','UR'])close(odds[t],weights[t]*99.9/46*(lucky?2:1));
+    }
     for(let i=0;i<12000;i++){
-      const three=drawGear(regularIds,3,rng,lucky);
+      const three=drawGear(regularIds,3,rng,lucky,gear,hard);
       assert.equal(new Set(three).size,3);
       for(const id of three){
         const tier=gear[id].tier;seen.add(id);counts[tier]=(counts[tier]||0)+1;
       }
     }
-    assert.equal(seen.size,84);
-    for(const [t,n] of Object.entries(lucky?{N:19.9,R:30,SR:30,SSR:16,UR:4,'UR+':.1}:weights)){
-      assert.ok(Math.abs(counts[t]/360-n)<(t==='UR+'?.05:1));
-    }
-  }
-  for(const pool of [regularIds,['vessel','bounty','ruthless']]){
-    for(const lucky of [false,true]){
-      const draw=x=>gear[drawGear(pool,1,()=>x,lucky)[0]].tier;
+    assert.deepEqual(seen,new Set(regularIds.filter(id=>odds[gear[id].tier]>0)));
+    for(const [t,n] of Object.entries(odds))assert.ok(Math.abs((counts[t]||0)/360-n)<(t==='UR+'?.05:1));
+    for(const pool of [regularIds,['vessel','bounty','ruthless']]){
+      const draw=x=>gear[drawGear(pool,1,()=>x,lucky,gear,hard)[0]].tier;
       assert.notEqual(draw(.998999),'UR+');
-      assert.equal(draw(.999),'UR+');
+      assert.equal(draw(.999)==='UR+',hard);
     }
   }
+  assert.deepEqual(drawGear(['ruthless','bounty'],3,random(123)),[]);
   assert.deepEqual(drawGear(['vessel'],3,random(123)),['vessel']);
+});
+
+test('all normal, late, goldwing and moon draws use the mode after saving',()=>{
+  for(const hard of [false,true]){
+    const forbidden=hard?'N':'UR+';
+    let top=false;
+    for(let seed=1;seed<=700;seed++){
+      const run=expedition(seed,'blade',5,23,hard);
+      Object.assign(run,{phase:'reward',lucky:!!(seed%2),relics:hard?{bounty:1,sand:1}:{sand:1}});
+      const save=restore(run);save.bird=true;
+      assert.equal(save.reprise,hard);
+      const items=loot(save);assert.equal(items.length,3);
+      for(const id of items){
+        const extra=bonusLoot(save,id);
+        assert.equal(extra.length,hard?3:2);
+        assert.ok(['SR','SSR','UR','UR+'].includes(gear[extra[0]].tier));
+        for(const k of [id,...extra]){
+          assert.notEqual(gear[k].tier,forbidden);
+          if(gear[k].tier==='UR+')top=true;
+        }
+      }
+    }
+    assert.equal(top,hard);
+  }
+});
+
+test('reverse scales the whole party from current player HP and stops at 5x',()=>{
+  const b=fight({},[{reverse:1},{reverse:1}]),p=b.player,enemy=b.enemies[0];
+  for(const [fraction,mul] of [[1,1],[.99,1.04],[.5,3],[.25,4],[0,5],[1,1]]){
+    p.hp=fraction*p.maxHp;
+    for(const actor of b.party())close(b.perks.power(actor,enemy),mul);
+  }
+  assert.match(gear.reverse.desc,/4%.*5倍/);
 });
 
 test('legacy pending reward keeps its three choices and first bonus under the new limit',()=>{
@@ -179,10 +216,10 @@ test('evade and skill effects expire on the combat clock, with two recoverable d
   step(b,2*HZ);assert.equal(b.perks.fields.length,0);
 });
 
-test('all 92 test choices respect shared limits and run together across all eight classes without mutating recorded stats',()=>{
+test('all 92 test choices stack and run together across all eight classes without mutating recorded stats',()=>{
   for(const role of Object.keys(ROLES)){
     const r=createRun({...settingsFor('?debug=1&lord=1'),power:0,gear:gearIds,role});
-    assert.equal(Object.keys(r.relics).length,88);
+    assert.equal(Object.keys(r.relics).length,92);
     const saved=structuredClone(r.company),b=new CompanyBattle(r);
     for(let i=0;i<300&&b.phase==='active';i++)b.tick({attack:true,skill:i%50===0,dash:i%60===0});
     for(const a of b.party())assert.ok([a.hp,a.x,a.y,a.cd,a.skillCd,a.dashCd].every(Number.isFinite));
