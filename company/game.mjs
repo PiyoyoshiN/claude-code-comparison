@@ -4,7 +4,7 @@ import {icon} from '../art.mjs';
 import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
 import {CompanyAudio} from './sound.mjs';
 import {prepareStars} from './star-art.mjs';
-import {titles,earnedTitles,titleList,titleNotice} from './honours.mjs';
+import {titles,earnedTitles,battleTitles,titleList,titleName,titleNotice} from './honours.mjs';
 import {createEpilogue,END_SECONDS} from './epilogue.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
@@ -31,12 +31,16 @@ const shell=document.querySelector('.company-shell');
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
 let debugSettings=debug?.initialSettings;
-let saved=null,sound=true,earned=[],awarded=[],film=null;
+let saved=null,sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     saved=readExpedition(data);
-    if(saved)earned=earnedTitles(data.titles,saved);
+    if(saved){
+      earned=earnedTitles(data.titles,saved);
+      if(earned.includes(data.equipped))equipped=data.equipped;
+      if(saved.phase==='battle'&&Array.isArray(data.pending))awarded=earned.filter(id=>data.pending.includes(id));
+    }
   }
   sound=localStorage.getItem(soundKey)!=='off';
 }catch{/* Storage is optional. */}
@@ -84,11 +88,29 @@ const actions=html=>'<div class="panel-actions">'+html+'</div>';
 const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
 const active=()=>battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
-function writeCheckpoint(){
-  if(debug)return;
-  saved=readExpedition({version:1,run});
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,run:saved,titles:earned}));el('storage-note').hidden=true;}
+function persist(equipOnly=false){
+  if(debug||!saved)return;
+  try{
+    // A second tab may have advanced the expedition since this book opened.
+    const data=equipOnly?JSON.parse(localStorage.getItem(SAVE_KEY)):{version:1,run:saved};
+    if(data?.version!==1)return;
+    data.titles=equipOnly?earnedTitles(data.titles,null,earned):earned;
+    data.equipped=equipped;
+    if(!equipOnly&&saved.phase==='battle'&&awarded.length)data.pending=awarded;
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));el('storage-note').hidden=true;
+  }
   catch{el('storage-note').hidden=false;}
+}
+function writeCheckpoint(extra=[]){
+  if(debug)return;
+  // Carry notices for gear and inheritance to the next result, even across
+  // a reload. Never interrupt the next fight or the ending with a popup.
+  if(run.phase==='battle')awarded=[];
+  const next=earnedTitles(earned,run,extra,false);
+  awarded.push(...next.filter(id=>!earned.includes(id)));
+  earned=next;
+  saved=readExpedition({version:1,run});
+  persist();
 }
 function syncSound(){
   const label=sound?'音声をオフにする':'音声をオンにする';
@@ -150,7 +172,7 @@ function show(name,html){
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
   screen=name;resetInput();audio.setMusicPlaying(resting()&&!document.hidden);cover.pause();
-  const close=['journal','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
+  const close=['journal','honours','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
   panel.innerHTML=html+(close?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
   if(!dialog.open)dialog.showModal();
@@ -163,6 +185,9 @@ function tell(message,duration=2250,kind=''){
 }
 function home(){
   fieldInput(false);dismiss();run=null;battle=null;field.hidden=true;landing.hidden=false;
+  if(saved?.phase!=='battle')awarded=[];
+  el('worn-title').hidden=!equipped;
+  el('worn-title').textContent=titleName(equipped);
   document.body.classList.remove('in-field');audio.beginFloor(null);
   document.querySelector('.company-bar nav').append(el('sound'),el('fullscreen'));
   renderMap(saved);paint(el('route'));
@@ -179,11 +204,39 @@ function home(){
 }
 function journal(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
-  show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+titleList(earned,cleared)+
+  show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+
+    btn('honours','<i class="gem bell"></i><b>称号</b><span>'+titleName(equipped)+'</span>'+
+      (earned.length===titles.length?'全称号達成':earned.length+' / '+titles.length)+'　›','open-honours')+
     (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved)):'')+
     (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
     actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','音量・試聴')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
+}
+function honours(){
+  const total=earned.length===titles.length?'全称号達成':'獲得　'+earned.length+' / '+titles.length;
+  show('honours',heading(total,'称号')+
+    '<div class="title-ribbon" role="status">'+wornLabel()+'</div>'+
+    titleList(earned,saved?.mastery===GUARDIAN_JOBS.length,equipped)+
+    actions(btn('back','遠征記録へ')));
+  panel.querySelector('[data-chapter][aria-pressed=true]').focus({preventScroll:true});
+}
+function wornLabel(){
+  return equipped?'名乗り中　<b>'+titleName(equipped)+'</b>':'称号なし';
+}
+function chooseTitle(target){
+  const {title,chapter}=target.dataset;
+  if(chapter){
+    for(const tab of panel.querySelectorAll('[data-chapter]')){
+      const active=tab===target;
+      tab.setAttribute('aria-pressed',String(active));
+      el(tab.getAttribute('aria-controls')).hidden=!active;
+    }
+  }else if(earned.includes(title)){
+    equipped=equipped===title?'':title;
+    for(const card of panel.querySelectorAll('[data-title]'))card.setAttribute('aria-pressed',String(card.dataset.title===equipped));
+    panel.querySelector('.title-ribbon').innerHTML=wornLabel();
+    persist(true);
+  }
 }
 function area(index){
   const links=TOWERS.map((t,i)=>'<button data-area="'+i+'" aria-pressed="'+(index===i)+'">'+t.short+'</button>').join('');
@@ -194,7 +247,7 @@ function area(index){
 function fresh(){
   if(!saved||saved.phase==='won'){chooseFirst();return;}
   show('fresh',heading('遠征のやり直し','最初の部屋から登りますか？')+
-    copy('次の画面で職を選ぶと、今の遠征と残響の記録を置き換えます。解放した職は引き継ぎます。')+
+    copy('次の画面で職を選ぶと、今の遠征と残響の記録を置き換えます。解放した職と称号は引き継ぎます。')+
     actions(btn('home','戻る')+btn('choose-first','職を選ぶ','gold-action')));
 }
 function guide(){
@@ -291,9 +344,9 @@ function toggleLegacy(button){
   start.textContent=count?'継承して出発':'継承せず出発';
 }
 
-async function beginLife(){
+async function beginLife(carried=0){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
-  writeCheckpoint();
+  writeCheckpoint(carried>=3?['carry','heir']:carried?['carry']:[]);
   const started=await enter(!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'',run.company.at(-1));
   if(started&&!entranceSound()){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
@@ -347,8 +400,9 @@ function selectStar(item){
   panel.dataset.reward=item;
 }
 async function acceptReward(item,star=null){
+  const passed=!star&&item!=='skip'&&starLoot(run).length>0;
   if(!advanceRoom(run,item,star))return;
-  writeCheckpoint();
+  writeCheckpoint(passed?['pass']:[]);
   const started=await enter(undefined,undefined,!!star);
   if(started&&!entranceSound(!!star))audio.play('pick');
 }
@@ -394,7 +448,7 @@ function showResult(){
       notice+(awarded.includes('heart')?'<p class="reprise-unlocked">ハード 解放　／　次の遠征から選択可</p>':'')+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
         (run.company.length?'帰還した残響は '+run.company.length+'人。仲間の手で '+run.echoKills+'体を倒しました。':'一度も倒れず、ひとりで帰還しました。'))+
-      unlockBanner(run)+buildCard(run,'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
+      unlockBanner(run)+buildCard(run,titleName(equipped)||'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));
   }
 }
 function entranceSound(equippedStar=false){
@@ -404,7 +458,7 @@ function entranceSound(equippedStar=false){
   return battle.encounter.stars?'star-room':null;
 }
 async function enter(message,joinedBuild,equippedStar=false){
-  awarded=[];cover.pause();
+  cover.pause();
   if(run.phase==='battle'||currentRoom(run).rest)audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
@@ -507,7 +561,7 @@ function openPause(){
   const sets=Object.entries(companySets(run.relics,catalog(run))).filter(([,count])=>count>=3)
     .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
-    tip+buildCard(run,'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run)):'')+
+    tip+buildCard(run,titleName(equipped)||'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run)):'')+
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','中断してタイトルへ','plain-action')));
 }
 function listen(){
@@ -519,6 +573,7 @@ function listen(){
   });
 }
 function back(){
+  if(screen==='honours'){journal();return;}
   if(screen==='sounds'){
     stopListening?.();stopListening=null;
     if(soundOrigin==='pause')openPause();
@@ -564,9 +619,7 @@ function onEvent(e){
   }
   if(e.type==='clear'||e.type==='fallen'){
     if(!debug&&settleRoom(battle)){
-      const next=earnedTitles(earned,run);
-      awarded=next.filter(id=>!earned.includes(id));earned=next;
-      writeCheckpoint();
+      writeCheckpoint(battleTitles(battle));
       if(run.phase==='won'){playEnding();return;}
     }
     if(awarded.length)announceTitles();
@@ -643,6 +696,8 @@ panel.addEventListener('click',event=>{
   audio.wake();const {role,item,action}=target.dataset;
   if(screen==='epilogue'){endFilm();return;}
   if(screen==='journal'&&action==='replay'&&saved?.mastery===GUARDIAN_JOBS.length){playEnding(true);return;}
+  if(screen==='journal'&&action==='honours'){honours();return;}
+  if(screen==='honours'&&!action){chooseTitle(target);return;}
   if(screen==='roster'&&(target.hasAttribute('data-member')||target.hasAttribute('data-copy'))){
     handleParty(panel,run,target);return;
   }
@@ -651,7 +706,7 @@ panel.addEventListener('click',event=>{
     if(target.dataset.carry){toggleLegacy(target);return;}
     if(target.dataset.continue){
       const picks=Array.from(panel.querySelectorAll('[data-carry][aria-pressed=true]'),b=>b.dataset.carry);
-      if(succeedLife(run,target.dataset.continue,picks))beginLife();
+      if(succeedLife(run,target.dataset.continue,picks))beginLife(picks.length);
     }
     return;
   }
@@ -695,7 +750,7 @@ dialog.addEventListener('cancel',event=>{
   if(shell.inert){event.preventDefault();return;}
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
-  event.preventDefault();if(['help','pause','roster','guide','journal','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
+  event.preventDefault();if(['help','pause','roster','guide','journal','honours','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
 });
 el('route').onclick=e=>{
   const button=e.target.closest('[data-area]');

@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HZ} from '../content/math.mjs';
+import {CompanyBattle} from '../company/battle.mjs';
+import {expedition,recordLife,ROLES} from '../company/campaign.mjs';
+import {battleTitles} from '../company/honours.mjs';
+import {awakenLord,ECHO_ABSENCE,ERASE,RELEASE} from '../company/lord.mjs';
+
+function room(number,allies=[],role='blade'){
+  const run=expedition(412,role,5,number-1);
+  run.company=allies.map(role=>recordLife({...run,role}));
+  return new CompanyBattle(run);
+}
+function advance(b,n){for(let i=0;i<n;i++)b.tick();}
+function finish(b,order=b.enemies,echo=false){
+  for(const e of order){
+    e.mode='recover';
+    b.strike(e,e.hp,echo,0);
+  }
+  b.tick();assert.equal(b.phase,'clear');
+  return battleTitles(b);
+}
+function fall(b){
+  b.player.inv=0;b.damageActor(b.player,999,b.enemies[0]);
+  b.tick();assert.equal(b.phase,'fallen');
+  return battleTitles(b);
+}
+
+test('both shadows must fall before the Observer, even within a single frame',()=>{
+  for(const index of [0,1,2]){
+    const b=room(17),[boss,...shadows]=b.enemies;
+    shadows.splice(index,0,boss);
+    assert.equal(finish(b,shadows).includes('memory'),index===2);
+  }
+});
+
+test('healing does not restore a flawless clear in either ordinary rooms or the tide shrine',()=>{
+  for(const [number,id] of [[1,'untouched'],[23,'still']]){
+    assert.ok(finish(room(number)).includes(id));
+    const b=room(number);
+    b.player.inv=0;b.damageActor(b.player,1,b.enemies[0]);b.perks.heal(b.player,1);
+    assert.equal(b.player.hp,b.player.maxHp);
+    assert.ok(!finish(b).includes(id));
+  }
+});
+
+test('ten seconds is inclusive, and neither rest nor guardian rooms qualify for swift',()=>{
+  const fast=room(1),slow=room(1);
+  fast.age=10*HZ-1;slow.age=10*HZ;
+  assert.ok(finish(fast).includes('swift'));
+  assert.ok(!finish(slow).includes('swift'));
+  assert.deepEqual(finish(room(8)),[]);
+  assert.deepEqual(finish(room(5)),[]);
+});
+
+test('five echoes must still be standing at a guardian clear, and the finisher owns the kill',()=>{
+  const allies=['blade','chime','ward','weaver','archer'];
+  const b=room(23,allies),c=room(23,allies);
+  const down=c.echoes[0].actor;
+  down.inv=0;c.damageActor(down,99,c.enemies[0]);
+  assert.deepEqual(finish(c),['still']);
+  const ids=finish(b,b.enemies,true);
+  assert.ok(ids.includes('finish')&&ids.includes('together'));
+  const ordinary=room(1,allies),other=finish(ordinary,ordinary.enemies,true);
+  assert.ok(!other.includes('finish')&&!other.includes('together'));
+  const failed=room(5,allies),boss=failed.enemies[0];
+  boss.mode='recover';failed.strike(boss,boss.hp,true,0);
+  assert.deepEqual(fall(failed),['finish']);
+});
+
+test('a full second at the lantern earns rescue even on a lost attempt',()=>{
+  for(const duration of [HZ-1,HZ]){
+    const b=room(1,['blade']),ally=b.echoes[0].actor;
+    Object.assign(ally,{x:b.player.x,y:b.player.y,inv:0});
+    b.damageActor(ally,99,b.enemies[0]);
+    for(let i=0;i<duration;i++)b.tendLantern();
+    assert.deepEqual(fall(b),duration===HZ?['rescue']:[]);
+  }
+});
+
+test('reclaims count actual last-moment dodges within one attempt',()=>{
+  for(const count of [1,4,5]){
+    const b=room(30);
+    for(let i=0;i<count;i++){
+      Object.assign(b.lord,{mode:'arrive',timer:1,pattern:0});
+      Object.assign(b.player,{x:224,y:210});
+      b.tick();advance(b,b.lord.timer-5);
+      b.tick({dash:true,x:1});advance(b,4);
+      assert.ok(b.events.some(e=>e.type==='reclaim'));
+    }
+    assert.deepEqual(fall(b),count===5?['reclaim','five']:['reclaim']);
+  }
+});
+
+test('the solo phase only earns reunion if a captured echo actually returns',()=>{
+  for(const allies of [[],['blade']]){
+    const b=room(30,allies),e=b.lord;
+    awakenLord(b,e);b.player.inv=20*HZ;
+    b.strike(e,e.hp/2,false,0);advance(b,ERASE+ECHO_ABSENCE);
+    b.strike(e,e.hp,false,0);advance(b,RELEASE);
+    assert.equal(b.phase,'clear');
+    assert.deepEqual(battleTitles(b),allies.length?['reunion']:[]);
+  }
+});
+
+test('job feats settle on defeat too, with a separate ID for the tide lancer',()=>{
+  for(const role of Object.keys(ROLES)){
+    const b=room(1,[],role);
+    if(role==='tide'){
+      b.bolts.push({x:b.player.x,y:b.player.y-10,size:2});
+      b.useSkill(b.player,b.stats,false);
+    }else b.jobFeat=true;
+    assert.deepEqual(battleTitles(b),[]);
+    assert.deepEqual(fall(b),[role==='tide'?'spear':role]);
+  }
+  assert.deepEqual(fall(room(1)),[]);
+});

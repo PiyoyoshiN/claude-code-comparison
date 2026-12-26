@@ -210,20 +210,76 @@
   padding:10px 15px;border:1px solid #b3a4d659;background:#080a19bc;color:#e6dbfa;font:13px var(--text)
 }
 .skip-film:hover,.skip-film:focus-visible{background:#222241;color:#fff}
-.honours{margin-top:16px;font-size:14px}
-.honours summary{cursor:pointer;padding:10px 12px;color:var(--gold);border:1px solid #735e41;background:linear-gradient(110deg,#302a29,#17212b)}
-.honours summary:hover{border-color:var(--gold)}
-.honours ul{list-style:none;padding:0;margin:6px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.honours li{position:relative;display:grid;align-content:center;padding:10px 7px 10px 36px;background:#07171e80;border:1px solid var(--line);color:#a0b4bb}
-.honours li::before{content:"";position:absolute;top:calc(50% - 6px);left:13px;width:11px;height:11px;transform:rotate(45deg);border:1px solid #475763}
-.honours b{font:700 16px var(--serif);margin-bottom:3px}
-.honours small{font-size:12px;line-height:1.5}
-.honours .earned{background:linear-gradient(110deg,#39313070,#11232d);color:#f3daa3;border-color:#a08c5d66}
-.honours .earned::before{border-color:#e3c578;background:#f2c777;box-shadow:inset 0 0 0 3px #513727,0 0 13px #ecaf3354}
-.honours .earned small{color:#bacbc8}
+/* A page of eight titles. Keep the selected name visible when changing pages. */
+.company-page .open-honours{
+  width:100%;display:flex;align-items:center;gap:10px;min-height:54px;padding:10px 14px;margin-top:16px;
+  border:1px solid #907750;background:linear-gradient(105deg,#3c3126,#171f28 85%);color:var(--gold);font-size:14px
+}
+.open-honours:hover{border-color:var(--gold)}
+.open-honours b{font:700 18px var(--serif)}
+.open-honours span{flex:1;text-align:left;font:600 14px var(--serif);color:var(--sea)}
+#company-dialog[data-screen=honours]{width:min(800px,95vw)}
+[data-screen=honours] #panel{
+  background:radial-gradient(ellipse at 82% 0,#43382e8f,transparent 45%),radial-gradient(ellipse at 5% 0,#28474c,transparent 58%),#0e1c24
+}
+.title-ribbon{position:absolute;right:70px;top:40px;color:#c3d7d4;font-size:12px}
+.title-ribbon b,#worn-title{color:#f8d89b;font:700 19px var(--serif);letter-spacing:.09em}
+.title-ribbon b::before,.title-ribbon b::after,#worn-title::before,#worn-title::after{
+  content:"";display:inline-block;transform:rotate(45deg);width:6px;height:6px;border:1px solid #e6bf79;margin:0 11px 3px
+}
+#worn-title{text-align:center}
+.cover-type:has(#worn-title:not([hidden])) .cover-copy:not(#worn-title){display:none}
+.title-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.title-tabs button{padding:7px 0 6px;border:1px solid #526364;font:700 16px var(--serif);background:#0c1921b0;color:#cfdfde}
+.title-tabs button[aria-pressed=true]{color:#ffdf9f;border-color:#d6b675;background:linear-gradient(#55422e,#322922);box-shadow:inset 0 -2px #ddb770}
+.title-tabs button:hover{border-color:var(--gold)}
+.title-tabs button small{display:block;margin-top:2px;font:600 12px var(--text);letter-spacing:.06em}
+.title-hint{margin:13px 0;font-size:13px;color:#c6d4d0}
+.job-hint,.honours:has([data-chapter=jobs][aria-pressed=true]) .title-hint:not(.job-hint){display:none}
+.honours:has([data-chapter=jobs][aria-pressed=true]) .job-hint{display:block}
+.honours ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.honours li{display:flex}
+.honours li>*{
+  display:flex;gap:13px;align-items:center;width:100%;min-height:86px;padding:11px 14px;
+  text-align:left;border:1px solid var(--line);color:#98b3bb;background:#0a151cc4
+}
+.honours .title-art{
+  display:grid;place-items:center;flex:none;position:relative;width:50px;height:50px;border-radius:50%;
+  border:1px solid #a4895c;box-shadow:0 0 0 2px #06171c,inset 0 0 0 2px #1b1e20;background:radial-gradient(#514131,#0c171d)
+}
+.title-art img{width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:50% 24%}
+.title-art .relic-sprite{--size:38px}
+.locked .title-art{filter:grayscale(1);opacity:.5}
+.honours .title-text{display:block;flex:1}
+.honours b{display:block;font:700 18px/1.4 var(--serif);letter-spacing:.04em}
+.honours .locked b{font-size:15px;letter-spacing:.16em}
+.honours .title-text small{display:block;font-size:13px;line-height:1.5;margin-top:2px;color:#bdcdd0}
+.honours li button{background:linear-gradient(115deg,#423629b8,#16252e 70%);color:#f8d89b;border-color:#a08c5d96}
+.honours li button:hover{border-color:var(--gold)}
+.honours li button[aria-pressed=true]{border-color:var(--sea);background:linear-gradient(115deg,#244d48,#10282c);color:#b1ffec}
+.honours [aria-pressed=true] .title-art{border-color:#8bead6;box-shadow:0 0 17px #71d4bb52}
+.honours [aria-pressed=true] .title-art::after{
+  content:"✓";position:absolute;bottom:-4px;right:-4px;padding:0 4px;border:2px solid #0e2527;
+  font:bold 13px/18px var(--text);color:#07211b;background:var(--sea);border-radius:50%
+}
 .title-notice,.reprise-unlocked{display:flex;align-items:center;gap:10px;padding:9px 13px;margin:10px 0;border-left:2px solid #efc374;background:linear-gradient(90deg,#a17c342e,transparent);color:#ffe2a9}
-.title-notice strong{font:700 17px var(--serif)}
+.title-notice strong{display:flex;flex-wrap:wrap;gap:3px 15px;font:700 17px var(--serif)}
 .title-notice small{flex:none;font-size:12px}
+@media(max-width:680px){
+  .honours ul{grid-template-columns:1fr;gap:5px}
+  .honours li>*{min-height:62px;padding:7px 10px;gap:10px}
+  .honours .title-art{width:40px;height:40px}
+  .title-art img{width:36px;height:36px}
+  .title-art .relic-sprite{--size:30px}
+  .title-ribbon{position:static;margin:-4px 0 12px;min-height:24px}
+  .title-ribbon b,#worn-title{font-size:16px}
+  .title-hint{font-size:12px;margin:10px 0}
+  .honours b{font-size:16px}
+  .honours .title-text small{font-size:12px}
+  .title-tabs button{font-size:14px}
+  .company-page .open-honours{padding:9px 10px;gap:6px}
+  .open-honours span{font-size:12px}
+}
 .replay-ending,.reprise-option,.reprise-unlocked{color:#e7d7fc;background:linear-gradient(115deg,#372a48,#15232d);border:1px solid #796491}
 #panel .replay-ending{min-height:44px;width:100%;margin-top:15px;padding:11px;font:14px var(--text)}
 .reprise-option{display:flex;align-items:center;gap:12px;margin:0 0 15px;padding:12px 14px;cursor:pointer}
@@ -232,7 +288,6 @@
 .reprise-option span,.reprise-unlocked{font-size:13px;line-height:1.65}
 .reprise-option:has(:checked),.replay-ending:hover{background:#493456;border-color:#cfabed}
 @media(max-width:520px){
-  .honours ul{grid-template-columns:1fr}
   .reprise-option{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
   .reprise-option span{grid-column:1/-1}
 }

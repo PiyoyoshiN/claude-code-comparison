@@ -20,14 +20,14 @@ test('legacy clears unlock the ending and recover titles only once, with the fin
   assert.equal(earnedTitles(['nonsense'],first).length,5);
   first.company.push(recordLife(first));first.echoKills=1;
   const ids=earnedTitles(null,first);
-  assert.equal(ids.length,titles.length-1);
+  assert.deepEqual(ids,['echo','reply','tower','forge','sky','tide','heart']);
   assert.deepEqual(earnedTitles([...ids,'tower','<b>'],start()),ids);
   assert.doesNotMatch(titleList([],false),/ハード/);
   assert.match(titleList(ids,true),/ハードで全30室を踏破する/);
   assert.doesNotMatch(titleList(ids,true),/逆さに響く鐘/);
   assert.equal(titleNotice([],ids.length),'');
   const second=start(29);second.phase='won';
-  assert.equal(earnedTitles(ids,second).length,titles.length);
+  assert.deepEqual(earnedTitles(ids,second),[...ids,'reprise']);
   assert.match(titleNotice(['reprise'],titles.length),/全称号達成/);
 });
 test('reprise is off by default, gated on a clear and retained across a fall',()=>{
@@ -84,8 +84,9 @@ test('reprise cannot carry hits past either scripted phase gate',()=>{
   for(let t=0;t<.2*HZ;t++)b.perks.step();
   assert.equal(e.mode,'erase');assert.equal(e.hp,e.maxHp/2);assert.equal(b.perks.pending.length,0);
 });
-test('a full hard mode run is winnable and completes the collection',()=>{
+test('a full hard mode run is winnable and preserves the original eight honours',()=>{
   const {run,wins}=rehearseCompany({reprise:true});
   assert.equal(wins,30);assert.equal(run.reprise,true);
-  assert.equal(earnedTitles([],run).length,titles.length);
+  const ids=earnedTitles([],run);
+  for(const id of ['echo','reply','tower','forge','sky','tide','heart','reprise'])assert.ok(ids.includes(id));
 });

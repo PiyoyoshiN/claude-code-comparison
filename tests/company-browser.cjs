@@ -2,7 +2,8 @@ const assert=require('node:assert/strict');
 
 module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,advance,action,value,snap,interfaceOnly}){
   const key='afterbell.inheritance.v1';
-  const stored=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.run');
+  const record=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))');
+  const stored=async()=>(await record())?.run;
   const tap=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
   const afterEntry=async work=>{
     await work;
@@ -19,6 +20,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await depart();
   };
   const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  const {titles}=await import('../company/honours.mjs');
+  const echoName=titles.find(t=>t.id==='echo').name;
   const {withCompanions,rehearseCompany}=await import('./company-inputs.mjs');
   const watchEffects=()=>evaluate(`(async()=>{
     const {CombatSounds}=await import('./combat-sound.mjs');
@@ -185,9 +188,24 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   },0)`);
   assert.equal(roomCount,30);await snap('final-region');await action('close');
   await click('journal');
-  assert.ok(await evaluate("!document.querySelector('.gear-list')"));
-  assert.equal(await evaluate("document.querySelectorAll('.honours .earned,[data-action=replay]').length"),0);
-  await action('home');
+  assert.ok(await evaluate("!document.querySelector('.gear-list,[data-action=replay]')"));
+  await action('honours');
+  assert.equal(await value('dialog-heading'),'称号');
+  assert.equal(await evaluate("document.querySelectorAll('.honours li.earned').length"),0);
+  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),40);
+  assert.doesNotMatch(await value('panel'),/ハード|15秒|残響消去/);
+  const chapters=['legacy','jobs','relics','guardians','trials'];
+  const seenCards=new Set();
+  for(const chapter of chapters){
+    await tap('button[data-chapter='+chapter+']');
+    const visible=await evaluate("Array.from(document.querySelectorAll('.honours li.locked'),(li,i)=>li.offsetWidth?i:-1).filter(i=>i>=0)");
+    assert.equal(visible.length,8,chapter);
+    for(const i of visible)seenCards.add(i);
+  }
+  assert.equal(seenCards.size,40);
+  await action('close');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
+  assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
+  assert.equal(await record(),null);
   await click('bestiary');
   const allSpecies=await evaluate(`(()=>{
     const found=new Set(),region=document.querySelector('[data-region]');
@@ -389,7 +407,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(let i=0;i<40&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(100);
   assert.equal(await value('dialog-heading'),'鐘術師が仲間になった');
   let r=await stored();assert.equal(r.phase,'inherit');assert.equal(r.company.length,1);
-  assert.match(await value('panel'),/二人目の足音/);
+  assert.ok((await value('panel')).includes(echoName));
+  assert.ok((await record()).titles.includes('echo'));
   assert.equal(r.company[0].stats.reach,125);await snap('inheritance-joined');
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await rpc('Page.reload');await until(isReady);
@@ -421,6 +440,17 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await chooseItem();
   assert.equal((await stored()).position,2);assert.equal((await stored()).relics[stars[0]],1);
   assert.equal(Object.keys((await stored()).relics).length,3);
+  const starRecord=await record();
+  assert.ok(starRecord.titles.includes('bird')&&starRecord.titles.includes('star'));
+  assert.ok(!starRecord.titles.includes('pass')&&starRecord.pending.includes('star'));
+  // A new unlock from a reward is saved immediately, but announced at the
+  // next result. Resuming the fight should deliver that notice exactly once.
+  await rpc('Page.reload');await until(isReady);await depart();
+  for(let i=0;i<60&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(100);
+  assert.ok((await value('panel')).includes(titles.find(t=>t.id==='star').name));
+  assert.equal((await record()).pending,undefined);
+  await rpc('Page.reload');await until(isReady);await depart();
+  assert.ok(await evaluate("!document.querySelector('.title-notice')"));
   // The eighth room should go directly from its preview to a settled rest stop.
   await setSave({...expedition(1729,'blade',1,6),phase:'reward',hp:1});
   assert.match(await value('panel'),/次は休息.*炉端の鐘/);
@@ -464,6 +494,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal((await stored()).phase,'inherit');
   await pick('ward');
   const retry=await stored();
+  assert.ok(!(await record()).titles.includes('carry'));
   assert.equal(retry.position,5);assert.deepEqual(retry.relics,{});
   assert.deepEqual(retry.company[0].relics,forge.relics);
   assert.equal(retry.company[0].origin,8);assert.equal(retry.mastery,1);
@@ -494,6 +525,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await snap('carry-mobile');
   await afterEntry(tap('[data-continue]'));
   assert.deepEqual((await stored()).relics,{vessel:1});
+  assert.deepEqual((await record()).pending,['carry']);
   assert.equal((await stored()).company[0].relics.hasteR,3);
   await click('members');await evaluate("document.querySelectorAll('[data-member]')[1].click()");
   await evaluate(`window.memberCopy='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
@@ -509,6 +541,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('.member-item').length"),1);
   await action('back');await advance(3);
   assert.ok(await evaluate("!!document.querySelector('#hp .life-bar')"));
+
+  await setSave(veteran);await pick('blade');
+  for(const id of ['vessel','bank','hasteR'])await tap('[data-carry='+id+']');
+  await afterEntry(tap('[data-continue]'));
+  assert.deepEqual((await record()).pending,['carry','heir']);
 
   // Moon, goldwing and star all fit into four slots.
   const chamber={...expedition(217,'blade',5,23,true),phase:'reward',stars:true,bird:true,relics:{bounty:1}};
@@ -532,9 +569,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(Object.values(picked.relics).reduce((s,n)=>s+n,0),5);
   await setSave(chamber);await chooseItem();await afterEntry(action('leave-star'));
   const skipped=await stored();
+  assert.ok((await record()).titles.includes('pass'));
+  assert.ok(!(await record()).titles.includes('star'));
   assert.equal(Object.values(skipped.relics).reduce((s,n)=>s+n,0),5);
   assert.equal(skipped.relics[starChoice],undefined);
 
+  await setSave({...chamber,relics:{bank:1}});
+  await afterEntry(action('skip'));
+  assert.ok(!(await record()).titles.includes('pass'));
   await setSave({...expedition(253,'blade',4,28),phase:'reward',relics:{bank:1}});
   await afterEntry(action('skip'));assert.equal((await stored()).skips,1);
   assert.deepEqual((await stored()).relics,{bank:1});
@@ -694,12 +736,42 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
   await snap('inheritance-return');await action('home');
-  const completed=await stored();
+  const {run:completed,titles:collected}=await record();
+  for(const id of ['echo','reply','tower','forge','sky','tide','heart'])assert.ok(collected.includes(id),id);
+  assert.ok(!collected.includes('reprise'));
   await rpc('Page.reload');await until(isReady);await click('journal');
-  await evaluate("document.querySelector('.honours summary').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.honours .locked').length"),1);
+  await action('honours');await tap('button[data-chapter=legacy]');
+  assert.match(await value('panel'),/ハード/);
+  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),40-collected.length);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.honours li.earned button[data-title]'),b=>b.dataset.title).sort()"),[...collected].sort());
+  const checkTitle=async id=>{
+    const saved=await record();
+    assert.equal(saved.equipped||'',id);
+    assert.deepEqual(saved.run,completed);
+    assert.deepEqual(saved.titles,collected);
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('button[data-title][aria-pressed=true]'),b=>b.dataset.title)"),id?[id]:[]);
+  };
+  await tap('button[data-title=echo]');await checkTitle('echo');
+  await tap('button[data-title=reply]');await checkTitle('reply');
+  await tap('button[data-title=reply]');await checkTitle('');
+  await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
+  assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
+  await click('journal');await action('honours');await tap('button[data-chapter=legacy]');
+  await tap('button[data-title=echo]');await checkTitle('echo');
   await snap('company-honours');
+  await rpc('Page.reload');await until(isReady);
+  assert.ok(await evaluate("document.getElementById('worn-title').offsetWidth>0"));
+  assert.ok((await value('worn-title')).includes(echoName));
+  await snap('company-worn');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await click('journal');await action('honours');await checkTitle('echo');
+  for(const chapter of chapters){
+    await tap('button[data-chapter='+chapter+']');
+    assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),chapter);
+    if(chapter==='jobs')await snap('company-jobs-mobile');
+  }
+  await tap('button[data-chapter=legacy]');await snap('company-honours-mobile');
+  await action('back');assert.equal(await value('dialog-heading'),'遠征記録');
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await until("matchMedia('(prefers-reduced-motion: reduce)').matches");
   await action('replay');await advance(10);
@@ -715,9 +787,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal((await stored()).reprise,true);
-  await rpc('Page.reload');await until(isReady);await depart();assert.match(await value('region'),/ハード/);
+  await rpc('Page.reload');await until(isReady);
+  assert.ok((await value('worn-title')).includes(echoName));
+  const snapshot=await record();
+  assert.equal(snapshot.equipped,'echo');
+  assert.ok(collected.every(id=>snapshot.titles.includes(id)));
+  await depart();assert.match(await value('region'),/ハード/);
   assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
-  const snapshot=await stored();
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});
   await until("document.querySelector('#debug-form select')?.options.length===30");
   assert.ok(await evaluate("location.pathname.endsWith('/index.html')&&location.search==='?debug=1'"));
@@ -789,7 +865,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("document.querySelector('#lantern-status').hidden"));
   await click('debug-settings');
   await evaluate("document.querySelector('#debug-form a').click()");await until(isReady);
-  assert.deepEqual(await stored(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
+  assert.deepEqual(await record(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   for(const position of [1,16]){
@@ -836,5 +912,5 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.equal(await value('dialog-heading'),'一時停止');await action('home');
     assert.deepEqual(await stored(),checkpoint);
   }
-  console.log('PASS inheritance: primary route, journal, guide, hearts, cooldowns, resume, restart cancellation, animation, touch, unlocks, inheritance, party profiles, ending and debug shortcut.');
+  console.log('PASS inheritance: primary route, journal, titles, guide, hearts, cooldowns, resume, restart cancellation, animation, touch, unlocks, inheritance, party profiles, ending and debug shortcut.');
 };

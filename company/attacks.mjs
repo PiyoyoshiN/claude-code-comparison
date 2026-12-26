@@ -127,7 +127,9 @@ export function advanceAttack(b,w){
   }
   for(const {d,e} of hits.sort((a,b)=>a.d-b.d)){
     w.touched.add(e.id);
+    const hp=e.hp;
     b.strike(e,w.damage,w.echo,w.angle,w.heavy,w.role,{actor:w.actor,kind:w.skill?'skill':'normal'});
+    if(w.manualVolley&&e.major&&e.hp<hp)b.jobFeat=true;
     if(!w.heavy&&!profile.pierce&&!w.pierce){stop=d;break;}
   }
   if(w.pierce){

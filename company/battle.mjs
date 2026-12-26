@@ -11,6 +11,7 @@ import {launchAttack,advanceAttack} from './attacks.mjs';
 import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,inDanger,lordArena,returnEchoes,setupLord,suspended} from './lord.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
+const inWard=(member,point)=>member.ward>0&&dist(member,point)<=ROLES.ward.range;
 export const LANTERN_RADIUS=22;
 const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
 const guardianPatterns={
@@ -46,6 +47,8 @@ export class CompanyBattle extends Battle {
     }
     super(run,[],[],{room,plan,stats:lifeStats(run),systems:[crosscut]});
     this.encounter=visit;
+    this.jobFeat=false;
+    this.reclaims=0;
     this.lockRewind=true;
     Object.assign(this.player,{r:PLAYER_RADIUS,role:run.role,hp:run.hp,maxHp:this.stats.hp,skillCd:0,ward:0});
     this.echoes=fieldCompany(run).map((build,i)=>newAlly(build,i,this.player));
@@ -59,6 +62,18 @@ export class CompanyBattle extends Battle {
       if(e.kind==='eater'||e.kind==='greater')e.near=26;
     }
     this.perks=new GearEffects(this);
+  }
+  // These facts belong to this attempt only. In particular, healing cannot
+  // undo a hit and finishing the remaining shadows later cannot change the order.
+  event(type,data){
+    super.event(type,data);
+    if(type==='hurt')this.wasHit=true;
+    if(type==='reclaim')this.reclaims++;
+    if(type==='echoesReturn'&&data.count>0)this.reunited=true;
+    if(type==='kill'&&data.major){
+      this.echoFinish=data.echo;
+      if(data.kind==='observer')this.shadowsFirst=this.enemies.filter(e=>e.kind==='memory'&&!e.alive).length===2;
+    }
   }
   // Keep the first zero-HP frame out of the shared death/reward path. Stop
   // simulation during cutaways, including skills and lingering attacks.
@@ -218,16 +233,18 @@ export class CompanyBattle extends Battle {
     for(const g of this.echoes)if(g.pose)yield g.pose;
   }
   protectedAt(point) {
-    for(const member of this.party()){
-      if(member.ward>0&&dist(member,point)<=ROLES.ward.range)return true;
-    }
+    for(const member of this.party())if(inWard(member,point))return true;
     return false;
+  }
+  wardHit(point) {
+    if(this.player.manualWard&&inWard(this.player,point))this.jobFeat=true;
+    this.event('ward-hit');
   }
   damageActor(actor,damage,source) {
     if(!actor.hp||suspended(this.lord))return;
     if(actor.gear.counter&&actor.dodgeUntil>=this.perks.time&&actor.inv)actor.counter=true;
     if(this.protectedAt(actor)){
-      this.effect('ward',actor.x,actor.y-9,10);this.event('ward-hit');return;
+      this.effect('ward',actor.x,actor.y-9,10);this.wardHit(actor);return;
     }
     if(actor.inv)return;
     this.takeHit(actor,this.perks.incoming(actor,damage,source),source);
@@ -286,7 +303,7 @@ export class CompanyBattle extends Battle {
   }
   boltContact(bolt) {
     if(this.protectedAt(bolt)){
-      this.effect('hit',bolt.x,bolt.y-4,8,{echo:true});this.event('ward-hit');return true;
+      this.effect('hit',bolt.x,bolt.y-4,8,{echo:true});this.wardHit(bolt);return true;
     }
     for(const actor of this.party()){
       if(dist(actor,bolt)<5+bolt.size){this.damageActor(actor,1,bolt.source);return true;}
