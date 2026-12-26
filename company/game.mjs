@@ -382,7 +382,7 @@ function showResult(){
     if(run.relics.bounty)perks.push('満ちる月 ＋1');
     if(late&&(stars.length||run.bird))perks.push((stars.length?'星の遺物も含めて':'')+'最大'+((run.bird?3:2)+Number(!!run.relics.bounty))+'個');
     if(stars.length&&!late)perks.push('このあと星の遺物を選択');
-    if(run.lucky)perks.push('SR以上の確率が2倍');
+    if(run.lucky)perks.push('SR〜URの確率が2倍');
     show('reward',(room.rest?'<div class="atlas-banner landscape" style="'+scene(room.tower)+'">'+title+'<span>体力が全回復した</span></div>':title)+
       notice+unlockBanner(run)+
       (perks.length?'<p class="star-prize">'+perks.join('　／　')+'</p>':'')+
