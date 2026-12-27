@@ -2,7 +2,7 @@ import {HZ} from '../content/math.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {GUARDIAN_JOBS,roleArt} from './roles.mjs';
 import {catalog,companySets,series,stack,starIds} from './gear.mjs';
-import {dodgeLevel} from './campaign.mjs';
+import {dodgeLevel,inheritanceFor,retryPosition} from './campaign.mjs';
 
 // The ID, not the displayed name or its place in the book, is the save key.
 const chapters={
@@ -74,6 +74,19 @@ function buildTitles(ids,build){
   if(build.vigor>=3)ids.add('vigor');
 }
 
+// At the retry entrance, before the first reward is taken, a new life can
+// only own inherited gear. Later, even an exact match could be a new drop.
+function restoreInheritance(ids,run){
+  const last=run.company.at(-1);
+  if(!last||!['battle','reward'].includes(run.phase)||run.position!==retryPosition({position:last.origin}))return;
+  const picks=Object.keys(run.relics);
+  if(!picks.length)return;
+  const offer=inheritanceFor({...run,phase:'inherit'},run.role);
+  if(!offer||picks.length>offer.limit||picks.some(id=>run.relics[id]!==1||!offer.items.includes(id)))return;
+  ids.add('carry');
+  if(picks.length>=3)ids.add('heir');
+}
+
 // Only recover feats provable from the checkpoint. A surviving echo is not
 // proof of a rescue, nor is a full health bar proof of a flawless fight.
 export function earnedTitles(savedIds,run,extra=[],restore=true){
@@ -89,7 +102,10 @@ export function earnedTitles(savedIds,run,extra=[],restore=true){
     for(const {tower} of GUARDIAN_JOBS.slice(0,run.mastery))ids.add(tower);
     if(run.reprise&&run.phase==='won')ids.add('reprise');
     buildTitles(ids,run);
-    if(restore)for(const g of run.company)buildTitles(ids,g);
+    if(restore){
+      for(const g of run.company)buildTitles(ids,g);
+      restoreInheritance(ids,run);
+    }
   }
   return titles.filter(t=>ids.has(t.id)).map(t=>t.id);
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {expedition,readExpedition,recordLife} from '../company/campaign.mjs';
+import {expedition,readExpedition,recordLife,settleRoom,succeedLife,advanceRoom,loot} from '../company/campaign.mjs';
 import {earnedTitles,titleList,titleName,titleNotice,titles} from '../company/honours.mjs';
 
 const original=['echo','reply','tower','forge','sky','tide','heart','reprise'];
@@ -56,4 +56,27 @@ test('goldwing needs a cleared room and a real encounter, not just a bird spawn'
   assert.deepEqual(earnedTitles([],reload(r)),[]);
   r.phase='reward';assert.deepEqual(earnedTitles([],reload(r)),['bird']);
   r.position=0;assert.deepEqual(earnedTitles([],reload(r)),[]);
+});
+
+test('restore inheritance only before a new reward could account for the matching gear',()=>{
+  const r=expedition(411,'blade',4,23);
+  r.relics={bank:1,edge:3,hasteR:2};
+  assert.ok(settleRoom({run:r,phase:'fallen'}));
+  const recovered=run=>earnedTitles([],reload(run)).filter(id=>id==='carry'||id==='heir');
+  assert.deepEqual(recovered(r),[]);
+  for(const picks of [[],['edge'],['edge','bank'],['edge','bank','hasteR']]){
+    const next=reload(r);
+    assert.ok(succeedLife(next,'blade',picks));
+    const expected=picks.length===3?['carry','heir']:picks.length?['carry']:[];
+    assert.deepEqual(recovered(next),expected);
+    assert.deepEqual(recovered({...next,phase:'reward'}),expected);
+    assert.deepEqual(recovered({...next,role:'ward'}),[]);
+    assert.deepEqual(recovered({...next,relics:{edge:2}}),[]);
+    assert.deepEqual(recovered({...next,relics:{heart:1}}),[]);
+    const saved=earnedTitles([],reload(next));
+    next.phase='reward';
+    assert.ok(advanceRoom(next,loot(next)[0]));
+    assert.deepEqual(recovered({...next,relics:{edge:1}}),[]);
+    for(const id of expected)assert.ok(earnedTitles(saved,reload(next)).includes(id));
+  }
 });
