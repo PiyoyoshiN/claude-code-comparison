@@ -28,7 +28,11 @@ export class StarEffects {
       best.speed=Math.max(best.speed,s.speed);
       best.cooldown=Math.min(best.cooldown,s.cooldown);
     }
-    for(const p of this.mirrors)Object.assign(p.base,best);
+    for(const p of this.mirrors){
+      Object.assign(p.base,best);
+      // The contact shape and the travelling part must gain the same range.
+      if(p.personal.forward!==undefined)p.base.forward=p.personal.forward*(best.reach/p.personal.reach);
+    }
   }
 
   record(p,pose,heavy,damage,echo){

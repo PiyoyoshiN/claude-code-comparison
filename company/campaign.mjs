@@ -104,7 +104,7 @@ function locate(run) {
 }
 function enterRoom(run,position){
   run.position=position;run.phase='battle';run.fallsHere=0;
-  run.stars=false;run.bird=false;
+  run.stars=false;run.bird=false;delete run.legacyLure;
   run.bonus=false;run.lucky=false;run.legacyOffer=false;run.newJob=false;
   locate(run);
 }
@@ -226,6 +226,12 @@ export function bonusLoot(run,item,star=null){
   const rest=pool.filter(id=>!used.has(groupOf(id,book)));
   return result.concat(drawGear(rest,count-result.length,rng,false,book,run.reprise));
 }
+// Only the replaceable final slot changes when a star is chosen.
+export function rewardExtras(run,item,stars=starLoot(run)){
+  const all=bonusLoot(run,item);
+  const fixed=stars.length&&lateReward(run)?bonusLoot(run,item,stars[0]):all;
+  return {fixed,fallback:all[fixed.length]};
+}
 export function advanceRoom(run,item,star=null) {
   if(run.phase!=='reward')return false;
   const options=loot(run);
@@ -295,6 +301,19 @@ export function readExpedition(raw) {
   run.lucky=run.phase==='reward'&&!!run.relics.sand&&r.lucky===true;
   if(run.phase==='reward'){
     const seen=encounter(run);
+    // Old cleared chambers used one seeded star per region. A pending choice
+    // stays valid on repeated loads, without rerolling any future encounter.
+    if(gearVersion===1&&mayHaveBird(currentRoom(run))){
+      const area=chambers.filter(room=>room.tower===currentRoom(run).tower);
+      const roll=random(run.seed^Math.imul(area[0].index,0x165667b1))();
+      seen.stars||=currentRoom(run)===area[Math.floor(area.length*roll)];
+      // Before the catalogue change a lure could raise the bird chance to 30%.
+      // The retired relic itself is no longer present after the first load.
+      if(!seen.bird&&r.bird===true&&(r.relics?.lure===1||r.legacyLure===true)&&
+        random(run.seed^Math.imul(1+run.position,0x27d4eb2f))()<.3){
+        run.legacyLure=true;seen.bird=true;
+      }
+    }
     run.stars=seen.stars&&r.stars===true;run.bird=seen.bird&&r.bird===true;
   }
   run.newJob=(run.phase==='reward'||run.phase==='won')&&currentRoom(run).guardian&&r.newJob!==false&&mastery===reached;

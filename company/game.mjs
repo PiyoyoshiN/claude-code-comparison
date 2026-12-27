@@ -22,7 +22,7 @@ import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
-  loot,advanceRoom,readExpedition,retryPosition,bonusLoot,starLoot,lateReward} from './campaign.mjs';
+  loot,advanceRoom,readExpedition,retryPosition,rewardExtras,starLoot,lateReward} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
@@ -36,10 +36,10 @@ try{
   if(!debug){
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     saved=readExpedition(data);
-    if(saved){
+    if(data?.version===1){
       earned=earnedTitles(data.titles,saved);
       if(earned.includes(data.equipped))equipped=data.equipped;
-      if(saved.phase==='battle'&&Array.isArray(data.pending))awarded=earned.filter(id=>data.pending.includes(id));
+      if(saved?.phase==='battle'&&Array.isArray(data.pending))awarded=earned.filter(id=>data.pending.includes(id));
     }
   }
   sound=localStorage.getItem(soundKey)!=='off';
@@ -89,12 +89,18 @@ const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
 const active=()=>battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
 function persist(equipOnly=false){
-  if(debug||!saved)return;
+  if(debug||(!saved&&!equipOnly))return;
   try{
-    // A second tab may have advanced the expedition since this book opened.
-    const data=equipOnly?JSON.parse(localStorage.getItem(SAVE_KEY)):{version:1,run:saved};
+    // The expedition and the title book can be open in different tabs.
+    let latest;
+    try{latest=JSON.parse(localStorage.getItem(SAVE_KEY));}catch{/* Replace unreadable JSON at the next checkpoint. */}
+    const data=equipOnly?latest:{version:1,run:saved};
     if(data?.version!==1)return;
-    data.titles=equipOnly?earnedTitles(data.titles,null,earned):earned;
+    if(latest?.version===1){
+      earned=earnedTitles(latest.titles,null,earned);
+      if(!equipOnly&&Object.hasOwn(latest,'equipped'))equipped=earned.includes(latest.equipped)?latest.equipped:'';
+    }
+    data.titles=earned;
     data.equipped=equipped;
     if(!equipOnly&&saved.phase==='battle'&&awarded.length)data.pending=awarded;
     localStorage.setItem(SAVE_KEY,JSON.stringify(data));el('storage-note').hidden=true;
@@ -386,16 +392,12 @@ function announceTitles(){
   if(unlock)audio.cue('unlock','pick');
   audio.cue(earned.length===titles.length?'complete':'title','bell',false,unlock?.4:0);
 }
-function rewardExtras(item,stars){
-  const all=bonusLoot(run,item);
-  const fixed=stars.length?bonusLoot(run,item,stars[0]):all;
-  return {fixed,fallback:all[fixed.length]};
-}
 function selectStar(item){
   const options=starLoot(run);
-  const {fallback}=rewardExtras(item,options);
+  const {fixed,fallback}=rewardExtras(run,item,options);
+  const guaranteed=item==='rest'?[]:[item,...fixed];
   show('stars',heading('星降りの間','星の遺物をひとつ')+
-    '<div class="choices relic-choices">'+options.map(id=>rewardCard(run.relics,id,[],null,catalog(run))).join('')+'</div>'+
+    '<div class="choices relic-choices">'+options.map(id=>rewardCard(run.relics,id,[],null,catalog(run),guaranteed)).join('')+'</div>'+
     actions(btn('back','選び直す','plain-action')+btn('leave-star',fallback?'星を見送る　／　'+bonusLabel(run.relics,fallback,catalog(run)):'星の遺物を見送る')));
   panel.dataset.reward=item;
 }
@@ -425,7 +427,7 @@ function showResult(){
   }else if(run.phase==='reward'){
     const room=currentRoom(run),next=ROOMS[run.position+1],options=loot(run),stars=starLoot(run);
     const choices=options.map(id=>{
-      const {fixed,fallback}=rewardExtras(id,stars);
+      const {fixed,fallback}=rewardExtras(run,id,stars);
       return rewardCard(run.relics,id,fixed,fallback,catalog(run));
     }).join('')||btn('rest','次の部屋へ','gold-action');
     const skip=run.relics.bank&&options.length?btn('skip','報酬を見送る　全能力＋12%（累計＋'+(run.skips+1)*12+'%）'):'';

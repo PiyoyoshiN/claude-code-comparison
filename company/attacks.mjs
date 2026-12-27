@@ -1,3 +1,5 @@
+import {suspended} from './lord.mjs';
+
 // Distances in floor pixels. The renderer reads the same shapes as the simulation.
 export const ATTACKS={
   blade:    {speed:4.9,radius:6, melee:heavy=>({kind:'fan',reach:heavy?34:27,arc:heavy?1.32:1.08})},
@@ -56,6 +58,8 @@ function hitAlly(b,p,ally,damage,touched){
 }
 
 export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,second=false){
+  // A same-frame follow-up from another actor cannot cross a phase gate.
+  if(suspended(b.lord))return;
   const {x,y,angle,role}=pose,shape=ATTACKS[role].melee?.(heavy);
   const actor=echo?b.echoes[pose.slot]?.actor:b.player,area=stats.area??1,skill=!!pose.skillStrike;
   if(shape){
@@ -96,6 +100,7 @@ export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,
     touched.add(e.id);
     b.strike(e,damage,echo,angle,heavy,role,{actor,kind:skill?'skill':'normal'});
   }
+  if(suspended(b.lord))return;
   const range=stats.reach*(echo?stats.echoReach:1)*(heavy?1.24+(relics.dial?.20:0):1);
   for(const offset of heavy&&stats.split?[-.32,0,.32]:[0]){
     b.waves.push({x,y,angle:angle+offset,role,heavy,damage,echo,touched,range,actor,skill,area,pierce,distance:0,dead:false});

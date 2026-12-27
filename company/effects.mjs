@@ -145,7 +145,8 @@ export class GearEffects {
     if(target(e)){
       // Replay the resolved hit once, without re-rolling crits or starting
       // a second chain of relic triggers. A phase change clears the queue.
-      if(b.run.reprise)this.pending.push({e,actor:p,kind:'reprise',damage,due:this.time+seconds(.2)});
+      if(b.run.reprise)this.pending.push({e,actor:p,kind:'reprise',damage,due:this.time+seconds(.2),
+        pierceGuard:kind==='normal'&&!!r.ruthless});
       if(kind==='skill')this.markEnemy(e,p);
       if(r.breach)e.breachedUntil=this.time+3*HZ;
       if(r.slow&&this.rng()<.15)e.slowUntil=this.time+3*HZ;
@@ -167,8 +168,8 @@ export class GearEffects {
   maybeStun(e){
     if(target(e)&&this.rng()<.2)e.stunned=Math.max(e.stunned,HZ);
   }
-  extra(e,p,amount,origin){
-    if(target(e))this.b.strike(e,amount,p!==this.b.player,angleTo(origin,e),false,p.role,source(p,'extra'));
+  extra(e,p,amount,origin,pierceGuard=false){
+    if(target(e))this.b.strike(e,amount,p!==this.b.player,angleTo(origin,e),false,p.role,{actor:p,kind:'extra',pierceGuard});
   }
   blast(p,center,radius,damage,sound=false,push=false){
     const b=this.b;
@@ -328,7 +329,7 @@ export class GearEffects {
       if(!target(f.e))return false;
       if(f.due>this.time)return true;
       if(f.kind==='reprise'){
-        this.extra(f.e,f.actor,f.damage,f.actor);
+        this.extra(f.e,f.actor,f.damage,f.actor,f.pierceGuard);
         if(!suspended(b.lord))b.effect('critSpark',f.e.x,f.e.y-9,9,{echo:true,radius:9});
         return false;
       }

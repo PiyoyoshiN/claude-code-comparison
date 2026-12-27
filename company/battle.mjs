@@ -2,7 +2,7 @@ import {GearEffects} from './effects.mjs';
 import {PLAYER_RADIUS} from '../content/arenas.mjs';
 import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
-import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
+import {angleTo,dist,FRAME,HZ,W,H} from '../content/math.mjs';
 import {crosscut} from '../mechanics/crosscut.mjs';
 import {fieldCompany,lifeStats,ROLES,encounter,dodgeLevel,companyFoes} from './campaign.mjs';
 import {castSkill} from './skills.mjs';
@@ -97,7 +97,7 @@ export class CompanyBattle extends Battle {
   }
   strike(e,damage,echo,angle,heavy,role,hit){
     if(!e.alive||suspended(this.lord)||e===this.lord&&!this.player.hp)return;
-    const pierceGuard=hit?.kind==='normal'&&hit.actor?.gear.ruthless;
+    const pierceGuard=hit?.pierceGuard||(hit?.kind==='normal'&&hit.actor?.gear.ruthless);
     if(!pierceGuard&&this.guarded(e,angle))return super.strike(e,damage,echo,angle,heavy,role);
     // Bare strikes are used for crosscuts and the lord's scripted counter.
     hit??={actor:echo?this.echoes.find(g=>g.pose)?.actor:this.player,kind:'shock'};
@@ -318,6 +318,14 @@ export class CompanyBattle extends Battle {
     if(role!=='conductor')actor.artAttackAngle=actor.angle;
     this.event('skill',{role,echo});return true;
   }
+  move(actor,vx,vy,radius){
+    // Fast keepers can cross a pillar's centre in one tick. Check the path at
+    // the same spacing as a dash, without looping over an unbounded stat.
+    const distance=Math.hypot(vx,vy)/HZ;
+    if(!actor.gear||!this.plan.props.length||distance<=5)return super.move(actor,vx,vy,radius);
+    const path=Math.min(distance,W+H),steps=Math.ceil(path/5),scale=path/distance/steps;
+    for(let i=0;i<steps;i++)super.move(actor,vx*scale,vy*scale,radius);
+  }
   moveAlly(ghost,goal) {
     const p=ghost.actor,obstacle=firstPillar(p,goal,this.plan.props);
     let waypoint=goal;
@@ -358,7 +366,7 @@ export class CompanyBattle extends Battle {
       const lunge=foe?.mode==='tell'&&foe.timer<=2+level&&(foe===this.lord?
         !foe.stunned&&inDanger(foe,p):dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65);
       if(!danger&&!lunge)return false;
-      if(p.role==='ward'&&!p.skillCd){this.useSkill(p,s,true);return false;}
+      if(p.role==='ward'&&!p.skillCd&&this.useSkill(p,s,true))return false;
       let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);
       if(this.blocked(p.x+23*Math.cos(a),p.y+23*Math.sin(a),5))a+=Math.PI;
       p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd+6*(5-level);p.inv=Math.max(p.inv,12);

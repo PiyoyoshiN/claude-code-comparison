@@ -5,6 +5,23 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const record=()=>evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))');
   const stored=async()=>(await record())?.run;
   const tap=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
+  const pressAt=async(sel,touch=false)=>{
+    const point=await evaluate(`(()=>{
+      const el=document.querySelector(${JSON.stringify(sel)});
+      el.scrollIntoView({block:'center',behavior:'instant'});
+      const r=el.getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`);
+    if(touch){
+      await rpc('Emulation.setTouchEmulationEnabled',{enabled:true});
+      try{
+        await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      }finally{await rpc('Emulation.setTouchEmulationEnabled',{enabled:false});}
+    }else for(const type of ['mousePressed','mouseReleased']){
+      await rpc('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+    }
+  };
   const afterEntry=async work=>{
     await work;
     await until("!document.querySelector('#field[aria-busy]')",20000);
@@ -19,7 +36,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(beforeStart)await beforeStart();
     await depart();
   };
-  const {expedition,recordLife,lifeStats}=await import('../company/campaign.mjs');
+  const {expedition,recordLife,lifeStats,loot,rewardExtras}=await import('../company/campaign.mjs');
   const {titles}=await import('../company/honours.mjs');
   const echoName=titles.find(t=>t.id==='echo').name;
   const {withCompanions,rehearseCompany}=await import('./company-inputs.mjs');
@@ -558,13 +575,16 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
   await snap('late-mobile');
-  await chooseItem();
+  const primary=loot(chamber)[0],{fixed,fallback}=rewardExtras(chamber,primary);
+  await pressAt('[data-item]',true);
+  await until("document.querySelector('[data-action=leave-star]')!==null");
   await snap('late-star-mobile');
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   assert.match(await value('panel'),/星を見送る　／　/);
   const starChoice=await evaluate("document.querySelector('[data-item]').dataset.item");
   await chooseItem();
   const picked=await stored();
+  assert.deepEqual(Object.keys(picked.relics).sort(),['bounty',primary,...fixed,starChoice].sort());
   assert.equal(picked.relics[starChoice],1);
   assert.equal(Object.values(picked.relics).reduce((s,n)=>s+n,0),5);
   await setSave(chamber);await chooseItem();await afterEntry(action('leave-star'));
@@ -573,6 +593,23 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(!(await record()).titles.includes('star'));
   assert.equal(Object.values(skipped.relics).reduce((s,n)=>s+n,0),5);
   assert.equal(skipped.relics[starChoice],undefined);
+  assert.deepEqual(Object.keys(skipped.relics).sort(),['bounty',primary,...fixed,fallback].sort());
+
+  // The book survives an invalid run. A checkpoint also respects a more
+  // recent title change made from a second tab.
+  await evaluate(`localStorage.setItem('${key}',JSON.stringify({version:1,run:null,titles:['rescue','invalid'],equipped:'rescue'}))`);
+  await rpc('Page.reload');await until(isReady);
+  assert.ok((await value('worn-title')).includes(titles.find(t=>t.id==='rescue').name));
+  await setSave({...expedition(101,'blade',5,28),phase:'reward'});
+  await evaluate(`(()=>{
+    const data=JSON.parse(localStorage.getItem('${key}'));
+    data.titles=['rescue','invalid'];data.equipped='rescue';
+    localStorage.setItem('${key}',JSON.stringify(data));
+  })()`);
+  await chooseItem();
+  const merged=await record();
+  assert.equal(merged.run.position,29);assert.equal(merged.equipped,'rescue');
+  assert.ok(merged.titles.includes('rescue')&&merged.titles.includes('tower')&&!merged.titles.includes('invalid'));
 
   await setSave({...chamber,relics:{bank:1}});
   await afterEntry(action('skip'));
@@ -751,7 +788,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.deepEqual(saved.titles,collected);
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('button[data-title][aria-pressed=true]'),b=>b.dataset.title)"),id?[id]:[]);
   };
-  await tap('button[data-title=echo]');await checkTitle('echo');
+  await pressAt('button[data-title=echo]');await checkTitle('echo');
   await tap('button[data-title=reply]');await checkTitle('reply');
   await tap('button[data-title=reply]');await checkTitle('');
   await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
@@ -764,6 +801,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok((await value('worn-title')).includes(echoName));
   await snap('company-worn');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await snap('home-mobile');
   await click('journal');await action('honours');await checkTitle('echo');
   for(const chapter of chapters){
     await tap('button[data-chapter='+chapter+']');

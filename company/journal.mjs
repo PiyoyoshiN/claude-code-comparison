@@ -33,13 +33,15 @@ const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase
 const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
 export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
 
-export function gearPreview(owned,id,book=gear){
-  const {family,series:key}=book[id],count=companySets(owned,book)[family];
+export function gearPreview(owned,id,book=gear,extra=[]){
+  const {family}=book[id],count=companySets(owned,book)[family];
   if(count===undefined)return FAMILIES[family]+'の遺物';
   if(count>=3)return FAMILIES[family]+'の揃い発動中';
-  const held=key?stack(owned,key).count:owned[id];
-  if(count===2&&!held)return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
-  return FAMILIES[family]+'の揃い　'+(count+(held?0:1))+' / 3種';
+  const projected={...owned,[id]:1};
+  for(const key of extra)projected[key]=1;
+  const after=companySets(projected,book)[family];
+  if(after>=3)return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
+  return FAMILIES[family]+'の揃い　'+after+' / 3種';
 }
 export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
 function progressFor(owned,id,book){
@@ -63,14 +65,14 @@ export function bonusLabel(owned,id,book=gear){
 function extraItem(owned,id,book){
   return '<span>'+badge(book[id].tier)+bonusLabel(owned,id,book)+'</span>';
 }
-export function rewardCard(owned,id,extra,fallback,book=gear){
+export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
   const {tier,name,desc,icon}=book[id];
   return '<button class="choice-btn" data-item="'+id+'" data-tier="'+tier+'">'+
     '<div class="reward-art">'+relicIcon(icon)+'</div><span class="reward-body">'+
     '<span class="reward-meta">'+badge(tier)+'<em>'+progressFor(owned,id,book)+'</em></span>'+
     '<strong class="'+(name?'named':'plain')+'">'+label(id,book)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
-    '<small class="set-info">'+gearPreview(owned,id,book)+'</small>'+
+    '<small class="set-info">'+gearPreview(owned,id,book,guaranteed)+'</small>'+
     (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(key=>extraItem(owned,key,book)).join('')+'</small>':'')+
     (fallback?'<small class="bonus-loot star-alternative">星を見送る場合'+extraItem(owned,fallback,book)+'</small>':'')+
     '</span></button>';

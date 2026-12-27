@@ -185,6 +185,9 @@ function strikeMarks(b,e){
   const hp=b.player.hp;
   for(const actor of b.party()){
     if(inDanger(e,actor))b.damageActor(actor,heavy?3:2,e);
+    // Retaliation or an echo explosion can end the phase inside damageActor.
+    // The old cast must not start another beat or overwrite the transition.
+    if(suspended(e))return;
   }
   if(e.evaded&&hp>0&&b.player.hp===hp){
     // A last-moment dash through a mark returns stolen time to the company.
