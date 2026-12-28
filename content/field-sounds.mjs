@@ -17,6 +17,9 @@ export const fieldClips={
   critical:{label:'会心の一撃',group:3,gain:.22,gap:115},
   whiff:{label:'空振り',group:3,gear:'gambit',gain:.16,gap:160},
   'last-heart':{label:'食いしばり',group:3,gear:'survive',gain:.34,gap:550,alert:true},
+  'gear-drop':{label:'大歯車の落下',group:'guardian',tower:'forge',gain:.33,gap:300,alert:true},
+  'tide-surge':{label:'満ち潮の波',group:'guardian',tower:'tide',gain:.46,gap:450,alert:true},
+  'tell-clock':{label:'満ち潮の巫女・静止',group:'guardian',tower:'tide',gain:.73,gap:1000,alert:true},
   'ice-lock':{label:'入室時の時間停止',group:3,gain:.23,gap:850,wait:450}
 };
 // Previously recorded skills, enemy warnings and progression cues live
@@ -34,7 +37,8 @@ export function visitSounds(battle){
   if(encounter.bird)names.push('bird-in','bird-out');
   if(perks.freezeTicks)names.push('ice-lock');
   for(const [name,clip] of Object.entries(fieldClips)){
-    if((clip.group===1&&room.guardian&&room.tower==='sky')||(clip.gear&&perks.team[clip.gear]))names.push(name);
+    const here=room.guardian&&(clip.tower===room.tower||clip.group===1&&room.tower==='sky');
+    if(here||clip.gear&&perks.team[clip.gear])names.push(name);
   }
   return names;
 }

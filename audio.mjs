@@ -2,9 +2,8 @@ import {album} from './content/soundtrack.mjs';
 import {CombatSounds} from './combat-sound.mjs';
 const soundtrack = {
   battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
-  boss: {path:'./assets/afterbell-boss.mp3', start:8.46, loopStart:8.46, loopEnd:42.442, gain:.29},
 };
-for(const song of album)soundtrack[song.cue]={path:'./assets/score-'+song.cue+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
+for(const song of album)soundtrack[song.cue]={path:'./assets/'+(song.file??'score-'+song.cue)+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
 // Open on the first full-orchestra downbeat and loop before the coda.
 Object.assign(soundtrack.eclipse,{start:15.35,loopStart:15.35,loopEnd:178.114});
 

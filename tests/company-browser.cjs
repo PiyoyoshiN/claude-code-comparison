@@ -161,7 +161,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await watchEffects();
     await tap('[data-listen=bird-in]');await until("playedEffects.includes('bird-in')");
     await tap('[data-listen=star-pick]');await until("playedEffects.includes('star-pick')");
-    await tap('[data-music]');await until("audioStarts.some(s=>s.end>119)");
+    await tap('[data-music]');await until("audioStarts.some(s=>Math.abs(s.end-105.76)<.2)");
     await tap('[data-audible]');assert.equal(await evaluate("document.querySelector('[data-music]').getAttribute('aria-pressed')"),'false');
     await tap('[data-listen=critical]');assert.ok(!await evaluate("playedEffects.includes('critical')"));
     await tap('[data-audible]');
@@ -178,7 +178,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       for(const name of await evaluate("Array.from(document.querySelectorAll('[data-listen]'),b=>b.dataset.listen)"))listed.add(name);
       assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
     }
-    assert.equal(listed.size,61);
+    assert.equal(listed.size,64);
   }
   if(!interfaceOnly){
     await tap('[data-listen=unlock]');await until("playedEffects.includes('company')");
@@ -712,7 +712,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     ['release','第二形態','永劫の囚人','時の解放']
   ]){
     await playUntil(finale.shots[shot]);
-    assert.equal(await value('boss-phase'),phase);
+    assert.equal(await evaluate("document.querySelector('#boss').dataset.form"),phase==='第一形態'?'1':'2');
+    assert.equal(await evaluate("document.querySelector('#boss-phase')!==null"),false);
     assert.equal(await value('boss-name'),name);
     assert.ok(await evaluate("!document.querySelector('#lord-hp,#lord-move,#lord-hint,#lord-cast')&&document.getElementById('control-meter').hidden"));
     if(shot==='duel'){
@@ -847,7 +848,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
         return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
       }));
     })()`);
-    assert.equal(new Set(stats.map(([name])=>name)).size,61);
+    assert.equal(new Set(stats.map(([name])=>name)).size,64);
     assert.ok(stats.every(([,seconds,audible])=>seconds>.16&&seconds<10&&audible));
     await click('debug-listen');await until("playedEffects.includes('hit')");
   }
@@ -863,7 +864,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok((await value('room-name')).includes('祭壇'));
   assert.equal(await value('skill-name'),'流星三連');assert.equal(await value('allies'),'1 / 1人');
   assert.equal(await evaluate("document.querySelector('#boss .meter i').style.transform"),'scaleX(0.5)');
-  assert.equal(await value('signal'),'番人の攻撃が変わった');
+  assert.doesNotMatch(await value('signal'),/番人の攻撃が変わった/);
   if(!interfaceOnly)await until("playedEffects.includes('phase-tide')");
   const boundaryDraws=()=>evaluate("window.floorStrokes");
   await evaluate(`window.floorStrokes=0;const stroke=CanvasRenderingContext2D.prototype.stroke;
@@ -922,7 +923,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(sky){
       assert.equal(await value('boss-name'),'天球儀の観測者');
       if(!interfaceOnly){
-        await until("audioStarts.some(s=>Math.abs(s.duration-119.52)<.2&&s.end>119)");
+        await until("audioStarts.some(s=>Math.abs(s.duration-105.76)<.2&&s.end>105)");
         assert.ok(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/score-observer.mp3'))"));
       }
     }else assert.ok(await evaluate("!!document.querySelector('.star-chamber')"));
@@ -949,6 +950,59 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await click('pause');await action('sounds');await action('back');
     assert.equal(await value('dialog-heading'),'一時停止');await action('home');
     assert.deepEqual(await stored(),checkpoint);
+  }
+  // Start each fight through the saved expedition. Check the actual music
+  // source (not just the download), plus the first full attack cycle.
+  if(!interfaceOnly)for(const [position,title,file,duration,atlas] of [
+    [4,'零時の番鐘','afterbell-boss',89.6],
+    [10,'大歯車の番人','score-warden',98.4,'forge'],
+    [16,'天球儀の観測者','score-observer',105.76,'sky'],
+    [22,'満ち潮の巫女','score-priestess',104.8,'tide']
+  ]){
+    const run=expedition(35,'blade',5,position);
+    run.relics.heart=30;run.hp=lifeStats(run).hp;
+    await setSave(run,async()=>{
+      await watchEffects();
+      await evaluate(`(()=>{
+        window.specialFrames=0;
+        const draw=CanvasRenderingContext2D.prototype.drawImage;
+        CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+          if(this.canvas.id==='arena'&&image.src?.endsWith('/impact-${atlas}.png'))specialFrames++;
+          return draw.call(this,image,...args);
+        };
+      })()`);
+    });
+    await until(`audioStarts.some(a=>Math.abs(a.duration-${duration})<.1&&a.end>85)`,20000);
+    assert.ok(await evaluate(`performance.getEntriesByType('resource').some(r=>r.name.endsWith('/${file}.mp3'))`));
+    await advance(4);
+    assert.equal(await value('boss-name'),title);
+    assert.ok(await evaluate("!document.querySelector('#boss-phase')"));
+    if(!atlas)continue;
+    await until(`performance.getEntriesByType('resource').some(r=>r.name.endsWith('/impact-${atlas}.png'))`);
+    const effect={forge:'gear-drop',sky:'observer-ray',tide:'tide-surge'}[atlas];
+    await until(`performance.getEntriesByType('resource').some(r=>r.name.endsWith('/${effect}.wav'))`);
+    if(position===22)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await advance(90);await snap('guardian-'+atlas+'-tell');
+    await advance(128);await snap('guardian-'+atlas+'-cast');
+    assert.ok(await evaluate('specialFrames>0'),atlas);
+    assert.ok(await evaluate(`playedEffects.includes('${effect}')`),effect);
+    if(position===22){
+      // Yield between frames so async sound scheduling sees the same clock as gameplay.
+      for(let step=0;step<25;step++)await advance(5);
+      await until("playedEffects.includes('tell-clock')&&audioStarts.some(a=>Math.abs(a.duration-1.4)<.001)");
+      await snap('guardian-clock-mobile');
+      await advance(75);await snap('guardian-locked-mobile');
+      await click('pause');await advance(300);
+      assert.equal(await value('dialog-heading'),'一時停止');
+      await action('back');await click('touch-dash');await advance(3);
+      assert.doesNotMatch(await value('dash-time'),/秒/);
+      await advance(225);await click('touch-dash');await advance(4);
+      assert.match(await value('dash-time'),/秒/);
+      assert.equal(await evaluate("playedEffects.filter(n=>n==='tell-clock').length"),1);
+      await click('pause');await action('home');
+      assert.equal((await stored()).position,22);
+      await rpc('Emulation.setDeviceMetricsOverride',desktop);
+    }
   }
   console.log('PASS inheritance: primary route, journal, titles, guide, hearts, cooldowns, resume, restart cancellation, animation, touch, unlocks, inheritance, party profiles, ending and debug shortcut.');
 };

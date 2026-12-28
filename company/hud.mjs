@@ -50,7 +50,6 @@ function renderLord(e){
   if(boss.dataset.form!==form){
     boss.dataset.form=form;
     el('boss-face').src=roleArt('lord-'+form);
-    text('boss-phase',e.form===2?'第二形態':'第一形態');
   }
 }
 
@@ -125,7 +124,6 @@ export function renderHud(battle){
       if(!words.hidden)text('lord-words',lastWords[chief.mode]);
       el('signal').parentElement.classList.toggle('above',p.y>200);
     }
-    else text('boss-phase',chief.enraged?'後半':'前半');
     const meter=el('boss').querySelector('.meter');
     meter.setAttribute('aria-valuenow',chief.hp);meter.setAttribute('aria-valuemax',chief.maxHp);
     meter.querySelector('i').style.transform='scaleX('+ratio(chief.hp,chief.maxHp)+')';

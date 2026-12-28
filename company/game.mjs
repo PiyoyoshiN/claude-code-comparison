@@ -126,8 +126,8 @@ function syncSound(){
 function sceneCue(){
   const r=currentRoom(run);
   if(battle.lord?.form===2)return 'eclipse';
-  if(r.guardian&&r.tower==='sky')return 'observer';
-  return r.rest?'post':r.guardian?(r.tower==='heart'?'lord':r.tower==='tower'?'boss':'warden'):towerById[r.tower].cue;
+  if(r.guardian)return {tower:'boss',forge:'warden',sky:'observer',tide:'priestess',heart:'lord'}[r.tower];
+  return r.rest?'post':towerById[r.tower].cue;
 }
 function prepareAudio(){
   const room=currentRoom(run);
@@ -652,7 +652,6 @@ function onEvent(e){
       tell(battle.lord.form===1?'「一秒だって、渡さない。」':'「止まれ。もう、進むな……！」',1450);
       audio.play('bell');return;
     }
-    tell('番人の攻撃が変わった');
     if(!audio.combat.phase())audio.play('bell');
     return;
   }
@@ -660,7 +659,7 @@ function onEvent(e){
 }
 let sacrificeSlot=null;
 function chooseSacrifice(){
-  if(!active()||!run.relics.sacrifice||suspended(battle.lord))return;
+  if(!active()||battle.player.stillTicks||!run.relics.sacrifice||suspended(battle.lord))return;
   const choices=battle.echoes.filter(g=>g.pose).map(g=>
     '<button class="glass-action" data-sacrifice="'+g.i+'">'+roleName(g.build)+'　HP '+Number(g.actor.hp.toFixed(2))+'</button>');
   if(choices.length)show('sacrifice',heading('この部屋で離脱させる仲間を選択','犠牲の鐘')+

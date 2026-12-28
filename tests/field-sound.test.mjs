@@ -31,7 +31,7 @@ test('each recording has headroom, a distinct transient, trimmed leader and quie
     assert.ok(pcm.slice(-24).every(x=>Math.abs(x)<1000),name);
     heads.add(file.toString('hex',44,1244));
   }
-  assert.equal(heads.size,16);
+  assert.equal(heads.size,19);
 });
 test('preload follows the room and all deployed gear, leaving rests and final guardian alone',()=>{
   const r=expedition(51,'blade',0);
@@ -40,6 +40,10 @@ test('preload follows the room and all deployed gear, leaving rests and final gu
   assert.deepEqual(visitSounds(b),['critical','tenfold']);
   const rare=visitSounds(new CompanyBattle(expedition(35,'archer',5,1)));
   assert.ok(['star-room','bird-in','bird-out','star-pick'].every(k=>rare.includes(k)));
+  for(const [position,expected] of [[10,['gear-drop']],[16,[]],[22,['tide-surge','tell-clock']]]){
+    const clips=visitSounds(new CompanyBattle(expedition(35,'archer',5,position)));
+    assert.deepEqual(clips.filter(name=>fieldClips[name].group==='guardian'),expected);
+  }
   const sky=visitSounds(new CompanyBattle(expedition(35,'archer',5,16)));
   assert.ok(['memory-aim','memory-ray','memory-fall','observer-ray'].every(k=>sky.includes(k)));
   for(const room of [ROOMS.find(r=>r.rest),ROOMS.at(-1)]){

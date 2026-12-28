@@ -9,7 +9,8 @@ const sections=[
   ['戦闘',[
     ['攻撃・防御',['hit','hit-alt','heavy-hit','echo-hit','guard','ward-hit','hurt','kill','dash','projectile']],
     ['共闘・遺物',['crosscut','ally-down','ally-return','relic']],
-    ['番人の予告',['tell-tower','tell-forge','tell-sky','tell-tide']],
+    ['番人の予告',['tell-tower','tell-forge','tell-sky','tell-tide','tell-clock']],
+    ['番人の攻撃',['gear-drop','tide-surge']],
     ['番人の後半・撃破',['phase-tower','phase-forge','phase-sky','phase-tide','guardian-fall']]
   ]],
   ['遠征',[

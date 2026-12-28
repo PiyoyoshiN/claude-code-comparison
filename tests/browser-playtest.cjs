@@ -24,7 +24,7 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
   if(!interfaceOnly){
     const tracks=await evaluate(`(async()=>{
       const {album}=await import('./content/soundtrack.mjs');
-      const paths=['afterbell-battle','afterbell-boss',...album.map(s=>'score-'+s.cue)];
+      const paths=['afterbell-battle',...album.map(s=>s.file??'score-'+s.cue)];
       const decoder=new OfflineAudioContext(1,500,16000),results=[];
       for(const path of paths){
         const response=await fetch('./assets/'+path+'.mp3');if(!response.ok)throw Error(path+' '+response.status);
@@ -34,6 +34,6 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
       }
       return results;
     })()`);
-    assert.equal(tracks.length,12);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
+    assert.equal(tracks.length,13);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
   }
 };

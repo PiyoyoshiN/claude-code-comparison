@@ -28,6 +28,7 @@ export function castSkill(b,actor,stats,echo,origin=actor) {
   }else if(role==='conductor'){
     let companions=0;
     for(const member of b.party()){
+      if(member.stillTicks)continue;
       const target=b.closestEnemy(member);
       const companion=member===b.player?null:b.echoes[member.slot];
       if(companion)companions++;

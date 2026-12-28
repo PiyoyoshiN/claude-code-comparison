@@ -6,6 +6,7 @@ import {ROLES} from './company/roles.mjs';
 import {drawCrewSprite,drawGuardianSprite} from './company/sprites.mjs';
 import {drawStarBeam,drawStarBurst,drawVisitor} from './company/star-art.mjs';
 import {drawAttack,drawWave} from './company/attack-art.mjs';
+import {drawGearBolt,guardianFloor,guardianFront,prepareGuardianArt} from './company/guardian-art.mjs';
 import {drawClock} from './company/clock.mjs';
 import {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES} from './content/field-guide.mjs';
 import {consumeTicks} from './mechanics/eater.mjs';
@@ -484,6 +485,7 @@ export class Renderer {
     return backdrop(this.rooms,roomKey(arena,tower));
   }
   async prepareBattle(b,images){
+    if(b.guardian)prepareGuardianArt(b.room.tower);
     const required=[...images,this.prepareRoom(b.plan.arena,b.run.tower)];
     const useFoes=b.enemies.some(e=>!e.major&&FIELD_GUIDE[e.kind]);
     if(useFoes)required.push(foeImage());
@@ -604,6 +606,7 @@ export class Renderer {
     if(b.resonance.charge>0&&!b.resonance.used){
       const [a,z]=b.plan.plates;line(c,a.x,a.y,z.x,z.y,'#abf3d07d',1);
     }
+    guardianFloor(c,b,this.reduced);
     for(const f of b.effects)if(f.type==='clock')drawClock(c,f,b.enemies,this.reduced);
     for(const e of b.enemies) {
       if(!e.alive || t<e.at)continue;
@@ -611,7 +614,7 @@ export class Renderer {
         const p=clamp((t-e.at)/35,0,1);
         oval(c,e.x,e.y,4+8*p,2+4*p,'#dd8268',false,1.2);
         oval(c,e.x,e.y,14-6*p,7-3*p,'#f7be856b');diamond(c,e.x,e.y-5,1+2*p,danger);
-      }else if(e.mode==='tell'&&e!==b.lord)warning(c,e,t);
+      }else if(e.mode==='tell'&&!e.technique&&e!==b.lord)warning(c,e,t);
     }
     const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
     for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e===b.lord?0:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
@@ -650,11 +653,13 @@ export class Renderer {
       crescent(c,x-Math.cos(a)*4,y-Math.sin(a)*4,a,w.heavy?8:5.5,1.22,2.2,col);
     }
     for(const q of b.bolts){
+      if(q.source?.attack==='gears'){drawGearBolt(c,q,t,this.reduced);continue;}
       const x=q.x,y=q.y-4;
       line(c,x-Math.cos(q.angle)*6,y-Math.sin(q.angle)*6,x,y,'#e7554866',2.4);
       diamond(c,x,y,q.size+1,danger);diamond(c,x,y,q.size*.5,'#fff2b3');
     }
-    for(const f of b.effects)if(f.type!=='clock')effects(c,f,this.reduced,b.lord&&f.echo?.36:1);
+    guardianFront(c,b,this.reduced);
+    for(const f of b.effects)if(f.type!=='clock'&&f.type!=='guardianImpact')effects(c,f,this.reduced,b.lord&&f.echo?.36:1);
     c.restore();
     if(!rew)this.edgeMarkers(b);
     if(b.hitFlash>0 && !rew){c.fillStyle='rgba(173,53,45,'+(b.hitFlash/13*(this.reduced?.08:.16))+')';c.fillRect(0,0,W,H);}

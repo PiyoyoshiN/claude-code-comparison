@@ -52,7 +52,7 @@ export function drawGuardianSprite(c,e,t,reduced){
   if(i<0||!atlas?.naturalWidth)return false;
   let pose=0;
   if(e.mode==='tell')pose=1;
-  else if(e.mode==='lunge'||(e.mode==='recover'&&e.timer>=e.recover-6))pose=2;
+  else if(e.mode==='channel'||e.mode==='lunge'||(e.mode==='recover'&&e.timer>=e.recover-6))pose=2;
   else if(e.mode==='recover')pose=3;
   c.save();c.fillStyle='#02080baa';c.beginPath();
   c.ellipse(e.x,e.y+1,e.r+3,e.r*.32,0,0,2*Math.PI);c.fill();c.restore();

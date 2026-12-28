@@ -38,7 +38,9 @@ test('healing does not restore a flawless clear in either ordinary rooms or the 
   for(const [number,id] of [[1,'untouched'],[23,'still']]){
     assert.ok(finish(room(number)).includes(id));
     const b=room(number);
-    b.player.inv=0;b.damageActor(b.player,1,b.enemies[0]);b.perks.heal(b.player,1);
+    b.player.inv=0;b.damageActor(b.player,1,b.enemies[0]);
+    assert.equal(b.player.maxHp-b.player.hp,number===23?2:1);
+    b.perks.heal(b.player,b.player.maxHp);
     assert.equal(b.player.hp,b.player.maxHp);
     assert.ok(!finish(b).includes(id));
   }

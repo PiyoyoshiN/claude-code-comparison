@@ -30,6 +30,14 @@ export class CompanyAudio extends BelfryAudio {
     const {type,role}=event;
     if(type==='lord'||type==='reclaim')return this.lord.play(event);
     const mix=this.combat,pan=Number.isFinite(event.x)?Math.max(-.68,Math.min(.68,(event.x/W-.5)*1.55)):0;
+    if(type==='tideClock'){
+      mix.duck(1400);
+      if(!mix.field('tell-clock'))this.play('bell');
+      return;
+    }
+    if(type==='enemyShot'&&(event.attack==='surf'||event.attack==='drop')){
+      if(mix.field(event.attack==='surf'?'tide-surge':'gear-drop',{pan}))return;
+    }
     if(type==='fieldSound')return mix.field(event.name,{pan,echo:event.echo,owner:event.owner});
     if(type==='kill'&&event.kind==='memory'){
       mix.stopVoices(voice=>voice.owner===event.id);

@@ -1,3 +1,4 @@
+import {advanceGuardian,endGuardian,guardianPatterns,inTechnique,prepareTechnique,releaseTechnique,setupGuardian} from './guardians.mjs';
 import {GearEffects} from './effects.mjs';
 import {PLAYER_RADIUS} from '../content/arenas.mjs';
 import {Battle} from '../engine.mjs';
@@ -14,10 +15,6 @@ const targetable=e=>e.alive&&e.mode!=='portal';
 const inWard=(member,point)=>member.ward>0&&dist(member,point)<=ROLES.ward.range;
 export const LANTERN_RADIUS=22;
 const fightingDistance={blade:19,ward:25,chime:85,weaver:54,smith:20,archer:106,tide:44,conductor:68};
-const guardianPatterns={
-  boss:['rush','fan','ring'],axle:['rush','rush','ring'],observer:['beam','fan','beam'],
-  priestess:['spiral','bubble','ring']
-};
 function firstPillar(from,to,props) {
   const dx=to.x-from.x,dy=to.y-from.y,length=dx*dx+dy*dy;
   if(length<1)return null;
@@ -56,6 +53,7 @@ export class CompanyBattle extends Battle {
     this.recall={used:false,target:null,ticks:0,pulse:null};
     for(const e of this.enemies){
       if(e.kind==='lord'){this.lord=e;setupLord(this,e);}
+      else if(e.major)setupGuardian(this,e);
       if(e.kind==='goldwing')Object.assign(e,{wind:24,recover:41,near:108});
       if(e.kind==='memory')Object.assign(e,{wind:49,recover:63,near:182,at:e.id===1?0:55});
       if(e.kind==='shade')e.attacks=['rush','cleave'];
@@ -80,7 +78,9 @@ export class CompanyBattle extends Battle {
   tick(input){
     const e=this.lord;
     if(!suspended(e)||this.phase!=='active'){
+      const still=this.phase==='active'&&this.player.stillTicks;
       super.tick(input);
+      if(still&&this.player.stillTicks)this.player.stillTicks--;
       // Resolve the last solo frame (including fatal hits) before rejoining.
       if(e?.returnTicks>0&&this.phase==='active'&&!suspended(e)&&--e.returnTicks===0)returnEchoes(this);
       return;
@@ -110,6 +110,7 @@ export class CompanyBattle extends Battle {
       if(damage>=e.hp){breakLord(this,e,echo,angle);return;}
     }
     super.strike(e,damage,echo,angle,heavy,role,hit.critical,pierceGuard);
+    if(!e.alive&&e===this.guardian)endGuardian(this,e);
     if(!e.alive&&e.kind==='goldwing'){
       this.effect('starBurst',e.x,e.y-10,40);this.event('goldwing');
     }
@@ -126,6 +127,12 @@ export class CompanyBattle extends Battle {
     }
     const p=this.player,perks=this.perks;
     perks.step();
+    if(p.stillTicks){
+      // Continue damage grace and cooldowns, without movement, casts or inputs.
+      super.control({});
+      p.skillCd=Math.max(0,p.skillCd-1);p.ward=Math.max(0,p.ward-1);
+      return;
+    }
     if(Number.isInteger(input.sacrifice))perks.sacrifice(input.sacrifice);
     const speed=this.stats.speed;
     this.stats.speed=p.base.speed*perks.movement(p);
@@ -139,12 +146,13 @@ export class CompanyBattle extends Battle {
   }
   // In this campaign a shadow is a live combatant. Hostile shades and eaters
   // use their normal attack cycles instead of reading or erasing recordings.
-  specialEnemy() {return false;}
+  specialEnemy(e) {return e===this.guardian&&advanceGuardian(this,e);}
   guarded(e,angle) {
     return e.kind==='smith'&&e.mode==='hunt'&&Math.cos(angle-e.angle)<-.1;
   }
   beginTell(e,target){
     super.beginTell(e,target);
+    if(e===this.guardian)prepareTechnique(this,e,target);
     if(e.kind==='memory'){
       // Lock the endpoint when the tell starts. Moving the target cannot
       // steer the beam, and killing its caster cancels it.
@@ -155,6 +163,7 @@ export class CompanyBattle extends Battle {
     if(e.major)this.event('guardianTell',{tower:this.room.tower});
   }
   release(e){
+    if(e.technique)return releaseTechnique(this,e);
     if(e.attack!=='starlight')return super.release(e);
     const end=e.starEnd,dx=end.x-e.x,dy=end.y-e.y;
     e.mode='recover';e.timer=e.recover;
@@ -247,6 +256,7 @@ export class CompanyBattle extends Battle {
       this.effect('ward',actor.x,actor.y-9,10);this.wardHit(actor);return;
     }
     if(actor.inv)return;
+    if(this.guardian&&source?.kind===this.guardian.kind)damage*=2;
     this.takeHit(actor,this.perks.incoming(actor,damage,source),source);
   }
   takeHit(actor,damage,source,shared=false){
@@ -267,7 +277,7 @@ export class CompanyBattle extends Battle {
     this.recall.pulse={x:actor.x,y:actor.y,at:this.age};
   }
   get canRecall(){
-    return !this.recall.used&&!this.lord?.returnTicks&&!suspended(this.lord)&&this.player.hp>0;
+    return !this.player.stillTicks&&!this.recall.used&&!this.lord?.returnTicks&&!suspended(this.lord)&&this.player.hp>0;
   }
   tendLantern() {
     const recall=this.recall;
@@ -311,7 +321,7 @@ export class CompanyBattle extends Battle {
     return false;
   }
   useSkill(actor,stats,echo) {
-    if(actor.gear.double||actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
+    if(actor.stillTicks||actor.gear.double||actor.skillCd||actor.hp<=0||suspended(this.lord))return false;
     const role=actor.role;
     if(!castSkill(this,actor,stats,echo))return false;
     this.perks.onSkill(actor);actor.artAttackUntil=this.age+9;
@@ -363,11 +373,14 @@ export class CompanyBattle extends Battle {
         const ahead=dx*c+dy*sn;
         return !b.dead&&ahead>2&&ahead<8+4*level&&Math.abs(dy*c-dx*sn)<6+b.size;
       });
-      const lunge=foe?.mode==='tell'&&foe.timer<=2+level&&(foe===this.lord?
+      const g=this.guardian;
+      const area=g?.alive&&g.technique&&!g.stunned&&(g.mode==='channel'||g.timer<=2+level)&&inTechnique(g,p,2+level);
+      const lunge=foe?.mode==='tell'&&!foe.technique&&foe.timer<=2+level&&(foe===this.lord?
         !foe.stunned&&inDanger(foe,p):dist(p,foe)<39&&Math.cos(angleTo(foe,p)-foe.angle)>.65);
-      if(!danger&&!lunge)return false;
+      if(!danger&&!lunge&&!area)return false;
       if(p.role==='ward'&&!p.skillCd&&this.useSkill(p,s,true))return false;
-      let a=(danger?.angle??foe.angle)+Math.PI/2*(ghost.i%2===0?1:-1);
+      let a=(danger?.angle??foe?.angle??0)+Math.PI/2*(ghost.i%2===0?1:-1);
+      if(area&&g.attack==='surf')a=-Math.PI/2;
       if(this.blocked(p.x+23*Math.cos(a),p.y+23*Math.sin(a),5))a+=Math.PI;
       p.dashAngle=a;p.dashLeft=s.dashTime;p.dashCd=s.dashCd+6*(5-level);p.inv=Math.max(p.inv,12);
       this.perks.evade(p);

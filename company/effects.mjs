@@ -237,7 +237,7 @@ export class GearEffects {
   }
   sacrifice(slot){
     const b=this.b,g=b.echoes[slot];
-    if(!b.run.relics.sacrifice||!g?.pose||suspended(b.lord)||!b.player.hp)return false;
+    if(b.player.stillTicks||!b.run.relics.sacrifice||!g?.pose||suspended(b.lord)||!b.player.hp)return false;
     this.fallen(g,true);
     this.heal(b.player,b.player.maxHp*.3);
     for(const p of b.party())p.skillCd=0;
@@ -307,7 +307,7 @@ export class GearEffects {
     for(const p of b.party())this.stepActor(p);
     while(this.followups.length&&this.followups[0].due<=this.time){
       const {actor:p,pose,heavy,damage,echo,stats}=this.followups.shift();
-      if(!p.hp||(echo&&!b.echoes[p.slot].pose)||suspended(b.lord))continue;
+      if(!p.hp||p.stillTicks||(echo&&!b.echoes[p.slot].pose)||suspended(b.lord))continue;
       launchAttack(b,pose,echo,stats,p.gear,heavy,damage,false,true);
       p.artAttackUntil=b.age+9;p.artAttackAngle=pose.angle;
     }
