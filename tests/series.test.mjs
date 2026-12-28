@@ -76,7 +76,12 @@ test('mixed ranks add to level and power, but each stat still counts once toward
   r.relics={haste:2,hasteR:1};r.phase='reward';
   assert.ok(loot(r).includes('hasteSR'));
   assert.deepEqual(upgrade(r.relics,'hasteSR'),{count:3,total:25,after:55});
-  assert.match(rewardCard(r.relics,'hasteSR',[]),/合計 ＋25% → ＋55%/);
+  assert.match(rewardCard(r.relics,'hasteSR',[]),/＋25% → ＋55%/);
+  assert.doesNotMatch(rewardCard(r.relics,'hasteSR',[]),/合計/);
+  const pack=rewardCard({crit:1},'heart',['critR','haste']);
+  assert.match(pack,/会心率＋15%/);
+  assert.match(pack,/＋7% → ＋22%/);
+  assert.doesNotMatch(pack,/合計|pt/i);
   assert.doesNotMatch(gearList(r.relics)+rewardCard({},'edge',[]),/Infinity|交換|3\/3/);
   const saved=restore(r),level=lifeLevel(saved);
   assert.ok(advanceRoom(saved,'hasteSR'));

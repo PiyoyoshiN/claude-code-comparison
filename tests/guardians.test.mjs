@@ -40,6 +40,30 @@ test('01–04 double contact and shot damage once before shields, including echo
   }
 });
 
+test('02 and 03 close each loop with their signature pair, even across the half-HP transition',()=>{
+  for(const [position,normal,fast] of [
+    [10,['rush','fan','ring','drop','gears'],['rush','ring','drop','gears','rush','drop','gears']],
+    [16,['beam','fan','ring','gaze','orbits'],['beam','gaze','orbits','fan','gaze','orbits']]
+  ]){
+    for(const changeAfter of [0,1,2,3,4,5,8,10]){
+      const b=room(position),e=b.guardian;
+      const expected=Array(Math.ceil(changeAfter/normal.length)).fill(normal).flat().concat(fast,fast);
+      const seen=[];
+      const begin=b.beginTell.bind(b);
+      b.beginTell=(enemy,target)=>{
+        begin(enemy,target);
+        if(enemy===e)seen.push(enemy.attack);
+      };
+      for(let t=0;t<3500&&seen.length<expected.length;t++){
+        if(seen.length===changeAfter)e.hp=e.maxHp/2;
+        b.player.inv=100;
+        b.tick();
+      }
+      assert.deepEqual(seen,expected,e.kind+' after attack '+changeAfter);
+    }
+  }
+});
+
 test('the drop locks the original point, lands on the last frame, and respects the red circumference',()=>{
   for(const [dx,damage] of [[DROP_RADIUS,4],[DROP_RADIUS+.01,0]]){
     const b=room(10),e=start(b,'drop'),p=b.player;

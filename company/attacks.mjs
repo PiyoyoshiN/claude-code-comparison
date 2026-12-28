@@ -79,7 +79,7 @@ export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,
   b.effect('attack',x,y,11,{angle,role,heavy,echo,shape});
   if(!echo&&!replay)b.event(heavy?'heavy':'swing',{role});
   // The close strike and all three branches of a split attack share one hit set.
-  if(relics.double&&!second){
+  if(actor.gear.double&&!second){
     // Repeat each swing once, including heavy, conducted and replayed swings.
     b.perks.followups.push({actor,echo,pose:{x,y,angle,role,slot:pose.slot,skillStrike:skill},
       stats:{...stats},heavy,damage,due:b.perks.time+6});

@@ -4,11 +4,59 @@ import assert from 'node:assert/strict';
 import {ROOMS} from '../content/rooms.mjs';
 import {gear as RELICS} from '../company/gear.mjs';
 import {advanceRoom,bonusLoot,expedition,gearIds,lifeLevel,lifeStats,loot,inheritanceFor,
-  readExpedition,retryPosition,settleRoom,succeedLife} from '../company/campaign.mjs';
+  readExpedition,retryPosition,restartOptions,chooseRestart,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {earnedTitles} from '../company/honours.mjs';
 
 const reload=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 const fall=run=>assert.ok(settleRoom({run,phase:'fallen',stats:lifeStats(run)}));
 const clear=run=>assert.ok(settleRoom({run,phase:'clear',player:{hp:run.hp}}));
+
+test('a final defeat permits exactly the five entrances and persists the choice through inheritance',()=>{
+  const starts=[0,5,11,17,23];
+  for(const hard of [false,true])for(const start of starts){
+    const mastery=hard?5:4;
+    let run=expedition(7,'blade',mastery,29,hard);
+    run.relics={heart:3,critR:1,edge:2};
+    assert.deepEqual(restartOptions(run),[]);
+    assert.equal(chooseRestart(run,start),false);
+    fall(run);run=reload(run);
+    assert.deepEqual(restartOptions(run),starts);
+    assert.equal(retryPosition(run),23);
+    assert.ok(chooseRestart(run,start));
+    for(const bad of ['0',null,-1,4,10,16,22,27,29,30])assert.equal(chooseRestart(run,bad),false);
+    const donor=structuredClone(run.company[0]);
+    run=reload(run);
+    assert.equal(run.position,29);assert.equal(retryPosition(run),start);
+    assert.equal(inheritanceFor(run,'blade').cleared,29);
+    assert.ok(succeedLife(run,'blade',['heart','critR','edge']));
+    run=reload(run);
+    assert.equal(run.position,start);assert.equal(run.floor,0);
+    assert.equal(run.retryAt,undefined);assert.equal(run.reprise,hard);assert.equal(run.mastery,mastery);
+    assert.deepEqual(run.company,[donor]);assert.deepEqual(run.relics,{heart:1,critR:1,edge:1});
+    assert.ok(['carry','heir'].every(id=>earnedTitles([],run).includes(id)));
+  }
+});
+test('an earlier retry uses its true start for the next generation, without changing other falls',()=>{
+  const r=expedition(7,'blade',4,29);
+  fall(r);
+  assert.equal(retryPosition(reload({...r,retryAt:9})),23);
+  assert.ok(chooseRestart(r,5));assert.ok(succeedLife(r,'ward'));
+  for(let i=0;i<6;i++){
+    clear(r);assert.ok(advanceRoom(r,loot(r)[0]??'rest'));
+  }
+  const run=reload(r);
+  assert.equal(run.position,11);
+  run.relics={heart:2,edge:2,critR:1};
+  fall(run);
+  const next=reload({...run,retryAt:0});
+  assert.deepEqual(restartOptions(next),[11]);assert.equal(chooseRestart(next,0),false);
+  assert.equal(retryPosition(next),11);
+  const offer=inheritanceFor(next,'ward');
+  assert.equal(offer.cleared,6);assert.equal(offer.limit,2);
+  assert.ok(succeedLife(next,'ward',['edge','heart']));
+  assert.equal(next.position,11);assert.equal(next.lifeStart,undefined);
+  assert.equal(reload(next).company[1].lifeStart,5);
+});
 
 test('a new life restarts its own region and leaves the fallen build at the original room',()=>{
   const starts=[0,5,11,17,23];

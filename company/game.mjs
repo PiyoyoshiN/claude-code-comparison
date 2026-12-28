@@ -22,7 +22,7 @@ import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
-  loot,advanceRoom,readExpedition,retryPosition,rewardExtras,starLoot,lateReward} from './campaign.mjs';
+  loot,advanceRoom,readExpedition,retryPosition,restartOptions,chooseRestart,rewardExtras,starLoot,lateReward} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
 const el=id=>document.getElementById(id);
@@ -323,11 +323,19 @@ function unlockBanner(run){
     '<em>'+(run.phase==='won'?'次の遠征から':'次の命から')+(room.tower==='tower'?'　／　能力図鑑 解放':'')+'</em></div></div>';
 }
 
+function restartPicker(){
+  const selected=retryPosition(run);
+  return '<fieldset class="restart"><legend>再出発する部屋</legend><div>'+restartOptions(run).map(index=>
+    '<label><input type="radio" name="restart" value="'+index+'"'+(index===selected?' checked autofocus':'')+'>'+
+    '<span>第'+(index+1)+'室</span><small>'+towerById[ROOMS[index].tower].short+'</small></label>'
+  ).join('')+'</div></fieldset>';
+}
 function chooseLegacy(role,offer){
   const r=ROLES[role];
   show('carry',heading(lifeName(offer.generation)+'の'+r.name+'　／　'+offer.cleared+'室踏破','遺物の継承')+
     '<div class="carry-head" style="--ink:'+r.color+'">'+portrait(role)+'<span>各1段階ずつ継承</span>'+
     '<b id="carry-count" aria-live="polite">0 / '+offer.limit+'種</b></div>'+
+    (restartOptions(run).length>1?copy('第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から再出発'):'')+
     carryChoices(offer)+actions(btn('previous','職を選び直す','plain-action')+
       '<button class="gold-action" data-continue="'+role+'">継承せず出発</button>'));
 }
@@ -422,7 +430,9 @@ function showResult(){
     const joined=representative===last;
     const note=joined?'':lifeName(run.company.indexOf(representative)+1)+'の'+roleName(last)+'（Lv.'+lifeLevel(representative)+'）が引き続き出撃します。';
     show('inherit',heading('第'+run.company.length+'の生涯　／　'+currentRoom(run).name,roleName(last)+(joined?'が仲間になった':'の生涯を記録した'))+
-      notice+buildCard(last,lifeName(run.company.length))+copy(note+' 次の鐘守は第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から出発します。')+
+      notice+buildCard(last,lifeName(run.company.length))+
+      (restartOptions(run).length>1?(note?copy(note):'')+restartPicker():
+        copy(note+' 次の鐘守は第'+(retryPosition(run)+1)+'室「'+ROOMS[retryPosition(run)].name+'」から出発します。'))+
       roleChoices(run.mastery)+actions(btn('home','ここで中断','plain-action')));
   }else if(run.phase==='reward'){
     const room=currentRoom(run),next=ROOMS[run.position+1],options=loot(run),stars=starLoot(run);
@@ -540,7 +550,7 @@ function help(){
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
     '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
     copy('遺物は通常N〜UR、ハードはR〜UR＋。能力値を上げる遺物は何枚でも重ねられます。会心は通常の2倍。仲間全体に働く同じ遺物は、出撃した中で最も高いランクが有効です。')+
-    copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
+    copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。第30室で倒れたときは、各地域の入口から再出発できます。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
     copy('星降りの間では星の遺物も選べます。第24〜29室は星を含めて基本2個。金鈴鳥の撃破とハード限定の「満ちる月」で各＋1個。')+
@@ -690,6 +700,9 @@ function frame(time){
   previous=time;if(time>signalUntil)el('signal').hidden=true;
   requestAnimationFrame(frame);
 }
+panel.addEventListener('change',event=>{
+  if(screen==='inherit'&&event.target.name==='restart'&&chooseRestart(run,Number(event.target.value)))writeCheckpoint();
+});
 panel.addEventListener('click',event=>{
   if(shell.inert)return;
   const target=event.target.closest('button');if(!target)return;

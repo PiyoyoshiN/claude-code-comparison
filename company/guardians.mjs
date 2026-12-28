@@ -2,14 +2,15 @@ import {angleTo,clamp,dist,H,HZ,random} from '../content/math.mjs';
 
 // The last guardian runs its own encounter. This table applies only to 01–04.
 const opening={
-  axle:['drop','gears','rush','fan','ring'],
-  observer:['gaze','orbits','beam','fan','ring'],
+  axle:['rush','fan','ring','drop','gears'],
+  observer:['beam','fan','ring','gaze','orbits'],
   priestess:['surf','bubble','spiral','fan']
 };
+// Each faster sequence still casts its signature pair twice, closing each pass.
 export const guardianPatterns={
   boss:['rush','fan','ring'],
-  axle:['drop','rush','gears','ring','rush','drop','gears'],
-  observer:['gaze','orbits','beam','fan','gaze','orbits'],
+  axle:['rush','ring','drop','gears','rush','drop','gears'],
+  observer:['beam','gaze','orbits','fan','gaze','orbits'],
   priestess:['surf','spiral','bubble','surf','ring']
 };
 export const LOCK_TELL=70,LOCK_TIME=5*HZ;

@@ -151,6 +151,10 @@ export class CompanyBattle extends Battle {
     return e.kind==='smith'&&e.mode==='hunt'&&Math.cos(angle-e.angle)<-.1;
   }
   beginTell(e,target){
+    // Finish the current combo even if HP crosses half between its two techniques.
+    if(e.nextCycle&&e.pattern%e.attacks.length===0){
+      e.attacks=e.nextCycle;e.nextCycle=null;e.pattern=0;
+    }
     super.beginTell(e,target);
     if(e===this.guardian)prepareTechnique(this,e,target);
     if(e.kind==='memory'){
@@ -174,15 +178,12 @@ export class CompanyBattle extends Battle {
       if(Math.hypot(e.x+dx*t-p.x,e.y+dy*t-p.y)<=8)this.damageActor(p,1,e);
     }
   }
-  act(pose,echo,performer=-1,stats=this.stats,relics=this.run.relics){
+  act(pose,echo,performer=pose.slot??-1,stats=this.stats,relics){
     const owner=echo?this.echoes[performer]?.actor:this.player;
-    super.act(pose,echo,performer,owner?.base??stats,relics);
-    if(pose.flags&FRAME.swing){
-      const actor=echo?this.echoes[performer]?.actor:this.player;
-      if(actor){
-        actor.artAttackUntil=this.age+9;
-        actor.artAttackAngle=pose.angle;
-      }
+    super.act(pose,echo,performer,owner?.base??stats,owner?.gear??relics??{});
+    if(owner&&(pose.flags&FRAME.swing)){
+      owner.artAttackUntil=this.age+9;
+      owner.artAttackAngle=pose.angle;
     }
   }
   normalAttack(pose,echo,stats,relics,heavy,damage){
@@ -205,7 +206,11 @@ export class CompanyBattle extends Battle {
     }
     if(e.alive&&e.major&&!e.enraged&&e.hp>0&&e.hp<=e.maxHp/2){
       e.enraged=true;
-      if(e!==this.lord){e.attacks=guardianPatterns[e.kind];e.recover=Math.max(15,e.recover-10);e.wind-=4;}
+      if(e!==this.lord){
+        if(e.kind==='axle'||e.kind==='observer')e.nextCycle=guardianPatterns[e.kind];
+        else e.attacks=guardianPatterns[e.kind];
+        e.recover=Math.max(15,e.recover-10);e.wind-=4;
+      }
       clockCue(this,e,43,{guardianId:e.id});this.event('enrage');
     }
     if(e===this.lord)return advanceLord(this,e);

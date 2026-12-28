@@ -535,7 +535,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const veteran=expedition(17,'blade',4,25);
   veteran.relics={bank:1,vessel:1,hasteR:3,heart:2,crit:2,normal:1,reach:1,barrier:1,spring:2,edge:2,wide:2};
   settleRoom({run:veteran,phase:'fallen',stats:lifeStats(veteran)});
-  await setSave(veteran);await pick('blade');
+  await setSave(veteran);
+  assert.equal(await evaluate("document.querySelectorAll('input[name=restart]').length"),0);
+  await pick('blade');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await evaluate("document.querySelector('[data-carry=vessel]').click()");
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
@@ -564,6 +566,53 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await afterEntry(tap('[data-continue]'));
   assert.deepEqual((await record()).pending,['carry','heir']);
 
+  // A final-room fall alone lets the player return to a cleared region.
+  const finalFall=expedition(321,'blade',5,29,true);
+  finalFall.relics={critR:1,heart:2,edge:1};
+  settleRoom({run:finalFall,phase:'fallen',stats:lifeStats(finalFall)});
+  await setSave(finalFall);
+  const selectedRoom=()=>evaluate("Number(document.querySelector('input[name=restart]:checked').value)");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('input[name=restart]')].map(i=>Number(i.value))"),[0,5,11,17,23]);
+  assert.equal(await selectedRoom(),23);
+  await snap('final-retry');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await pressAt('input[name=restart][value="5"]',true);
+  assert.equal((await stored()).retryAt,5);
+  await snap('final-retry-mobile');
+  await pick('blade');
+  assert.match(await value('panel'),/第6室/);
+  await action('previous');assert.equal(await selectedRoom(),5);
+  await action('home');await rpc('Page.reload');await until(isReady);await depart();
+  assert.equal(await selectedRoom(),5);
+  await pick('blade');await tap('[data-carry=critR]');await afterEntry(tap('[data-continue]'));
+  const resumed=await stored();
+  assert.equal(resumed.position,5);assert.equal(resumed.lifeStart,5);
+  assert.ok(resumed.reprise);assert.deepEqual(resumed.relics,{critR:1});
+  assert.deepEqual(resumed.company[0].relics,finalFall.relics);
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+
+  const equalRewards=async count=>{
+    assert.ok(await evaluate(`[...document.querySelectorAll('[data-item]')].every(button=>{
+      const rows=[...button.querySelectorAll('.reward-cell')];
+      if(rows.length!==${count})return false;
+      const first=rows[0].getBoundingClientRect();
+      return rows.every(row=>{
+        const box=row.getBoundingClientRect();
+        return box.width>0&&Math.abs(first.width-box.width)<1&&Math.abs(first.height-box.height)<1&&
+          row.clientWidth>=row.scrollWidth&&row.clientHeight>=row.scrollHeight&&
+          getComputedStyle(row.querySelector('strong')).fontSize===getComputedStyle(rows[0].querySelector('strong')).fontSize&&
+          row.querySelector('.relic-sprite')?.clientWidth===rows[0].querySelector('.relic-sprite').clientWidth;
+      });
+    })`),'unequal or clipped '+count+'-relic offer');
+    assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
+  };
+  const triple={...expedition(18,'blade',5,23,true),phase:'reward',relics:{bounty:1}};
+  await setSave(triple);await equalRewards(3);await snap('three-rewards');
+  await rpc('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+  await equalRewards(3);await snap('three-rewards-mobile');
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  await chooseItem();assert.equal(Object.keys((await stored()).relics).length,4);
+
   // Moon, goldwing and star all fit into four slots.
   const chamber={...expedition(217,'blade',5,23,true),phase:'reward',stars:true,bird:true,relics:{bounty:1}};
   await setSave(chamber);
@@ -571,10 +620,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await value('panel'),/星を見送る場合/);
   assert.match(await value('panel'),/満ちる月 ＋1/);
   assert.match(await value('panel'),/最大4個/);
-  await snap('late-offer');
+  await equalRewards(4);await snap('late-offer');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
-  await snap('late-mobile');
+  await equalRewards(4);await snap('late-mobile');
   const primary=loot(chamber)[0],{fixed,fallback}=rewardExtras(chamber,primary);
   await pressAt('[data-item]',true);
   await until("document.querySelector('[data-action=leave-star]')!==null");
@@ -619,6 +668,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual((await stored()).relics,{bank:1});
   await setSave({...expedition(253,'blade',4,28),phase:'reward'});
   assert.equal(await evaluate("document.querySelectorAll('.bonus-loot').length"),3);
+  await equalRewards(2);await snap('two-rewards');
   assert.doesNotMatch(await value('panel'),/第二形態|残響消去|一騎打ち/);
   await chooseItem();
   assert.equal(Object.keys((await stored()).relics).length,2);
@@ -982,8 +1032,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     const effect={forge:'gear-drop',sky:'observer-ray',tide:'tide-surge'}[atlas];
     await until(`performance.getEntriesByType('resource').some(r=>r.name.endsWith('/${effect}.wav'))`);
     if(position===22)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await advance(90);await snap('guardian-'+atlas+'-tell');
-    await advance(128);await snap('guardian-'+atlas+'-cast');
+    if(position!==22){
+      await advance(300);
+      assert.equal(await evaluate('specialFrames'),0,atlas+' should not open with a finisher');
+    }
+    await advance(position===22?90:50);await snap('guardian-'+atlas+'-tell');
+    await advance(position===22?128:39);await snap('guardian-'+atlas+'-cast');
+    if(position===16){await advance(80);await snap('guardian-sky-orbits');}
     assert.ok(await evaluate('specialFrames>0'),atlas);
     assert.ok(await evaluate(`playedEffects.includes('${effect}')`),effect);
     if(position===22){

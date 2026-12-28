@@ -115,7 +115,7 @@ export const ranks=['N','R','SR'];
 export const series={
   haste:  {title:'攻撃速度',       values:[5,15,30]},
   normal: {title:'通常攻撃の威力', values:[8,18,35]},
-  crit:   {title:'会心率',         values:[7,15,25],unit:'pt'},
+  crit:   {title:'会心率',         values:[7,15,25]},
   reach:  {title:'通常攻撃の射程', values:[12,25,40]},
   stride: {title:'移動速度',       values:[6,12,20]},
   heart:  {title:'最大HP',         values:[1,2,3],unit:''},

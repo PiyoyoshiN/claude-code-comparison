@@ -2,7 +2,7 @@ import {HZ} from '../content/math.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {GUARDIAN_JOBS,roleArt} from './roles.mjs';
 import {catalog,companySets,series,stack,starIds} from './gear.mjs';
-import {dodgeLevel,inheritanceFor,retryPosition} from './campaign.mjs';
+import {dodgeLevel,inheritanceFor,lifeStart} from './campaign.mjs';
 
 // The ID, not the displayed name or its place in the book, is the save key.
 const chapters={
@@ -78,7 +78,7 @@ function buildTitles(ids,build){
 // only own inherited gear. Later, even an exact match could be a new drop.
 function restoreInheritance(ids,run){
   const last=run.company.at(-1);
-  if(!last||!['battle','reward'].includes(run.phase)||run.position!==retryPosition({position:last.origin}))return;
+  if(!last||!['battle','reward'].includes(run.phase)||run.position!==lifeStart(run,last))return;
   const picks=Object.keys(run.relics);
   if(!picks.length)return;
   const offer=inheritanceFor({...run,phase:'inherit'},run.role);

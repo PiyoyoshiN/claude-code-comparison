@@ -143,6 +143,21 @@ test('double repeats each attack once including archive swings and blocks player
   assert.equal(b.useSkill(a,a.base,true),false);
   b.act(a,true,0,a.base,a.gear);step(b,12);assert.equal(b.waves.length,44);
 });
+test('double applies only to the bearer for player controls, autonomous casts and repeat swings',()=>{
+  for(const leader of [false,true])for(const ally of [false,true]){
+    const b=fight(leader?{double:1}:{},['ward'],'ward'),p=b.player,a=b.echoes[0].actor;
+    if(ally)a.gear.double=1;
+    b.control({skill:true});b.updateEchoes();
+    assert.equal(p.ward>0,!leader);assert.equal(a.ward>0,!ally);
+    assert.equal(b.perks.followups.length,Number(ally));
+    b.perks.followups.length=0;
+    p.flags=a.flags=FRAME.swing;
+    b.act(p,false);b.act(a,true);
+    assert.deepEqual(b.perks.followups.map(f=>f.actor===p?'leader':'ally'),
+      [...(leader?['leader']:[]),...(ally?['ally']:[])]);
+    step(b,6);assert.equal(b.perks.followups.length,0);
+  }
+});
 test('mirrors take independent party maxima for the bearer only, without feedback after deaths',()=>{
   const b=fight({mirror:1},['archer','smith']),p=b.player,[a,s]=b.echoes;
   a.actor.x=p.x+10;s.actor.x=p.x+60;step(b,1);

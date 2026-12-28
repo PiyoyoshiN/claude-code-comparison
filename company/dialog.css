@@ -75,10 +75,41 @@
 .relic-choices strong{font-size:18px;line-height:1.5;color:var(--tier)}
 .relic-choices strong.plain{font:600 16px/1.55 var(--text);color:var(--paper)}
 .relic-choices .set-info{margin-top:auto;padding:10px 0 0;color:#ade3d8;border-top:1px solid #34474a;font-size:12px}
-.relic-choices .bonus-loot{color:var(--gold);margin-top:3px}
-.relic-choices .star-alternative{color:#e6cafd;border-left:2px solid #ab89cb;padding:5px 8px;background:#45335255}
-.bonus-loot span{display:block;color:#dce5e3;font-size:12px;margin-top:4px}
-.bonus-loot .rarity{font-size:10px}
+/* A pack remains one button. Every relic gets one equal row, including on touch screens. */
+#panel .relic-choices .choice-btn.reward-pack{
+  display:flex;flex-direction:column;align-items:stretch;padding:5px;gap:0;
+  border-color:#687b78;border-top:2px solid #be9f68;background:#0c1b22;
+}
+#panel .relic-choices .reward-pack:is(:hover,:focus-visible){border-color:#ffe2a3;background:#2b403f}
+.reward-pack .bonus-loot{font-size:12px;letter-spacing:.08em;font-weight:600;color:var(--gold);text-align:center;padding:3px 0 8px}
+.reward-stack{display:grid;flex:1;grid-auto-rows:1fr;gap:5px}
+.reward-cell{
+  display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 11px;align-items:center;
+  padding:10px;border-left:2px solid var(--tier);background:linear-gradient(110deg,color-mix(in srgb,var(--tier) 10%,#102129),#12252c);
+  overflow-wrap:anywhere;
+}
+.reward-cell .reward-art{padding:0}
+.reward-cell .relic-sprite{--size:44px}
+.reward-cell .reward-body{min-width:0;gap:4px}
+.reward-cell .reward-meta{margin:0}
+.reward-cell .reward-meta em{overflow-wrap:anywhere}
+.relic-choices .reward-cell strong,.relic-choices .reward-cell strong.plain{font:600 15px/1.45 var(--text)}
+.relic-choices .reward-cell small{font-size:12px;line-height:1.45}
+.relic-choices .reward-cell .set-info{border-top:0;padding:0}
+.reward-cell.star-alternative{background:#2a2439;border-left-color:#b49ad6}
+.reward-cell .star-condition{grid-column:1/-1;font-size:12px;color:#e6cafd;font-weight:600}
+.restart{margin:16px 0 20px;padding:0;border:0;min-width:0}
+.restart legend{color:var(--gold);font-size:14px;margin-bottom:8px}
+.restart>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.restart label{
+  display:flex;align-items:center;justify-content:center;gap:3px 8px;position:relative;
+  padding:9px 3px;border:1px solid var(--line);background:#0c1b22;color:#c4d0ce;cursor:pointer;flex-wrap:wrap;
+}
+.restart label:has(:checked){border-color:#ffdc87;color:#ffe3a1;background:#403225;box-shadow:inset 0 -2px #ffcf76}
+.restart label:has(:focus-visible){outline:2px solid var(--sea);outline-offset:2px}
+.restart input{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer;opacity:0}
+.restart span{font-weight:700;font-size:14px}
+.restart small{font-size:12px}
 .gear-filters{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
 .gear-filters button{padding:6px 10px;border:1px solid var(--line);font-size:13px;color:#bfdddc}
 .gear-filters button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#3c352b}
@@ -172,17 +203,14 @@
   .relic-choices strong{font-size:16px}
   .relic-choices strong.plain{font-size:14px}
   .relic-choices small{font-size:12px}
-  /* Keep the art beside the main choice. Give its bundled effects the whole row. */
-  #panel .relic-choices .choice-btn:has(.bonus-loot){
-    display:grid;grid-template-columns:46px minmax(0,1fr);gap:3px 10px;padding:10px 12px;
-  }
-  .choice-btn:has(.bonus-loot) .reward-art{grid-area:1/1/3/2}
-  .choice-btn:has(.bonus-loot) .reward-body{display:contents}
-  .choice-btn:has(.bonus-loot) .reward-body>small{grid-column:1/-1}
-  .relic-choices .bonus-loot{margin-top:1px}
-  .bonus-loot span:first-child{display:inline;margin-left:6px}
-  .bonus-loot .rarity{vertical-align:1px}
-  .relic-choices .star-alternative{padding:4px 6px}
+  .restart>div{gap:4px}
+  .restart label{flex-direction:column;padding:8px 0}
+  .restart span{font-size:13px}
+  .restart small{font-size:11px}
+  .reward-cell{padding:8px 10px}
+  .reward-cell .relic-sprite{--size:44px}
+  .reward-pack .reward-body{gap:3px}
+  .reward-pack .bonus-loot{padding:2px 0 6px}
   .star-prize{margin:8px 0;padding:6px 10px;font-size:13px}
   .relic-choices .set-info{padding-top:4px}
   .reward-body{gap:4px}

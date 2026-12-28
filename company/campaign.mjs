@@ -27,9 +27,25 @@ export function encounter(run){
   const birdRoll=random(run.seed^Math.imul(1+room.index,0x27d4eb2f))();
   return {stars:starRoll<.05,bird:birdRoll<.1};
 }
+const entrances=ROOMS.filter(r=>r.index===0||ROOMS[r.index-1].guardian).map(r=>r.index);
+const regionStart=position=>entrances.findLast(index=>index<=position);
+export function restartOptions(run){
+  if(run.phase!=='inherit')return [];
+  return run.position===ROOMS.length-1?[...entrances]:[regionStart(run.position)];
+}
+export function chooseRestart(run,position){
+  if(run.position!==ROOMS.length-1||!restartOptions(run).includes(position))return false;
+  run.retryAt=position;
+  return true;
+}
 export function retryPosition(run){
-  const {tower}=currentRoom(run);
-  return ROOMS.findIndex(room=>room.tower===tower);
+  return run.retryAt!==undefined&&restartOptions(run).includes(run.retryAt)?run.retryAt:regionStart(run.position);
+}
+// Old saves did not record a start because the last fall fixed the entrance.
+export function lifeStart(build,previous){
+  if(!previous)return 0;
+  if(previous.origin===ROOMS.length-1&&entrances.includes(build.lifeStart))return build.lifeStart;
+  return regionStart(previous.origin);
 }
 export function fieldCompany(run) {
   const best=new Map();
@@ -99,7 +115,7 @@ function equipLife(run,role) {
 function locate(run) {
   const room=currentRoom(run);
   run.tower=room.tower;
-  run.floor=room.index-retryPosition(run);
+  run.floor=room.index-regionStart(room.index);
   run.difficulty=['tower','forge','sky','tide','heart'].indexOf(room.tower);
 }
 function enterRoom(run,position){
@@ -121,6 +137,7 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false)
 export function recordLife(run,stats=lifeStats(run)) {
   const member={gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
     relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
+  if(run.lifeStart!==undefined)member.lifeStart=run.lifeStart;
   if(run.gearVersion===2&&run.relics.drain)member.drainCount=0;
   return member;
 }
@@ -156,14 +173,13 @@ export function settleRoom(battle) {
   run.phase=run.position===ROOMS.length-1?'won':'reward';
   return true;
 }
-// Each recorded origin is the room where that life ended. The previous
-// fall tells us which regional entrance it started at, even in older saves.
+// Count rooms cleared by this particular donor, even after an earlier restart.
 export function inheritanceFor(run,role){
   if(run.phase!=='inherit')return null;
   const donor=fieldCompany(run).find(build=>build.role===role);
   if(!donor)return null;
   const index=run.company.indexOf(donor);
-  const start=index?retryPosition({position:run.company[index-1].origin}):0;
+  const start=lifeStart(donor,run.company[index-1]);
   const cleared=donor.origin-start;
   const book=catalog(run);
   const owned=Object.keys(book).filter(id=>donor.relics[id]>0&&(run.reprise||book[id].tier!=='UR+'));
@@ -183,7 +199,12 @@ export function succeedLife(run,role,picks=[]) {
   equipLife(run,role);
   for(const id of picks)run.relics[id]=1;
   run.hp=lifeStats(run).hp;
-  enterRoom(run,retryPosition(run));
+  const start=retryPosition(run);
+  // Keep the chosen entrance with the new life, never on the donor.
+  if(run.position===ROOMS.length-1)run.lifeStart=start;
+  else delete run.lifeStart;
+  delete run.retryAt;
+  enterRoom(run,start);
   return true;
 }
 function availableGear(run){
@@ -262,6 +283,7 @@ function readBuild(raw,gearVersion) {
 function readCompanion(raw,gearVersion) {
   const build=readBuild(raw,gearVersion);
   if(!build)return null;
+  if(entrances.includes(raw.lifeStart)&&raw.lifeStart<=raw.origin)build.lifeStart=raw.lifeStart;
   const stats=lifeStats(build);
   if(gearVersion===2&&build.relics.drain)build.drainCount=whole(raw.drainCount,9);
   // Retired gear can leave stale range, cooldown or set bonuses in old snapshots.
@@ -296,6 +318,8 @@ export function readExpedition(raw) {
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
   run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(member=>readCompanion(member,gearVersion)).filter(Boolean);
   if(run.phase==='inherit'&&!run.company.length)return null;
+  if(run.phase==='inherit')chooseRestart(run,r.retryAt);
+  if(entrances.includes(r.lifeStart)&&r.lifeStart<=r.position)run.lifeStart=r.lifeStart;
   run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);
   run.drainCount=whole(r.drainCount,9);
   run.lucky=run.phase==='reward'&&!!run.relics.sand&&r.lucky===true;

@@ -48,7 +48,7 @@ function progressFor(owned,id,book){
   const {series:key,max}=book[id],change=upgrade(owned,id,book);
   if(max===1||!change)return '';
   const {count,total,after}=change;
-  if(key&&count)return '合計 '+amount(key,total)+' → '+amount(key,after);
+  if(key&&count)return amount(key,total)+' → '+amount(key,after);
   if(!count)return max===Infinity?'':'Lv.1 / '+max;
   return 'Lv.'+count+' → '+(count+1);
 }
@@ -62,20 +62,26 @@ export function bonusLabel(owned,id,book=gear){
   const progress=book[id].series?progressFor(owned,id,book):'';
   return label(id,book)+(progress?'（'+progress+'）':'');
 }
-function extraItem(owned,id,book){
-  return '<span>'+badge(book[id].tier)+bonusLabel(owned,id,book)+'</span>';
-}
-export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
+function rewardItem(owned,id,book,guaranteed){
   const {tier,name,desc,icon}=book[id];
-  return '<button class="choice-btn" data-item="'+id+'" data-tier="'+tier+'">'+
-    '<div class="reward-art">'+relicIcon(icon)+'</div><span class="reward-body">'+
+  return '<span class="reward-art">'+relicIcon(icon)+'</span><span class="reward-body">'+
     '<span class="reward-meta">'+badge(tier)+'<em>'+progressFor(owned,id,book)+'</em></span>'+
     '<strong class="'+(name?'named':'plain')+'">'+label(id,book)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
-    '<small class="set-info">'+gearPreview(owned,id,book,guaranteed)+'</small>'+
-    (extra.length?'<small class="bonus-loot">同時に獲得'+extra.map(key=>extraItem(owned,key,book)).join('')+'</small>':'')+
-    (fallback?'<small class="bonus-loot star-alternative">星を見送る場合'+extraItem(owned,fallback,book)+'</small>':'')+
-    '</span></button>';
+    '<small class="set-info">'+gearPreview(owned,id,book,guaranteed)+'</small></span>';
+}
+export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
+  const group=[id,...extra],multi=extra.length||fallback;
+  const button='<button class="choice-btn'+(multi?' reward-pack':'')+'" data-item="'+id+'" data-tier="'+book[id].tier+'">';
+  if(!multi)return button+rewardItem(owned,id,book,guaranteed)+'</button>';
+  // Each offer is still a single choice. Never count a replaceable slot as guaranteed.
+  const cell=(key,conditional=false)=>'<span class="reward-cell'+(conditional?' star-alternative':'')+
+    '" data-reward-id="'+key+'" data-tier="'+book[key].tier+'">'+
+    (conditional?'<span class="star-condition">星を見送る場合</span>':'')+
+    rewardItem(owned,key,book,group)+'</span>';
+  return button+(extra.length?'<span class="bonus-loot">同時に獲得　'+group.length+'個</span>':'')+
+    '<span class="reward-stack">'+group.map(key=>cell(key)).join('')+
+    (fallback?cell(fallback,true):'')+'</span></button>';
 }
 
 function entry(ids,owned,book){
