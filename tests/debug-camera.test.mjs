@@ -3,10 +3,34 @@ import assert from 'node:assert/strict';
 import {W,H,HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {courses,settingsFor,trialRooms,trialView,createRun,TrialRenderer} from '../company/debug.mjs';
-import {TrialCamera,edgePoint} from '../company/debug-camera.mjs';
+import {courses,settingsFor,trialRooms,trialView,createRun} from '../company/debug.mjs';
+import {FieldCamera,FieldRenderer,edgePoint,roomView} from '../company/camera.mjs';
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-8,x+' differs from '+y);
+
+test('campaign view follows the room type across the full route and snaps on rest and resume',()=>{
+  const renderer=Object.create(FieldRenderer.prototype);
+  renderer.camera=new FieldCamera();
+  const player={x:W/2,y:H/2};
+  const width=age=>renderer.camera.follow(player,age,W,false,true).width;
+  renderer.enterRoom(ROOMS[0],false);
+  let prior=80;
+  for(const room of ROOMS){
+    const expected=[5,8,11,14,17,20,23,30].includes(room.index+1)?100:80;
+    assert.equal(roomView(room),expected);
+    renderer.enterRoom(room,true);
+    near(width(0),W*(room.rest?100:prior)/100);
+    near(width(22),W*expected/100);
+    prior=expected;
+  }
+  renderer.enterRoom(ROOMS[0],false);
+  near(width(0),W*.8);
+  renderer.enterRoom(ROOMS.at(-1),false);
+  near(width(0),W);
+  renderer.reduced=true;
+  renderer.enterRoom(ROOMS[5],true);
+  near(width(0),W*.8);
+});
 
 test('trial links preserve single-room and finale shortcuts, and stop at the last room',()=>{
   assert.deepEqual(courses,[[3,4,5],[9,10,11],[15,16,17],[21,22,23],[28,29]]);
@@ -49,7 +73,7 @@ test('ordinary zoom does not change encounter simulation, equipment or the outco
     const settings=settingsFor('?debug=1&course=2&view='+view);
     return trialRooms(settings).map(position=>{
       const b=new CompanyBattle(createRun({...settings,position}));
-      const camera=new TrialCamera();
+      const camera=new FieldCamera();
       camera.change(trialView(position,view),0,true);
       while(b.age<1800&&b.phase==='active'){
         b.tick({x:0,y:0,attack:true});
@@ -64,7 +88,7 @@ test('ordinary zoom does not change encounter simulation, equipment or the outco
 });
 
 test('the lens eases in both directions, tolerates a quick reversal and respects reduced motion',()=>{
-  const camera=new TrialCamera(),player={x:W/2,y:H/2};
+  const camera=new FieldCamera(),player={x:W/2,y:H/2};
   const follow=(tick,reduced=false)=>camera.follow(player,tick,W,reduced,false);
   const ticks=Math.round(.44*HZ);
   camera.change(80,0,false);
@@ -81,11 +105,11 @@ test('the lens eases in both directions, tolerates a quick reversal and respects
 
 test('portrait and desktop keep fast players in frame and correctly invert pointer positions',()=>{
   for(const width of [148,239,W]){
-    const r=Object.create(TrialRenderer.prototype);
+    const r=Object.create(FieldRenderer.prototype);
     const box={left:45,top:81,width:width*3,height:H*3};
     r.canvas={width:width*2,getBoundingClientRect:()=>box};
     r.c={setTransform(a,b,c,d,e,f){this.transform={a,d,e,f};},translate(){}};
-    r.camera=new TrialCamera();
+    r.camera=new FieldCamera();
     const b={age:0};
     for(const view of [65,80,100,65]){
       r.setView(view,b.age,false);

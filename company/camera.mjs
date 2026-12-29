@@ -1,20 +1,19 @@
-// Imported through ?debug=1 only. Fractions are relative to the device's
-// regular viewport, so the scale is identical on both axes, even in portrait.
 import {W,H,HZ,clamp} from '../content/math.mjs';
 import {suspended} from './lord.mjs';
 import {CompanyRenderer} from './lantern-art.mjs';
 
-export const views=[100,80,65];
-export const viewPercent=value=>views.includes(Number(value))?Number(value):100;
+// Scale both axes relative to the current device viewport. The optional
+// override is supplied only by the battle test, never by an expedition URL.
+export const roomView=(room,ordinary=80)=>room.guardian||room.rest?100:ordinary;
 const duration=Math.round(.44*HZ);
 
-export class TrialCamera {
+export class FieldCamera {
   since=0;
   fraction=1;
   target=1;
   start=1;
   change(percent,tick,animate){
-    this.target=viewPercent(percent)/100;
+    this.target=percent/100;
     if(!animate)this.fraction=this.target;
     this.start=this.fraction;
     this.since=tick;
@@ -60,8 +59,13 @@ function arrow(c,p,color){
   c.fillStyle=color;c.fill();c.restore();
 }
 
-export class TrialRenderer extends CompanyRenderer {
-  camera=new TrialCamera();
+export class FieldRenderer extends CompanyRenderer {
+  camera=new FieldCamera();
+  enterRoom(room,transition,ordinary){
+    // Rest and restored checkpoints show a static frame behind the menu.
+    // They cannot finish a tween because the simulation clock is stopped.
+    this.setView(roomView(room,ordinary),0,transition&&!room.rest);
+  }
   setView(percent,tick,animate){
     this.camera.change(percent,tick,animate&&!this.reduced);
   }

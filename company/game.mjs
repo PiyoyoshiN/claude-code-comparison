@@ -1,7 +1,8 @@
 import {visitSounds} from '../content/field-sounds.mjs';
 import {soundSettings,bindSoundSettings} from './listening.mjs';
 import {icon} from '../art.mjs';
-import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
+import {prepareLanternArt} from './lantern-art.mjs';
+import {FieldRenderer} from './camera.mjs';
 import {CompanyAudio} from './sound.mjs';
 import {prepareStars} from './star-art.mjs';
 import {titles,earnedTitles,battleTitles,titleList,titleName,titleNotice} from './honours.mjs';
@@ -30,7 +31,7 @@ const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-const renderer=debug?new debug.TrialRenderer(canvas):new CompanyRenderer(canvas);
+const renderer=new FieldRenderer(canvas);
 const soundKey=SAVE_KEY+'.sound';
 let debugSettings=debug?.initialSettings,debugStep=0,trialTools;
 let saved=null,rosterRecord=[],sound=true,earned=[],awarded=[],equipped='',film=null;
@@ -301,8 +302,7 @@ function startDebug(settings,step=0,transition=false){
   run=debug.createRun({...settings,position});
   syncDebugFloor();
   trialTools(settings,step);
-  renderer.setView(debug.trialView(position,settings.view),0,transition);
-  enter();
+  enter({transition});
 }
 function retryDebug(){startDebug(debugSettings,debugStep);}
 function moveTrial(step){startDebug(debugSettings,step,true);}
@@ -392,7 +392,8 @@ async function beginLife(carried=0){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
   writeCheckpoint(carried>=3?['carry','heir']:carried?['carry']:[]);
   const joined=run.company.length>(run.normalCount||0)?run.company.at(-1):null;
-  const started=await enter(!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'',joined);
+  const message=!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'';
+  const started=await enter({message,joinedBuild:joined});
   if(started&&!entranceSound()){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
@@ -444,7 +445,7 @@ async function acceptReward(item,star=null){
   const passed=!star&&item!=='skip'&&starLoot(run).length>0;
   if(!advanceRoom(run,item,star))return;
   writeCheckpoint(passed?['pass']:[]);
-  const started=await enter(undefined,undefined,!!star);
+  const started=await enter({equippedStar:!!star,transition:true});
   if(started&&!entranceSound(!!star))audio.play('pick');
 }
 function showResult(){
@@ -503,7 +504,7 @@ function entranceSound(equippedStar=false){
   if(battle.perks.freezeTicks&&!battle.room.rest)return 'ice-lock';
   return battle.encounter.stars?'star-room':null;
 }
-async function enter(message,joinedBuild,equippedStar=false){
+async function enter({message,joinedBuild,equippedStar=false,transition=false}={}){
   cover.pause();
   if(run.phase==='battle'||currentRoom(run).rest)audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
@@ -538,6 +539,7 @@ async function enter(message,joinedBuild,equippedStar=false){
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
   el('field').classList.toggle('star-chamber',battle.encounter.stars);
   el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
+  renderer.enterRoom(room,transition,debugSettings?.view);
   signalUntil=0;el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
   // Resolve the empty room with the usual clear event before enabling input.
   // A resumed reward is already settled, so it only needs its scene and music.
@@ -723,7 +725,9 @@ function input(){
     attack:attackEdge||held('KeyJ','KeyZ')||buttonPointers.attack.size>0||mouseId!==null,dash:dashEdge,skill:skillEdge};
   if(sacrificeSlot!==null){command.sacrifice=sacrificeSlot;sacrificeSlot=null;}
   if(mousePoint){
-    const aim=debug?renderer.pointToWorld(mousePoint.x,mousePoint.y):mousePoint;
+    // The same screen pixel can point at a new spot as the camera follows.
+    const aim=renderer.pointToWorld(mousePoint.x,mousePoint.y);
+    if(mouseId===null)mousePoint=null;
     command.aim=Math.atan2(aim.y-battle.player.y,aim.x-battle.player.x);
   }
   attackEdge=false;dashEdge=false;skillEdge=false;return command;
@@ -908,14 +912,19 @@ function returnToPage(){
 }
 window.addEventListener('pageshow',returnToPage);
 document.addEventListener('visibilitychange',()=>document.hidden?leavePage():returnToPage());
-const aimPoint=e=>debug?{x:e.clientX,y:e.clientY}:renderer.pointToWorld(e.clientX,e.clientY);
+const aimPoint=e=>({x:e.clientX,y:e.clientY});
 canvas.onpointerdown=e=>{
   if(!active()||e.pointerType==='touch'||e.button!==0)return;
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);mouseId=e.pointerId;attackEdge=true;
   mousePoint=aimPoint(e);
 };
 canvas.onpointermove=e=>{if(e.pointerId===mouseId)mousePoint=aimPoint(e);};
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===mouseId){mouseId=null;mousePoint=null;}};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  if(e.pointerId!==mouseId)return;
+  mouseId=null;
+  // A quick click can end between two ticks. Keep its aim for that one shot.
+  if(!attackEdge||e.type!=='pointerup')mousePoint=null;
+};
 const stick=el('stick');
 function moveStick(e){
   const box=stick.getBoundingClientRect(),r=box.width*.38,x=(e.clientX-box.left-box.width/2)/r,y=(e.clientY-box.top-box.height/2)/r;

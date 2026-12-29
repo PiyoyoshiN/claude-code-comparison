@@ -106,4 +106,84 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.equal(await save(),before);
   await size(1280,820);await motion('no-preference');
   console.log('PASS camera: 10 -> 11 -> 12, zoom, locked HUD, replay, reduced motion, touch, rotation and save isolation.');
+
+  // Enter through a real saved reward. Keep the production controls, gear and
+  // checkpoint flow on both sides of the guardian, even with a trial URL flag.
+  const {expedition,lifeStats,SAVE_KEY}=await import('../company/campaign.mjs');
+  const restore=async run=>{
+    const data=JSON.stringify({version:1,run});
+    await evaluate('localStorage.setItem('+JSON.stringify(SAVE_KEY)+','+JSON.stringify(data)+')');
+    await rpc('Page.navigate',{url:new URL('?view=65',url).href});
+    await until("document.querySelector('#landing:not([hidden]) #route canvas')?.width===24&&!document.querySelector('dialog').open");
+    await click('depart');
+    await until("document.querySelector('dialog[open] [data-item]')!==null");
+    assert.equal(await save(),data);
+  };
+  const checkpoint=expedition(412,'archer',5,9);
+  checkpoint.phase='reward';
+  checkpoint.relics={heartSR:5,reachSR:4,hasteSR:4,normalSR:5};
+  checkpoint.hp=lifeStats(checkpoint).hp;
+  await restore(checkpoint);
+  assert.equal(await fov(),80);
+  assert.ok(await evaluate("document.querySelector('#debug-tools').hidden&&!document.querySelector('[data-view]')"));
+  await tap('[data-item]');await ready();
+  assert.equal(await value('room-name'),'三軸の動力炉');
+  assert.equal(await fov(),80);
+  const bossHud=await hud();
+  await advance(11);assert.equal(await fov(),90);
+  await click('pause');await advance(30);assert.equal(await fov(),90);
+  await action('back');await advance(11);assert.equal(await fov(),100);
+  assert.deepEqual(await hud(),bossHud);
+  await press('keyDown','KeyJ');
+  await evaluate("for(let t=0;t<300&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
+  await press('keyUp','KeyJ');
+  assert.equal(await value('dialog-heading'),'番人を越えた');
+  await tap('[data-item]');await ready();
+  assert.equal(await value('room-name'),'星を研ぐ回廊');
+  assert.equal(await fov(),100);
+  await advance(11);assert.equal(await fov(),90);
+  await advance(11);assert.equal(await fov(),80);
+  await press('keyDown','Digit3');await press('keyUp','Digit3');await advance(24);
+  assert.equal(await fov(),80);
+  const saved=await save();
+  assert.equal(JSON.parse(saved).run.position,11);
+  await click('pause');await action('home');await click('depart');await ready();
+  assert.equal(await fov(),80);
+  assert.equal(await save(),saved);
+
+  // Compare the input delivered to actual combat against the inverse of the
+  // displayed transform during a pan, including clicks shorter than a tick.
+  const pointer=await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs'),tick=CompanyBattle.prototype.tick;
+    const canvas=document.querySelector('#arena'),box=canvas.getBoundingClientRect();
+    const point={x:Math.floor(box.left+.72*box.width),y:Math.floor(box.top+.33*box.height)};
+    window.aimErrors=[];
+    CompanyBattle.prototype.tick=function(input){
+      const p=new DOMPoint((point.x-box.left)*canvas.width/box.width,(point.y-box.top)*canvas.height/box.height)
+        .matrixTransform(canvas.getContext('2d').getTransform().inverse());
+      const expected=Math.atan2(p.y-this.player.y,p.x-this.player.x);
+      if(input.attack)aimErrors.push(Math.abs(input.aim-expected));
+      return tick.call(this,input);
+    };
+    return point;
+  })()`);
+  const mouse=type=>rpc('Input.dispatchMouseEvent',{type,...pointer,button:'left',clickCount:1});
+  await mouse('mousePressed');await mouse('mouseReleased');await advance(1);
+  await mouse('mousePressed');await press('keyDown','KeyD');await advance(18);
+  await mouse('mouseReleased');await press('keyUp','KeyD');
+  assert.ok(await evaluate("aimErrors.length===19&&aimErrors.every(v=>v<.0001)"));
+  for(const [w,h] of [[390,844],[844,390]]){
+    await size(w,h,true);
+    await until("innerWidth==="+w+"&&matchMedia('(pointer:coarse)').matches");
+    await advance(1);assert.equal(await fov(),80);await snap('campaign-camera-'+w);
+  }
+  await motion('reduce');
+  const rest=expedition(1,'blade',1,6);rest.phase='reward';
+  await restore(rest);await tap('[data-item]');
+  await until("document.querySelector('#dialog-heading')?.textContent==='休息の鐘が鳴った'");
+  assert.equal(await fov(),100);
+  await tap('[data-item]');await ready();assert.equal(await fov(),80);
+  assert.equal(JSON.parse(await save()).run.position,8);
+  await size(1280,820);await motion('no-preference');
+  console.log('PASS expedition camera: real rewards, boss, pause, reload, mouse aim, rotation, rest and reduced motion.');
 };

@@ -7,8 +7,10 @@ import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {expedition,lifeStats,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 import {awakenLord} from './lord.mjs';
-import {views,viewPercent} from './debug-camera.mjs';
-export {views,TrialRenderer} from './debug-camera.mjs';
+import {roomView} from './camera.mjs';
+
+export const views=[100,80,65];
+const viewPercent=value=>views.includes(Number(value))?Number(value):100;
 
 const upgrades='edge heart hasteR vigor reach glide split edge hasteSR heart vigor normalR fang spring reach brake glide heart hasteR vigor critR stride barrier stride coil crit'.split(' ');
 const powers=[0,50,75,100];
@@ -18,7 +20,7 @@ const powers=[0,50,75,100];
 export const courses=ROOMS.filter(r=>r.guardian).map(({index})=>
   [index-1,index,index+1].filter(i=>i<ROOMS.length));
 export const trialRooms=settings=>courses[settings.course-1]||[settings.position];
-export const trialView=(position,percent)=>ROOMS[position].guardian||ROOMS[position].rest?100:viewPercent(percent);
+export const trialView=(position,percent)=>roomView(ROOMS[position],viewPercent(percent));
 const roomNumber=i=>String(i+1).padStart(2,'0');
 const courseName=(rooms,i)=>'ボス'+roomNumber(i)+'　'+rooms.map(roomNumber).join(' → ');
 
