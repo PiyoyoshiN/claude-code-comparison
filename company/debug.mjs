@@ -7,15 +7,32 @@ import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {expedition,lifeStats,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 import {awakenLord} from './lord.mjs';
+import {views,viewPercent} from './debug-camera.mjs';
+export {views,TrialRenderer} from './debug-camera.mjs';
 
 const upgrades='edge heart hasteR vigor reach glide split edge hasteSR heart vigor normalR fang spring reach brake glide heart hasteR vigor critR stride barrier stride coil crit'.split(' ');
 const powers=[0,50,75,100];
 
+// A course spans the real rooms on either side of a guardian. There is no
+// room after the final battle, and test runs must never start the epilogue.
+export const courses=ROOMS.filter(r=>r.guardian).map(({index})=>
+  [index-1,index,index+1].filter(i=>i<ROOMS.length));
+export const trialRooms=settings=>courses[settings.course-1]||[settings.position];
+export const trialView=(position,percent)=>ROOMS[position].guardian||ROOMS[position].rest?100:viewPercent(percent);
+const roomNumber=i=>String(i+1).padStart(2,'0');
+const courseName=(rooms,i)=>'ボス'+roomNumber(i)+'　'+rooms.map(roomNumber).join(' → ');
+
 export function settingsFor(search){
   const params=new URLSearchParams(search),form=params.get('lord');
   const finale=form==='1'||form==='2';
-  return {position:finale?ROOMS.length-1:4,role:'blade',allies:finale?Object.keys(ROLES).filter(role=>role!=='conductor'):[],
-    power:finale?75:0,secondForm:form==='2',secondHalf:finale&&params.get('half')==='1',showFloor:false};
+  const id=Number(params.get('course')),room=Number(params.get('room'))-1;
+  const course=!finale&&Number.isInteger(id)&&courses[id-1]?id:0;
+  const position=finale?ROOMS.length-1:course?courses[course-1][0]:ROOMS[room]?room:4;
+  const equipped=finale||course===courses.length;
+  const compare=!!course||(!finale&&!!ROOMS[room]&&params.has('view'));
+  return {position,course,view:viewPercent(params.get('view')??(course?80:100)),role:'blade',
+    allies:equipped?Object.keys(ROLES).filter(role=>role!=='conductor'):compare?['ward','chime','archer']:[],
+    power:equipped?75:0,secondForm:form==='2',secondHalf:finale&&params.get('half')==='1',showFloor:false};
 }
 export const initialSettings=settingsFor(globalThis.location?.search);
 
@@ -48,7 +65,8 @@ function playerGear(power,statGear){
 
 export function createRun(settings){
   const run=expedition(412,settings.role,GUARDIAN_JOBS.length,settings.position);
-  const power=settings.position===ROOMS.length-1&&powers.includes(settings.power)?settings.power:0;
+  const finale=settings.position===ROOMS.length-1||settings.course===courses.length;
+  const power=finale&&powers.includes(settings.power)?settings.power:0;
   Object.assign(run,playerGear(power,settings.statGear));
   for(const id of settings.gear||[])equip(run.relics,id);
   run.hp=lifeStats(run).hp;
@@ -91,12 +109,20 @@ function statInputs(){
     }).join('')+'</div>').join('');
 }
 
+function trialOptions(){
+  return '<div class="trial-options"><label class="debug-select">テスト区間<select name="course">'+
+    '<option value="0">1室だけ</option>'+courses.map((rooms,i)=>'<option value="'+(i+1)+'">'+courseName(rooms,i)+'</option>').join('')+
+    '</select></label><fieldset class="trial-views"><legend>通常戦の視野</legend>'+
+    views.map(v=>'<label><input type="radio" name="view" value="'+v+'"><span>'+v+'%</span></label>').join('')+
+    '</fieldset></div><small class="trial-info" id="trial-info"></small>';
+}
+
 export function formMarkup(inBattle){
   const options=TOWERS.map(tower=>'<optgroup label="'+tower.name+'">'+ROOMS.filter(r=>r.tower===tower.id).map(r=>
     '<option value="'+r.index+'">'+String(r.index+1).padStart(2,'0')+'　'+r.name+(r.guardian?'（番人）':r.rest?'（休息）':'')+'</option>'
   ).join('')+'</optgroup>').join('');
   const roles=Object.entries(ROLES);
-  return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+
+  return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+trialOptions()+
     '<div class="debug-audio"><label class="debug-select">操作する職<select name="role">'+
       roles.map(([id,r])=>'<option value="'+id+'">'+r.name+'</option>').join('')+'</select></label>'+
     '<label class="debug-select" title="全員の遺物と生命力">全員の初期装備・生命力<select name="power">'+
@@ -121,8 +147,10 @@ export function formMarkup(inBattle){
 }
 
 export function bindForm(form,settings,start){
-  const {position,role,power,secondForm,secondHalf,showFloor}=form.elements;
-  position.value=String(settings.position);role.value=settings.role;
+  const {position,role,power,secondForm,secondHalf,showFloor,course,view}=form.elements;
+  course.value=String(settings.course||0);view.value=String(viewPercent(settings.view));
+  let single=settings.position;
+  position.value=String(single);role.value=settings.role;
   secondForm.checked=settings.secondForm;power.value=String(settings.power);
   secondHalf.checked=settings.secondHalf;showFloor.checked=settings.showFloor;
   for(const box of form.querySelectorAll('[name="ally"]'))box.checked=settings.allies.includes(box.value);
@@ -142,17 +170,37 @@ export function bindForm(form,settings,start){
   }
   for(const el of counts)el.oninput=refresh;
   function updatePhase(){
+    const rooms=courses[Number(course.value)-1];
+    position.disabled=!!rooms;
+    if(rooms)position.value=String(rooms[0]);
+    const selected=ROOMS[Number(position.value)];
+    const percent=Number(view.value);
+    const path=rooms?rooms.map(i=>roomNumber(i)+'室 '+trialView(i,percent)+'%').join(' → '):'';
+    form.querySelector('#trial-info').textContent=rooms?path+'　各室でHP全快・自動進行':
+      selected.guardian||selected.rest?'番人・休息の部屋は視野100%で固定':'戦闘中も視野を変更できます';
+    for(const input of view)input.disabled=!rooms&&(selected.guardian||selected.rest);
     for(const option of [secondForm,power]){
-      option.disabled=Number(position.value)!==ROOMS.length-1;
+      option.disabled=selected.index!==ROOMS.length-1&&!rooms?.includes(ROOMS.length-1);
       option.parentElement.hidden=option.disabled;
     }
-    if(secondForm.disabled){secondForm.checked=false;power.value='0';}
-    secondHalf.disabled=!ROOMS[Number(position.value)].guardian;
+    if(secondForm.disabled)secondForm.checked=false;
+    if(power.disabled)power.value='0';
+    secondHalf.disabled=!rooms&&!selected.guardian;
     if(secondHalf.disabled)secondHalf.checked=false;
   }
   updatePhase();
   const preset=statGear=>playerGear(Number(power.value),statGear).relics;
   setStats(preset(settings.statGear));
+  let chosenView=!!settings.course||settings.view!==100;
+  for(const input of view)input.onchange=()=>{chosenView=true;updatePhase();};
+  course.onchange=()=>{
+    if(!position.disabled)single=Number(position.value);
+    if(course.value==='0')position.value=String(single);
+    else if(!chosenView)view.value='80';
+    const previous=power.value;
+    updatePhase();
+    if(previous!==power.value)setStats(preset());
+  };
   position.onchange=()=>{
     const previous=power.value;
     updatePhase();
@@ -161,8 +209,37 @@ export function bindForm(form,settings,start){
   power.onchange=()=>setStats(preset());
   form.onsubmit=event=>{
     event.preventDefault();
-    start({statGear:statCounts(),gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
+    start({course:Number(course.value),view:viewPercent(view.value),statGear:statCounts(),gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
       power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,
       secondHalf:!secondHalf.disabled&&secondHalf.checked,showFloor:showFloor.checked});
+  };
+}
+
+export function setupTrialTools(root,pickView,moveTo){
+  const tools=document.createElement('div');
+  tools.className='trial-tools';
+  tools.innerHTML='<div class="trial-buttons" role="group" aria-label="視野">'+
+    views.map(v=>'<button type="button" data-view="'+v+'">'+v+'%</button>').join('')+
+    '</div><div class="trial-route" role="group" aria-label="部屋へ移動"></div>';
+  root.append(tools);
+  const route=tools.querySelector('.trial-route'),options=tools.querySelectorAll('[data-view]');
+  tools.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button||button.disabled)return;
+    if(button.dataset.view)pickView(Number(button.dataset.view));
+    else if(button.dataset.leg!==undefined)moveTo(Number(button.dataset.leg));
+  });
+  return (settings,step)=>{
+    const rooms=trialRooms(settings),position=rooms[step],room=ROOMS[position];
+    const locked=room.guardian||room.rest;
+    for(const option of options){
+      const v=Number(option.dataset.view);
+      option.disabled=!!locked;
+      option.title=locked?'この部屋は100%固定':'通常戦の視野を'+v+'%に変更';
+      option.setAttribute('aria-pressed',String(trialView(position,settings.view)===v));
+    }
+    route.hidden=rooms.length===1;
+    route.innerHTML=rooms.map((i,n)=>'<button type="button" data-leg="'+n+'" aria-label="第'+(i+1)+'室 '+ROOMS[i].name+
+      '"'+(n===step?' aria-current="step" disabled':'')+'>'+roomNumber(i)+(ROOMS[i].guardian?' ボス':'室')+'</button>').join('');
   };
 }

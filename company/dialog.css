@@ -13,7 +13,12 @@
 .debug-allies label,.debug-switches label{display:flex;align-items:center;gap:7px;padding:5px 0;cursor:pointer}
 #debug-form input{accent-color:#9fdfb9}
 .debug-switches label:has(:disabled){opacity:.52}
-#debug-form .panel-actions{margin-top:0}
+#company-dialog[data-screen=debug]{scroll-padding-bottom:90px}
+#debug-form .panel-actions{position:sticky;bottom:0;z-index:1;margin-top:0;padding-block:10px;background:#101e26;box-shadow:0 -8px 10px #101e264d}
+@media(max-width:420px){
+  #debug-form .panel-actions{gap:4px}
+  #debug-form .panel-actions>*{font-size:13px;padding-inline:7px}
+}
 
 /* All campaign panels use the same focus surface. */
 #company-dialog{width:min(610px,94vw);max-width:96vw;max-height:92dvh;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#5d7777 #111e25;
@@ -359,3 +364,33 @@
 .gear-ranks [data-owned=true]{color:var(--sea);font-weight:700}
 .gear-ranks .rarity{margin-right:4px}
 .reward-meta{flex-wrap:wrap;gap:4px}
+
+/* Test-only camera controls. Keep them outside the canvas and touch rail. */
+#debug-form .trial-options{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}
+#debug-form .trial-views{display:flex;border:0;padding:0;gap:4px}
+.trial-views legend{padding:0 0 5px}
+.trial-views label{position:relative;flex:1;cursor:pointer}
+.trial-views input{position:absolute;inset:0;opacity:0;margin:0;cursor:inherit}
+.trial-views span{display:grid;place-items:center;min-height:42px;border:1px solid var(--line);color:#cadbd9;background:#0d1c22;font-weight:650}
+.trial-views :checked+span,#debug-tools [data-view][aria-pressed=true]{border-color:var(--sea);color:var(--sea);background:#173831}
+.trial-views :focus-visible+span{outline:2px solid var(--gold);outline-offset:1px}
+.trial-views :disabled+span,#debug-form [name=position]:disabled{opacity:.55}
+.trial-info{color:var(--gold);font-size:13px;margin-top:-6px}
+#debug-tools:not([hidden]){background:#101e26;border-color:var(--line);align-items:center}
+#debug-tools button{border-color:#45616c;color:#dbe6e5;white-space:nowrap}
+#debug-tools button:enabled:hover{color:var(--gold);border-color:var(--gold)}
+.trial-tools,.trial-buttons,.trial-route{display:flex;gap:4px;align-items:center}
+.trial-tools{gap:14px;margin-left:auto}
+#debug-tools [data-leg][aria-current]{background:#382e20;border-color:var(--gold);color:var(--gold)}
+#debug-tools [data-view]:disabled:not([aria-pressed=true]){opacity:.45}
+@media(max-width:800px),(pointer:coarse){
+  #debug-tools:not([hidden]){gap:4px;padding:5px 6px;justify-content:center}
+  #debug-tools button{padding:4px 7px;min-height:36px}
+  .trial-tools{margin-left:0;gap:8px}
+}
+@media(max-width:620px){
+  #debug-form .trial-options{grid-template-columns:minmax(0,1fr);gap:10px}
+  .trial-tools{width:100%;justify-content:center}
+  .trial-tools>div{flex:1;max-width:210px}
+  #debug-tools .trial-tools button{flex:1;padding:4px 3px}
+}

@@ -220,3 +220,26 @@ html:has(.playing),body.playing{overscroll-behavior:none;overflow:hidden}
   #companions span{width:17px}
   #shield{font-size:11px}
 }
+/* Only the test panel adds a fourth row. Fit its height even in a short
+   desktop window, keeping the floor at its real aspect ratio. */
+body:has(.trial-tools) .company-stage{container-type:size}
+body:has(.trial-tools) #arena{width:min(100%,177.778cqh);margin-inline:auto}
+@media(min-width:781px) and (not (pointer:coarse)){
+  body:has(.trial-tools) #field{container:trial / inline-size}
+  body:has(.trial-tools) .company-stage{height:min(56.25cqw,max(145px,100dvh - 216px))}
+  @container trial (max-width:965px){
+    #field .key-hints,#field .touch-buttons kbd{display:none}
+    #field #companions span{width:22px}
+    #field #hp:has(:nth-child(9)) .heart-unit{width:15px}
+    #field .slot{width:39px}
+  }
+}
+@media(pointer:coarse),(max-width:780px){
+  body:has(.trial-tools) .company-stage{height:clamp(145px,calc(100dvh - 244px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),102vw)}
+}
+@media(max-width:620px){
+  body:has(.trial-tools) #field .company-stage{height:clamp(145px,calc(100dvh - 318px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),105vw)}
+}
+@media(max-height:530px) and (orientation:landscape) and (pointer:coarse){
+  body:has(.trial-tools) #field .company-stage{height:100%}
+}

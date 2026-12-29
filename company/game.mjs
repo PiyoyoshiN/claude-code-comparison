@@ -29,9 +29,10 @@ import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
-const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-let debugSettings=debug?.initialSettings;
+const renderer=debug?new debug.TrialRenderer(canvas):new CompanyRenderer(canvas);
+const soundKey=SAVE_KEY+'.sound';
+let debugSettings=debug?.initialSettings,debugStep=0,trialTools;
 let saved=null,rosterRecord=[],sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
@@ -275,7 +276,7 @@ function guide(){
 }
 function openDebug(){
   const inBattle=battle?.phase==='active';
-  show('debug',heading('開発用デバッグ','戦闘テスト')+copy('部屋と編成を選んで一戦だけ試せます。遠征の進行は保存されません。')+
+  show('debug',heading('開発用デバッグ','戦闘テスト')+copy('視野の変更は戦場だけに反映されます。遠征の記録は変わりません。')+
     debug.formMarkup(inBattle));
   debug.bindForm(el('debug-form'),debugSettings,startDebug);
   const listen=el('debug-listen');
@@ -292,9 +293,25 @@ function syncDebugFloor(){
   renderer.floorOverlay=debugSettings.showFloor?debug.drawFloor:null;
   el('debug-floor').setAttribute('aria-pressed',String(debugSettings.showFloor));
 }
-function startDebug(settings){
-  debugSettings=settings;run=debug.createRun(settings);
-  syncDebugFloor();enter();
+function startDebug(settings,step=0,transition=false){
+  if(shell.inert)return;
+  const position=debug.trialRooms(settings)[step];
+  if(position===undefined)return;
+  debugSettings=settings;debugStep=step;
+  run=debug.createRun({...settings,position});
+  syncDebugFloor();
+  trialTools(settings,step);
+  renderer.setView(debug.trialView(position,settings.view),0,transition);
+  enter();
+}
+function retryDebug(){startDebug(debugSettings,debugStep);}
+function moveTrial(step){startDebug(debugSettings,step,true);}
+function changeTrialView(view){
+  if(!active()||battle.room.guardian||battle.room.rest)return;
+  debugSettings={...debugSettings,view};
+  renderer.setView(view,battle.age,true);
+  trialTools(debugSettings,debugStep);
+  renderer.draw(battle);canvas.focus({preventScroll:true});
 }
 function roleChoices(mastery){
   const roles=availableRoles(mastery);
@@ -432,9 +449,12 @@ async function acceptReward(item,star=null){
 }
 function showResult(){
   if(debug){
-    show('debug-end',heading('戦闘テスト',battle.phase==='clear'?'部屋をクリア':'戦闘終了')+
+    const course=debugSettings.course,cleared=battle.phase==='clear';
+    const retry=btn('debug-retry',course?'この部屋で再戦':'同じ条件で再戦',cleared&&course?'glass-action':'gold-action');
+    const restart=course?btn('debug-restart','連戦の最初から',cleared?'gold-action':'glass-action'):'';
+    show('debug-end',heading('戦闘テスト',cleared?(course?'連戦クリア':'部屋をクリア'):'戦闘終了')+
       copy(currentRoom(run).name+'　／　'+roleName(run)+'　／　残響 '+run.company.length+'人')+
-      actions(btn('debug-retry','同じ条件で再戦','gold-action')+btn('debug-settings','検証設定へ')+
+      actions((cleared?restart+retry:retry+restart)+btn('debug-settings','検証設定へ')+
         '<a class="plain-action" href="./index.html">通常版へ</a>'));
     return;
   }
@@ -654,6 +674,8 @@ function onEvent(e){
     if(awarded.length)announceTitles();
     else if(e.type==='fallen'&&!debug&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
+    // Load the next room after the final frame and its events have finished.
+    if(debug&&e.type==='clear'&&debugStep+1<debug.trialRooms(debugSettings).length)return;
     showResult();return;
   }
   if(e.type==='goldwing')return;
@@ -700,7 +722,10 @@ function input(){
     y:joyY+Number(held('KeyS','ArrowDown'))-Number(held('KeyW','ArrowUp')),
     attack:attackEdge||held('KeyJ','KeyZ')||buttonPointers.attack.size>0||mouseId!==null,dash:dashEdge,skill:skillEdge};
   if(sacrificeSlot!==null){command.sacrifice=sacrificeSlot;sacrificeSlot=null;}
-  if(mousePoint)command.aim=Math.atan2(mousePoint.y-battle.player.y,mousePoint.x-battle.player.x);
+  if(mousePoint){
+    const aim=debug?renderer.pointToWorld(mousePoint.x,mousePoint.y):mousePoint;
+    command.aim=Math.atan2(aim.y-battle.player.y,aim.x-battle.player.x);
+  }
   attackEdge=false;dashEdge=false;skillEdge=false;return command;
 }
 function frame(time){
@@ -711,8 +736,10 @@ function frame(time){
       debt-=1000/HZ;battle.tick(input());
       for(const event of battle.events)onEvent(event);
       if(battle.age%3===0||battle.phase!=='active')renderHud(battle);
+      if(debug&&battle.phase==='clear')break;
     }
     renderer.draw(battle);
+    if(debug&&active()&&battle.phase==='clear')moveTrial(debugStep+1);
   }else debt=0;
   previous=time;if(time>signalUntil)el('signal').hidden=true;
   requestAnimationFrame(frame);
@@ -753,7 +780,8 @@ panel.addEventListener('click',event=>{
   if(action==='fresh'){fresh();return;}
   if(action==='choose-first'){chooseFirst();return;}
   if(debug&&action==='debug-settings'){openDebug();return;}
-  if(debug&&action==='debug-retry'){startDebug(debugSettings);return;}
+  if(debug&&action==='debug-retry'){retryDebug();return;}
+  if(debug&&action==='debug-restart'){startDebug(debugSettings);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
       run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,rosterRecord);
@@ -805,7 +833,8 @@ el('depart').onclick=depart;el('codex').onclick=codex;el('members').onclick=rost
 if(debug){
   el('debug-tools').hidden=false;
   el('debug-settings').onclick=openDebug;
-  el('debug-retry').onclick=()=>startDebug(debugSettings);
+  el('debug-retry').onclick=retryDebug;
+  trialTools=debug.setupTrialTools(el('debug-tools'),changeTrialView,moveTrial);
   el('debug-floor').onclick=()=>{
     debugSettings={...debugSettings,showFloor:!debugSettings.showFloor};
     syncDebugFloor();renderer.draw(battle);canvas.focus({preventScroll:true});
@@ -839,6 +868,11 @@ window.addEventListener('keydown',e=>{
     if(e.code==='Enter'&&!e.repeat&&!e.target.closest?.('button,a')&&!landing.hidden){e.preventDefault();depart();}return;
   }
   if(e.code==='KeyF'&&run.relics.sacrifice){e.preventDefault();if(!e.repeat)chooseSacrifice();return;}
+  if(debug&&['Digit1','Digit2','Digit3'].includes(e.code)){
+    e.preventDefault();
+    if(!e.repeat)changeTrialView(debug.views[Number(e.code.at(-1))-1]);
+    return;
+  }
   if(!gameKeys.has(e.code)||e.target.closest?.('button,a'))return;
   e.preventDefault();
   if(!e.repeat&&!keys.has(e.code)){
@@ -874,12 +908,13 @@ function returnToPage(){
 }
 window.addEventListener('pageshow',returnToPage);
 document.addEventListener('visibilitychange',()=>document.hidden?leavePage():returnToPage());
+const aimPoint=e=>debug?{x:e.clientX,y:e.clientY}:renderer.pointToWorld(e.clientX,e.clientY);
 canvas.onpointerdown=e=>{
   if(!active()||e.pointerType==='touch'||e.button!==0)return;
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);mouseId=e.pointerId;attackEdge=true;
-  mousePoint=renderer.pointToWorld(e.clientX,e.clientY);
+  mousePoint=aimPoint(e);
 };
-canvas.onpointermove=e=>{if(e.pointerId===mouseId)mousePoint=renderer.pointToWorld(e.clientX,e.clientY);};
+canvas.onpointermove=e=>{if(e.pointerId===mouseId)mousePoint=aimPoint(e);};
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===mouseId){mouseId=null;mousePoint=null;}};
 const stick=el('stick');
 function moveStick(e){

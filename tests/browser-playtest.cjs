@@ -8,7 +8,7 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
     let time=100,queue=[];
     Object.defineProperty(performance,'now',{value:()=>time});
     window.requestAnimationFrame=fn=>{queue.push(fn);return queue.length;};
-    window.advance=n=>{for(let t=0;t<n;t++){time+=20.001;const callbacks=queue;queue=[];for(const fn of callbacks)fn(time);}};
+    window.advance=(n,dt=20.001)=>{for(let t=0;t<n;t++){time+=dt;const callbacks=queue;queue=[];for(const fn of callbacks)fn(time);}};
     window.audioStarts=[];
     const make=AudioContext.prototype.createBufferSource;
     AudioContext.prototype.createBufferSource=function(){const node=make.call(this),start=node.start;
@@ -21,6 +21,7 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
   const value=id=>evaluate('document.getElementById('+JSON.stringify(id)+').textContent');
   const snap=async(name)=>{if(!process.env.AFTERBELL_SCREENSHOTS)return;const artifact=await rpc('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(process.env.AFTERBELL_SCREENSHOTS,name+'.png'),Buffer.from(artifact.data,'base64'));};
   await require('./company-browser.cjs')({rpc,evaluate,until,url,click,advance,action,value,snap,interfaceOnly});
+  await require('./camera-browser.cjs')({rpc,evaluate,until,url,click,advance,action,value,snap});
   if(!interfaceOnly){
     const tracks=await evaluate(`(async()=>{
       const {BelfryAudio,prepareLoop}=await import('./audio.mjs');

@@ -516,7 +516,7 @@ export class Renderer {
     if(!width||!height)return;
     let visible=clamp(Math.round(H*width/height),1,W);
     if(W-visible<2)visible=W;
-    if(visible===this.viewWidth)return;
+    if(visible*2===this.canvas.width)return;
     const room=this.cameraRoom;
     this.viewWidth=visible;this.canvas.width=visible*2;this.cameraRoom=null;
     if(room)this.draw(room);
@@ -564,16 +564,21 @@ export class Renderer {
     }
     c.drawImage(this.scenery,0,0,W,H);
   }
-  draw(b) {
-    const c=this.c,t=b.age,rew=b.phase==='rewind',k=rew?b.rewindClock/REWIND_TICKS:0;
-    const replayTick=rew?Math.max(0,b.age-1-Math.round(k*k*Math.min(b.age-1,110))):Math.max(0,b.age-1);
-    const player=rew?(b.tape.at(replayTick)||b.player):b.player;
+  positionCamera(b,player) {
+    const c=this.c,t=b.age;
     const targetX=clamp(player.x-this.viewWidth/2,0,W-this.viewWidth);
     if(this.cameraRoom!==b || t===0 || this.reduced)this.viewX=targetX;
     else this.viewX+=(targetX-this.viewX)*.19;
     this.cameraRoom=b;
-    c.setTransform(2,0,0,2,0,0);c.imageSmoothingEnabled=false;c.globalAlpha=1;
+    c.setTransform(2,0,0,2,0,0);
     c.translate(-Math.round(this.viewX*2)/2,0);
+  }
+  draw(b) {
+    const c=this.c,t=b.age,rew=b.phase==='rewind',k=rew?b.rewindClock/REWIND_TICKS:0;
+    const replayTick=rew?Math.max(0,b.age-1-Math.round(k*k*Math.min(b.age-1,110))):Math.max(0,b.age-1);
+    const player=rew?(b.tape.at(replayTick)||b.player):b.player;
+    this.positionCamera(b,player);
+    c.imageSmoothingEnabled=false;c.globalAlpha=1;
     c.save();
     if(!this.reduced && b.shake>.2 && !rew)c.translate(Math.round(Math.sin(t*19)*b.shake*.6),Math.round(Math.cos(t*12)*b.shake*.4));
     this.background(b);

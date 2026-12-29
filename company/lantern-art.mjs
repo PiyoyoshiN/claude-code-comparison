@@ -112,6 +112,14 @@ export class CompanyRenderer extends Renderer {
     super.draw(battle);
     if(battle.lord)drawLordOverlay(this.c,battle,this.viewX,this.viewWidth,this.reduced);
   }
+  lanternMarker(x,y){
+    const marker=clamp(x,this.viewX+7,this.viewX+this.viewWidth-7);
+    if(marker===x)return false;
+    const c=this.c,side=Math.sign(x-marker);
+    c.fillStyle='#c2f8dc';c.beginPath();c.moveTo(marker+side*4,y-6);
+    c.lineTo(marker-side*2,y-10);c.lineTo(marker-side*2,y-2);c.closePath();c.fill();
+    return true;
+  }
   background(battle){
     super.background(battle);
     if(battle.encounter?.stars)starFloor(this.c,battle.age,this.reduced);
@@ -124,12 +132,7 @@ export class CompanyRenderer extends Renderer {
     for(const ghost of battle.echoes){
       if(ghost.pose||ghost.sacrificed||ghost.erased)continue;
       const {x,y}=ghost.actor;
-      const marker=clamp(x,this.viewX+7,this.viewX+this.viewWidth-7);
-      if(marker!==x){
-        const side=Math.sign(x-marker);
-        c.fillStyle='#c2f8dc';c.beginPath();c.moveTo(marker+side*4,y-6);
-        c.lineTo(marker-side*2,y-10);c.lineTo(marker-side*2,y-2);c.closePath();c.fill();
-      }else drawLantern(c,x,y,recall.target===ghost?recall.ticks/HZ:0,battle.age,this.reduced);
+      if(!this.lanternMarker(x,y))drawLantern(c,x,y,recall.target===ghost?recall.ticks/HZ:0,battle.age,this.reduced);
     }
   }
 }
