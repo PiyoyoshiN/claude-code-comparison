@@ -5,11 +5,12 @@ import {expedition,readExpedition,recordLife,settleRoom,succeedLife} from '../co
 import {LORD_HP,SHATTER} from '../company/lord.mjs';
 import {titles,earnedTitles,titleNotice,titleList} from '../company/honours.mjs';
 import {HZ} from '../content/math.mjs';
+import {TYPES} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {rehearseCompany} from './company-inputs.mjs';
 
 const reload=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
-const start=(position=0,reprise=true)=>expedition(225,'blade',5,position,reprise);
+const start=(position=0,reprise=true)=>expedition(226,'blade',5,position,reprise);
 
 test('legacy clears unlock the ending and recover titles only once, with the final title hidden',()=>{
   const r=start(29,false);
@@ -41,7 +42,7 @@ test('reprise is off by default, gated on a clear and retained across a fall',()
   assert.ok(succeedLife(next,'conductor'));assert.equal(reload(next).reprise,true);
 });
 test('reprise boosts enemies while preserving spawns and saved companion stats across all 30 rooms',()=>{
-  const bosses=new Set();
+  const seen=new Set();
   for(const room of ROOMS){
     const plain=new CompanyBattle(start(room.index,false)),hard=new CompanyBattle(reload(start(room.index)));
     assert.deepEqual(plain.stats,hard.stats);
@@ -49,12 +50,33 @@ test('reprise boosts enemies while preserving spawns and saved companion stats a
     plain.enemies.forEach((e,i)=>{
       const h=hard.enemies[i];
       assert.deepEqual([h.kind,h.x,h.y],[e.kind,e.x,e.y]);
-      assert.equal(h.hp,Math.ceil(e.hp*(e.major?3:1.5)));
+      assert.equal(h.hp,10*e.hp);
       assert.equal(h.maxHp,h.hp);
-      if(h.major)bosses.add(h.kind);
+      seen.add(h.kind);
+      for(const [battle,foe] of [[plain,e],[hard,h]]){
+        const p=battle.player;
+        p.inv=0;p.hp=p.maxHp=100;
+        battle.fire(foe,0,80);
+        const bolt=battle.bolts.pop();
+        bolt.x=p.x;bolt.y=p.y;
+        assert.ok(battle.boltContact(bolt));
+      }
+      assert.equal(100-hard.player.hp,3*(100-plain.player.hp),h.kind);
     });
   }
-  assert.equal(bosses.size,5);
+  assert.deepEqual(seen,new Set(Object.keys(TYPES)));
+});
+test('only enemy damage is tripled, before shields and oath sharing and never on friendly fire',()=>{
+  const r=start();r.relics={oath:1};
+  r.company=[recordLife({...r,role:'ward',relics:{}})];
+  const b=new CompanyBattle(r),p=b.player,ally=b.echoes[0].actor;
+  p.inv=0;p.shield=1;
+  b.damageActor(p,1,b.enemies[0]);
+  assert.equal(p.shield,0);
+  assert.equal(p.hp,p.maxHp-1.5);
+  assert.equal(ally.hp,ally.maxHp-.5);
+  ally.inv=0;b.damageActor(ally,1,{kind:'ruthless'});
+  assert.equal(ally.hp,ally.maxHp-1.5);
 });
 test('direct hits repeat once after 0.2 seconds for a hero or an echo, including crits but excluding procs',()=>{
   for(const which of ['player','echo']){
@@ -79,7 +101,7 @@ test('reprise cannot carry hits past either scripted phase gate',()=>{
   b.strike(e,e.maxHp,false,0);assert.equal(e.mode,'shatter');
   assert.equal(b.perks.pending.length,0);
   for(let t=0;t<SHATTER;t++)b.tick({});
-  assert.equal(e.form,2);assert.equal(e.maxHp,3*LORD_HP[1]);
+  assert.equal(e.form,2);assert.equal(e.maxHp,10*LORD_HP[1]);
   b.strike(e,e.hp*.3,false,0);
   for(let t=0;t<.2*HZ;t++)b.perks.step();
   assert.equal(e.mode,'erase');assert.equal(e.hp,e.maxHp/2);assert.equal(b.perks.pending.length,0);

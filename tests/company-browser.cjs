@@ -29,6 +29,24 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const depart=()=>afterEntry(click('depart'));
   const pick=role=>afterEntry(tap('[data-role='+role+']'));
   const chooseItem=()=>afterEntry(tap('[data-item]'));
+  const sendKey=(type,code,autoRepeat=false)=>{
+    const space=code==='Space',n=space?32:13;
+    return rpc('Input.dispatchKeyEvent',{type,code,key:space?' ':'Enter',autoRepeat,
+      text:type==='keyDown'?(space?' ':'\r'):'',windowsVirtualKeyCode:n,nativeVirtualKeyCode:n,isKeypad:code==='NumpadEnter'});
+  };
+  const guardChoice=async sel=>{
+    const original=await record();
+    await evaluate('document.querySelector('+JSON.stringify(sel)+').focus()');
+    const focus="document.activeElement.matches("+JSON.stringify(sel)+")";
+    assert.ok(await evaluate(focus),sel);
+    const before=await value('panel');
+    for(const key of ['Space','Enter','NumpadEnter']){
+      await sendKey('keyDown',key);await sendKey('keyDown',key,true);await sendKey('keyUp',key);
+      assert.ok(await evaluate(focus),sel+' activated by '+key);
+      assert.equal(await value('panel'),before);
+      assert.deepEqual(await record(),original);
+    }
+  };
   const isReady="document.querySelector('#route canvas')?.width===24";
   const setSave=async(run,beforeStart)=>{
     await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
@@ -443,6 +461,23 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   r=await stored();await click('codex');await action('close');
   assert.deepEqual(await stored(),r);
   assert.equal(r.role,'ward');assert.equal(r.company.length,1);
+  // Release a held dash after a real battle finishes and the first card gets focus.
+  const dashEnd=expedition(45,'archer',5);
+  dashEnd.relics={edge:300,reachSR:5,hasteSR:5,heartSR:10,split:1};
+  dashEnd.hp=lifeStats(dashEnd).hp;
+  await setSave(dashEnd);
+  await sendKey('keyDown','Space');await advance(5);
+  assert.match(await value('dash-time'),/秒/);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
+  for(let n=0;n<25&&!(await evaluate("document.querySelector('[data-item]')!==null"));n++)await advance(60);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ',bubbles:true}))");
+  assert.ok(await evaluate("document.activeElement.matches('[data-item]')"));
+  await sendKey('keyDown','Space',true);await sendKey('keyUp','Space');
+  assert.equal((await stored()).phase,'reward');
+  assert.equal((await stored()).position,0);
+  await guardChoice('[data-item]');
+  await afterEntry(pressAt('[data-item]'));
+  assert.equal((await stored()).position,1);
   // Star and bird rewards can coexist. Reopening the pending choice must
   // never grant the first item twice or silently equip a cursed second item.
   await setSave({...expedition(35,'blade',0,1),phase:'reward',stars:true,bird:true});
@@ -450,7 +485,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await chooseItem();
   assert.equal(await value('dialog-heading'),'星の遺物をひとつ');
   const stars=await evaluate("[...document.querySelectorAll('[data-item]')].map(b=>b.dataset.item)");
-  assert.equal(stars.length,3);await action('back');
+  assert.equal(stars.length,3);
+  await guardChoice('[data-item]');await guardChoice('[data-action=leave-star]');
+  await action('back');
   assert.deepEqual((await stored()).relics,{});
   await chooseItem();
   await snap('star-offer');
@@ -481,6 +518,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Page.reload');await until(isReady);await depart();await advance(5);
   assert.equal(await value('dialog-heading'),'休息の鐘が鳴った');
   assert.deepEqual(await stored(),rested);
+  await guardChoice('[data-item]');
   await chooseItem();assert.equal((await stored()).position,8);
   // Fall in the next fight and resume the
   // class picker after a reload, checking both the map and actual spawn.
@@ -539,7 +577,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('input[name=restart]').length"),0);
   await pick('blade');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await evaluate("document.querySelector('[data-carry=vessel]').click()");
+  await guardChoice('[data-carry=vessel]');
+  await pressAt('[data-carry=vessel]',true);
+  await guardChoice('[data-continue]');
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
   await snap('carry-mobile');
   await afterEntry(tap('[data-continue]'));
@@ -565,6 +605,15 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(const id of ['vessel','bank','hasteR'])await tap('[data-carry='+id+']');
   await afterEntry(tap('[data-continue]'));
   assert.deepEqual((await record()).pending,['carry','heir']);
+
+  // Resume the same encounter on both difficulties. Catch the first crest
+  // before the second one hits and read values from the actual HUD.
+  for(const hard of [false,true]){
+    await setSave(expedition(35,'ward',5,22,hard));await advance(175);
+    assert.equal(await evaluate("Number(document.querySelector('#boss .meter').getAttribute('aria-valuemax'))"),hard?4800:480);
+    assert.equal(await evaluate("Number(document.querySelector('#hp').getAttribute('aria-valuenow'))"),hard?1:5);
+    await snap(hard?'hard-surf':'normal-surf');
+  }
 
   // A final-room fall alone lets the player return to a cleared region.
   const finalFall=expedition(321,'blade',5,29,true);
@@ -661,6 +710,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(merged.titles.includes('rescue')&&merged.titles.includes('tower')&&!merged.titles.includes('invalid'));
 
   await setSave({...chamber,relics:{bank:1}});
+  await guardChoice('[data-action=skip]');
   await afterEntry(action('skip'));
   assert.ok(!(await record()).titles.includes('pass'));
   await setSave({...expedition(253,'blade',4,28),phase:'reward',relics:{bank:1}});
@@ -870,20 +920,51 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await stored(),completed);
   await action('home');await depart();
   assert.equal(await evaluate("document.getElementById('reprise').checked"),false);
+  const normalParty=completed.company,fielded=new Set(normalParty.map(g=>g.role)).size;
+  assert.ok(fielded>0);
+  assert.ok((await value('panel')).includes('ノーマル踏破時の残響'+fielded+'人'));
+  assert.match(await value('panel'),/敵の攻撃力3倍、HP10倍/);
   await click('reprise');await snap('company-reprise');
+  assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
+  await action('close');assert.deepEqual(await stored(),completed);
+  await depart();await click('reprise');
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[]});
   assert.equal(await evaluate("document.querySelectorAll('[data-role]').length"),8);
   await pick('conductor');assert.equal((await stored()).position,0);assert.equal((await stored()).mastery,5);
   assert.equal((await stored()).reprise,true);
+  assert.deepEqual((await stored()).company,normalParty);
+  assert.deepEqual((await stored()).relics,{});
+  assert.equal(await value('allies'),fielded+' / '+fielded+'人');
   await rpc('Page.reload');await until(isReady);
   assert.ok((await value('worn-title')).includes(echoName));
+  assert.deepEqual((await record()).normalCompany,normalParty);
+  await depart();assert.match(await value('region'),/ハード/);
+  assert.equal(await value('allies'),fielded+' / '+fielded+'人');
+  await advance(2);await snap('hard-party');
+  await click('pause');await action('home');await click('fresh');await action('choose-first');
+  await pick('blade');assert.deepEqual((await stored()).company,[]);
+  await click('pause');await action('home');await rpc('Page.reload');await until(isReady);
+  await click('fresh');await action('choose-first');await click('reprise');await pick('conductor');
+  await rpc('Page.reload');await until(isReady);
   const snapshot=await record();
+  assert.deepEqual(snapshot.run.company,normalParty);
+  assert.deepEqual(snapshot.normalCompany,normalParty);
   assert.equal(snapshot.equipped,'echo');
   assert.ok(collected.every(id=>snapshot.titles.includes(id)));
   await depart();assert.match(await value('region'),/ハード/);
   assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
+  // The alias immediately replaces its document. Poll the main frame URL
+  // before reading the DOM to avoid evaluating inside a discarded document.
+  const waitForGame=async search=>{
+    const target=new URL('index.html'+search,url).href,start=Date.now();
+    while((await rpc('Page.getFrameTree')).frameTree.frame.url!==target){
+      assert.ok(Date.now()-start<15000,'Did not navigate to '+target);
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  };
   await rpc('Page.navigate',{url:new URL('inheritance.html?debug=1',url).href});
+  await waitForGame('?debug=1');
   await until("document.querySelector('#debug-form select')?.options.length===30");
   assert.ok(await evaluate("location.pathname.endsWith('/index.html')&&location.search==='?debug=1'"));
   await watchEffects();
@@ -953,7 +1034,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await value('allies'),'0 / 1人');
   assert.ok(await evaluate("document.querySelector('#lantern-status').hidden"));
   await click('debug-settings');
-  await evaluate("document.querySelector('#debug-form a').click()");await until(isReady);
+  await evaluate("document.querySelector('#debug-form a').click()");
+  await waitForGame('');await until(isReady);
   assert.deepEqual(await record(),snapshot);assert.equal(await evaluate("document.querySelector('#debug-tools').hidden"),true);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});

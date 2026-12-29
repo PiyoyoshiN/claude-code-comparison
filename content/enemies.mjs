@@ -36,8 +36,9 @@ for(const [id,attacks] of Object.entries({mite:['bite'],guard:['cleave'],seer:['
 TYPES.boss.name='零時の番鐘';
 TYPES.mite.name='錆虫';TYPES.guard.name='鐘楼の衛兵';TYPES.seer.name='灯火の術師';TYPES.ram.name='鉄角';
 
-// Also applied when the final guardian changes form and replaces its health pool.
-export const repriseHp=(run,hp,major)=>run.reprise?Math.ceil(hp*(major?3:1.5)):hp;
+// Hard mode uses the finished normal stats, including each final boss form.
+export const HARD={hp:10,attack:3};
+export const repriseHp=(run,hp)=>run.reprise?hp*HARD.hp:hp;
 
 // The co-op campaign's difficulty index tracks the number of prior guardian clears.
 const companyBossHp={boss:188,axle:264,observer:360,priestess:480,lord:560};
@@ -49,7 +50,7 @@ export function scaleEnemy(spawn,run) {
     const bossHp=companyBossHp[spawn.kind];
     if(bossHp!==undefined)hp=bossHp;
     else if(!type.major&&spawn.kind!=='smith')hp=Math.round(hp*1.2**(run.difficulty||0));
-    hp=repriseHp(run,hp,type.major);
+    hp=repriseHp(run,hp);
   }
   return {...spawn,...type,hp,maxHp:hp,alive:true,mode:'portal',timer:0,angle:Math.PI/2,cd:12+spawn.variant%15,
     hit:0,stunned:0,pattern:0,attack:'',hitPlayer:false,consume:0};

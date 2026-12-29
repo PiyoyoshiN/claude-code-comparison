@@ -12,6 +12,7 @@ import {prepareLordArt} from './lord-art.mjs';
 import {suspended,lordArena} from './lord.mjs';
 import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
+import {HARD} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {scene,renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
@@ -21,7 +22,7 @@ import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
 import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
-import {SAVE_KEY,expedition,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
+import {SAVE_KEY,expedition,normalCompanyFor,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
   loot,advanceRoom,readExpedition,retryPosition,restartOptions,chooseRestart,rewardExtras,starLoot,lateReward} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
@@ -31,11 +32,12 @@ const shell=document.querySelector('.company-shell');
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
 let debugSettings=debug?.initialSettings;
-let saved=null,sound=true,earned=[],awarded=[],equipped='',film=null;
+let saved=null,normalCompany=[],sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     saved=readExpedition(data);
+    normalCompany=normalCompanyFor(data,saved);
     if(data?.version===1){
       earned=earnedTitles(data.titles,saved);
       if(earned.includes(data.equipped))equipped=data.equipped;
@@ -102,7 +104,12 @@ function persist(equipOnly=false){
     }
     data.titles=earned;
     data.equipped=equipped;
-    if(!equipOnly&&saved.phase==='battle'&&awarded.length)data.pending=awarded;
+    if(!equipOnly){
+      // A normal win already contains the full record. Keep that record when
+      // another expedition replaces the playable checkpoint.
+      if((saved.phase!=='won'||saved.reprise)&&normalCompany.length)data.normalCompany=normalCompany;
+      if(saved.phase==='battle'&&awarded.length)data.pending=awarded;
+    }
     localStorage.setItem(SAVE_KEY,JSON.stringify(data));el('storage-note').hidden=true;
   }
   catch{el('storage-note').hidden=false;}
@@ -116,6 +123,7 @@ function writeCheckpoint(extra=[]){
   awarded.push(...next.filter(id=>!earned.includes(id)));
   earned=next;
   saved=readExpedition({version:1,run});
+  if(saved.phase==='won'&&!saved.reprise)normalCompany=saved.company;
   persist();
 }
 function syncSound(){
@@ -253,7 +261,7 @@ function area(index){
 function fresh(){
   if(!saved||saved.phase==='won'){chooseFirst();return;}
   show('fresh',heading('遠征のやり直し','最初の部屋から登りますか？')+
-    copy('次の画面で職を選ぶと、今の遠征と残響の記録を置き換えます。解放した職と称号は引き継ぎます。')+
+    copy('次の画面で職を選ぶと、進行中の遠征とその残響の記録を置き換えます。解放した職と称号は引き継ぎます。')+
     actions(btn('home','戻る')+btn('choose-first','職を選ぶ','gold-action')));
 }
 function guide(){
@@ -299,8 +307,10 @@ function roleChoices(mastery){
   }).join('')+'</div>';
 }
 function chooseFirst(){
+  const allies=normalCompany.length?fieldCompany({company:normalCompany}).length:0;
+  const companyNote=allies?'ノーマル踏破時の残響'+allies+'人が同行。':'';
   const option=saved?.mastery===GUARDIAN_JOBS.length?
-    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>通常敵の体力は1.5倍、番人は3倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
+    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>'+companyNote+'敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
   show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
     option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
@@ -361,7 +371,8 @@ function toggleLegacy(button){
 async function beginLife(carried=0){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
   writeCheckpoint(carried>=3?['carry','heir']:carried?['carry']:[]);
-  const started=await enter(!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'',run.company.at(-1));
+  const joined=run.company.length>(run.normalCount||0)?run.company.at(-1):null;
+  const started=await enter(!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'',joined);
   if(started&&!entranceSound()){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
@@ -739,7 +750,7 @@ panel.addEventListener('click',event=>{
   if(debug&&action==='debug-retry'){startDebug(debugSettings);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked);
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,normalCompany);
     }else if(screen==='inherit'){
       const offer=inheritanceFor(run,role);
       if(offer){chooseLegacy(role,offer);return;}
@@ -801,6 +812,17 @@ el('sound').onclick=()=>{
   if(active())canvas.focus({preventScroll:true});
 };
 const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyZ','Space','KeyK','KeyE','KeyX']);
+// A held dash may be released after the reward dialog took focus. Cancel
+// native button activation on both edges, including repeats and numpad Enter.
+function guardRelicChoice(e){
+  if(!dialog.open||!['reward','stars','carry'].includes(screen))return;
+  if(!['Space','Enter','NumpadEnter'].includes(e.code)&&e.key!==' '&&e.key!=='Enter')return;
+  if(e.target.closest?.('[data-item],[data-carry],[data-continue],[data-action="skip"],[data-action="leave-star"]')){
+    e.preventDefault();
+  }
+}
+panel.addEventListener('keydown',guardRelicChoice);
+panel.addEventListener('keyup',guardRelicChoice);
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert)return;
   if((e.code==='KeyP'||e.code==='Escape')&&(screen==='pause'||active())){

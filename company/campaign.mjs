@@ -124,13 +124,30 @@ function enterRoom(run,position){
   run.bonus=false;run.lucky=false;run.legacyOffer=false;run.newJob=false;
   locate(run);
 }
-export function expedition(seed,role='blade',mastery=0,position=0,reprise=false) {
+// The last normal clear is independent of the current expedition. A pre-update
+// win has no separate record, so recover it directly from the loaded run.
+export function normalCompanyFor(save,run){
+  if(run?.mastery!==GUARDIAN_JOBS.length)return [];
+  if(!run.reprise&&run.phase==='won')return run.company;
+  if(save?.version!==1||!Array.isArray(save.normalCompany))return [];
+  return save.normalCompany.map(readNormalMember).filter(Boolean);
+}
+function readNormalMember(member){
+  return readCompanion(member,member?.gearVersion===1?1:2);
+}
+export function expedition(seed,role='blade',mastery=0,position=0,reprise=false,normalCompany=[]) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
   Object.assign(run,{gearVersion:2,position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,
     newJob:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
+  // Training and kill counters can change in battle. Never share mutable
+  // members with the normal clear, even on a second hard start.
+  if(run.reprise&&position===0&&normalCompany.length){
+    run.company=normalCompany.map(readNormalMember).filter(Boolean);
+    if(run.company.length)run.normalCount=run.company.length;
+  }
   equipLife(run,role);locate(run);
   return run;
 }
@@ -154,7 +171,7 @@ export function settleRoom(battle) {
     for(const g of battle.echoes||[])if(g.pose)g.build.training=Math.min(8,(g.build.training||0)+1);
   }
   if(run.gearVersion===2&&run.position<ROOMS.length-1){
-    for(const g of battle.echoes||[])if(g.build.relics.drain)g.build.drainCount=g.actor.drainCount;
+    for(const g of battle.echoes||[])if(g.build.gearVersion!==1&&g.build.relics.drain)g.build.drainCount=g.actor.drainCount;
   }
   run.stars=!!battle.encounter?.stars;
   run.bird=!!battle.enemies?.some(e=>e.kind==='goldwing'&&!e.alive);
@@ -179,10 +196,14 @@ export function inheritanceFor(run,role){
   const donor=fieldCompany(run).find(build=>build.role===role);
   if(!donor)return null;
   const index=run.company.indexOf(donor);
-  const start=lifeStart(donor,run.company[index-1]);
+  // The first hard life started in room 1 regardless of where the last
+  // normal echo fell. Earlier donors retain their own history.
+  const start=index===run.normalCount?0:lifeStart(donor,run.company[index-1]);
   const cleared=donor.origin-start;
   const book=catalog(run);
-  const owned=Object.keys(book).filter(id=>donor.relics[id]>0&&(run.reprise||book[id].tier!=='UR+'));
+  const imported=index<(run.normalCount||0);
+  const owned=Object.keys(book).filter(id=>donor.relics[id]>0&&
+    (run.reprise||book[id].tier!=='UR+')&&(!imported||book[id].tier!=='N'));
   // The catalogue lists the three cards of each series in ascending order.
   const items=groupItems(owned,book).map(group=>group.at(-1));
   if(cleared<1||!items.length)return null;
@@ -316,8 +337,15 @@ export function readExpedition(raw) {
   if(!availableRoles(mastery).includes(build.role))return null;
   const run=Object.assign(expedition(r.seed,build.role,mastery,r.position,r.reprise),build);
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
-  run.phase=r.phase;run.bonus=r.bonus===true;run.company=r.company.map(member=>readCompanion(member,gearVersion)).filter(Boolean);
-  if(run.phase==='inherit'&&!run.company.length)return null;
+  run.phase=r.phase;run.bonus=r.bonus===true;
+  const imported=run.reprise&&gearVersion===2?whole(r.normalCount,r.company.length):0;
+  for(let i=0;i<r.company.length;i++){
+    const member=i<imported?readNormalMember(r.company[i]):readCompanion(r.company[i],gearVersion);
+    if(!member)continue;
+    run.company.push(member);
+    if(i<imported)run.normalCount=run.company.length;
+  }
+  if(run.phase==='inherit'&&run.company.length===(run.normalCount||0))return null;
   if(run.phase==='inherit')chooseRestart(run,r.retryAt);
   if(entrances.includes(r.lifeStart)&&r.lifeStart<=r.position)run.lifeStart=r.lifeStart;
   run.hp=clamp(Number.isFinite(r.hp)&&r.hp>0?r.hp:1,0,lifeStats(run).hp);

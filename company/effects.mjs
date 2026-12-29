@@ -24,12 +24,15 @@ export class GearEffects {
     // equipped rank once, even if several generations brought the same relic.
     const team=this.team={};
     for(const build of [b.run,...b.echoes.map(g=>g.build)]){
+      if(build.gearVersion===1&&build.relics.crystal)this.legacyCrystal=true;
+      if(build.gearVersion!==1&&build.relics.shareHeal)this.shareOverheal=true;
       for(const [id,n] of Object.entries(build.relics))team[id]=Math.max(n,team[id]||0);
     }
     this.freezeTicks=team.freeze?2*HZ:0;
     for(const p of b.party()){
       const echo=p!==b.player,build=echo?b.echoes[p.slot].build:b.run;
       p.gear=build.relics;
+      p.legacyGear=build.gearVersion===1;
       p.base=echo?{...build.stats}:b.stats;
       p.factor=1+.12*(build.skips||0);
       p.theft=[];p.hits=0;p.chain=0;p.drainCount=build.drainCount||0;
@@ -37,7 +40,7 @@ export class GearEffects {
       if(echo){
         const scale=1+.2*(team.echoReach||0);
         p.base.reach*=scale;p.base.area*=scale;
-        if(!this.legacy)p.base.forward*=scale;
+        if(p.base.forward!==undefined)p.base.forward*=scale;
         if(team.sturdy)p.hp=p.maxHp=p.maxHp*(1+.3*team.sturdy);
         if(team.vanguard){
           const e=b.enemies.reduce((a,e)=>!a||dist(e,b.player)<dist(a,b.player)?e:a,null);
@@ -63,7 +66,7 @@ export class GearEffects {
     const speed=(1+.1*p.theft.length)*(p.gear.chorus?1+.1*living(this.b).length:1)*(echo?1+.15*(this.team.swift||0):1)*
       (echo&&this.team.resolve&&p.hp<=p.maxHp/2?1.35:1);
     const exact=Math.max(1,p.base.cooldown/speed);
-    if(this.legacy)return Math.round(exact);
+    if(p.legacyGear)return Math.round(exact);
     // Carry only the rounding error of consecutive swings, never idle time.
     const delay=exact+(p.nextSwing===this.time?p.swingRemainder:0);
     const frames=Math.round(delay);
@@ -126,16 +129,14 @@ export class GearEffects {
       p.theft.push(this.time+2*HZ);
       if(p.theft.length>5)p.theft.shift();
     }
-    if(this.legacy){
-      if(r.drain&&++p.drainCount>=10){
-        p.drainCount=0;
-        this.heal(p,.03*r.drain*p.maxHp);
-      }
-    }else if(this.team.drain){
+    // A legacy echo keeps its own on-kill drain in a modern hard party.
+    if(this.team.drain){
       for(const owner of b.party()){
-        if(!owner.gear.drain||owner.hp<=0||++owner.drainCount<10)continue;
+        if(!owner.gear.drain||owner.hp<=0||(owner.legacyGear&&owner!==p))continue;
+        if(++owner.drainCount<10)continue;
         owner.drainCount=0;
-        this.heal(owner,.30*owner.maxHp);
+        const fraction=owner.legacyGear ? .03*owner.gear.drain : .30;
+        this.heal(owner,fraction*owner.maxHp);
       }
     }
     if(p&&p!==b.player&&this.team.relay)b.player.skillCd=Math.max(0,b.player.skillCd-HZ);
@@ -191,7 +192,7 @@ export class GearEffects {
     p.hp=Math.min(p.maxHp,old+points);
     if(p.hp>old)b.effect('heal',p.x,p.y,20,{echo:p!==b.player});
     if(p===b.player&&this.team.shareHeal){
-      const fraction=(this.legacy?p.hp-old:points)/p.maxHp;
+      const fraction=(this.shareOverheal?points:p.hp-old)/p.maxHp;
       for(const g of living(b))this.heal(g.actor,g.actor.maxHp*fraction);
     }
   }
@@ -232,7 +233,7 @@ export class GearEffects {
     g.pose=null;g.sacrificed=sacrifice;
     this.b.effect('break',p.x,p.y-5,25,{echo:true});
     this.b.event('allyDown',{role:p.role,sacrifice});
-    if(this.legacy&&this.team.crystal)this.shards.push(point(p));
+    if(this.legacyCrystal)this.shards.push(point(p));
     if(this.team.bomb&&!sacrifice)this.blast(p,p,52,p.maxHp*3,true);
   }
   sacrifice(slot){

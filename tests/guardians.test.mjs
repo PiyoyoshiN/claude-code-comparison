@@ -20,22 +20,22 @@ function start(b,attack){
 }
 function advance(b,n,input){for(let i=0;i<n;i++)b.tick(input);}
 
-test('01–04 double contact and shot damage once before shields, including echoes. Adds and 05 keep base damage',()=>{
+test('01–04 double contact and shots before shields. Hard triples all enemies, including adds and 05',()=>{
   for(const hard of [false,true])for(const pos of [4,10,16,22,29]){
     const b=room(pos,['smith'],hard),p=b.player,e=b.guardian??b.lord;
     if(pos===29)assert.equal(b.guardian,undefined);
-    const factor=pos===29?1:2;
+    const scale=hard?3:1,factor=(pos===29?1:2)*scale;
     for(const actor of b.party()){
-      actor.inv=0;const hp=actor.hp;
+      actor.inv=0;actor.hp=actor.maxHp=90;
       b.damageActor(actor,1,{kind:e.kind,id:e.id,attack:'fan'});
-      assert.equal(actor.hp,hp-factor);
+      assert.equal(actor.hp,90-factor);
     }
     p.inv=0;p.shield=1;
     b.damageActor(p,2,e);
     assert.equal(p.hp,91-3*factor);
     for(const add of b.enemies.filter(o=>!o.major)){
       p.inv=0;
-      const hp=p.hp;b.damageActor(p,1,add);assert.equal(hp-p.hp,1);
+      const hp=p.hp;b.damageActor(p,1,add);assert.equal(hp-p.hp,scale);
     }
   }
 });

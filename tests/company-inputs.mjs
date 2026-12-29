@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {angleTo,dist,HZ} from '../content/math.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {expedition,recordLife,advanceRoom,loot,starLoot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
+import {expedition,recordLife,inheritanceFor,chooseRestart,advanceRoom,loot,starLoot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {inDanger,suspended} from '../company/lord.mjs';
 import {movement} from './campaign-inputs.mjs';
 
@@ -12,6 +12,10 @@ function command(b){
   if(e){
     const a=angleTo(e,p),gap=dist(e,p);
     goal=gap>60?e:{x:e.x+45*Math.cos(a+.68),y:e.y+45*Math.sin(a+.68)};
+  }
+  if(b.run.reprise&&b.guardian?.kind==='priestess'){
+    const wave=b.guardian.technique?.rows?.some(row=>row.y+18>=p.y&&row.y<p.y&&!row.hit.has(p));
+    if(wave||b.guardian.clockTell===3)return {x:p.x<224?1:-1,attack:true,skill:true,dash:true};
   }
   const danger=b.bolts.some(q=>dist(q,p)<16)||
     (b.lord&&b.lord.timer<=5&&inDanger(b.lord,p));
@@ -36,10 +40,13 @@ export function rehearseCompany({reprise=false}={}){
   const first=new CompanyBattle(run);
   for(let t=0;t<4500&&first.phase==='active';t++)first.tick();
   assert.equal(first.phase,'fallen');settleRoom(first);assert.ok(succeedLife(run,roles[0]));
-  while(run.phase!=='won'&&attempts++<75){
+  // The hard rehearsal starts without a saved party. Allow several attempts
+  // from earlier regions to build one, and longer fights in the last room.
+  const attemptsLimit=reprise?160:75,tickLimit=reprise?18000:9000;
+  while(run.phase!=='won'&&attempts++<attemptsLimit){
     const b=new CompanyBattle(run),lord=b.lord;
     if(lord)finale={save:structuredClone(run),inputs:[],shots:{},reclaims:0};
-    for(let tick=0;tick<9000&&b.phase==='active';tick++){
+    for(let tick=0;tick<tickLimit&&b.phase==='active';tick++){
       // Collect all seven roles for the reunion replay without relying on a timeout.
       const input=lord&&b.echoes.length<roles.length?{}:command(b);
       b.tick(input);
@@ -54,18 +61,23 @@ export function rehearseCompany({reprise=false}={}){
     assert.notEqual(b.phase,'active','Stalled at '+b.room.name);assert.ok(settleRoom(b));
     run=readExpedition(JSON.parse(JSON.stringify({version:1,run})));
     if(run.phase==='inherit'){
-      // Rebuild at the region entrance, adding a different specialist each life.
-      assert.ok(succeedLife(run,roles[Math.min(run.company.length-1,roles.length-1)]));
+      const index=run.company.length-1;
+      const role=roles[reprise?index%roles.length:Math.min(index,roles.length-1)];
+      const offer=reprise&&inheritanceFor(run,role);
+      if(reprise&&lord)assert.ok(chooseRestart(run,11));
+      assert.ok(succeedLife(run,role,offer?offer.items.slice(0,offer.limit):[]));
       continue;
     }
     wins.add(run.position);
     if(run.phase==='reward'){
-      const options=loot(run),priority=['heart','barrier','doubleDash','edge','hasteR','hasteSR','split'];
-      if(!reprise)priority.unshift('vessel','survive');
-      const item=priority.find(id=>options.includes(id))||(!reprise&&options.find(id=>!['ruthless','blood','glassTower'].includes(id)))||options[0]||'rest';
-      // Take a star without a drawback when offered, including the late-game swap.
+      const options=loot(run),priority=['vessel','survive'];
+      if(reprise)priority.push('reverse','heartSR','barrierSR');
+      priority.push('heart','barrier');
+      if(reprise)priority.push('armor','swift','sturdy');
+      priority.push('doubleDash','edge','hasteR','hasteSR','split');
+      const item=priority.find(id=>options.includes(id))||options.find(id=>!['ruthless','blood','glassTower'].includes(id))||options[0]||'rest';
       const stars=starLoot(run);
-      const star=(reprise?['archive','mirror']:['archive','mirror','chorus','alone']).find(id=>stars.includes(id));
+      const star=['archive','mirror','chorus',reprise?'regicide':'alone'].find(id=>stars.includes(id));
       const n=run.position;assert.ok(advanceRoom(run,item,star));assert.equal(advanceRoom(run,item),false);assert.equal(run.position,n+1);
     }
   }

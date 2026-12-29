@@ -13,7 +13,7 @@ const cue=(b,e,name)=>b.event('lord',{cue:name,form:e.form,move:e.cast?.voice??e
 export const suspended=e=>e?.mode==='shatter'||e?.mode==='release'||e?.mode==='erase';
 
 function formStats(run,form){
-  const hp=repriseHp(run,LORD_HP[form-1],true);
+  const hp=repriseHp(run,LORD_HP[form-1]);
   return {form,hp,maxHp:hp,r:form===1?17:20,pattern:0,attack:'',enraged:false,
     stunned:0,hit:0,cast:null,impact:null,answer:null,step:0,replayed:false};
 }

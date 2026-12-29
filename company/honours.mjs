@@ -77,6 +77,7 @@ function buildTitles(ids,build){
 // At the retry entrance, before the first reward is taken, a new life can
 // only own inherited gear. Later, even an exact match could be a new drop.
 function restoreInheritance(ids,run){
+  if(run.company.length===run.normalCount)return;
   const last=run.company.at(-1);
   if(!last||!['battle','reward'].includes(run.phase)||run.position!==lifeStart(run,last))return;
   const picks=Object.keys(run.relics);

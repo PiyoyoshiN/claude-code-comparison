@@ -1,5 +1,6 @@
 import {advanceGuardian,endGuardian,guardianPatterns,inTechnique,prepareTechnique,releaseTechnique,setupGuardian} from './guardians.mjs';
 import {GearEffects} from './effects.mjs';
+import {HARD,TYPES} from '../content/enemies.mjs';
 import {PLAYER_RADIUS} from '../content/arenas.mjs';
 import {Battle} from '../engine.mjs';
 import {floorPlan,roomFor} from '../content/rooms.mjs';
@@ -262,6 +263,9 @@ export class CompanyBattle extends Battle {
     }
     if(actor.inv)return;
     if(this.guardian&&source?.kind===this.guardian.kind)damage*=2;
+    // Enemy bolts carry a snapshot of their source. Friendly fire and
+    // shared damage must not receive an enemy attack multiplier.
+    if(this.run.reprise&&Object.hasOwn(TYPES,source?.kind))damage*=HARD.attack;
     this.takeHit(actor,this.perks.incoming(actor,damage,source),source);
   }
   takeHit(actor,damage,source,shared=false){
