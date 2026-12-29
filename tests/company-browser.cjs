@@ -585,13 +585,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       };
       window.scrollTo(0,0);pages.scrollTop=0;
       const primary=get('#depart'),rect=primary.getBoundingClientRect();
+      const cover=get('.company-cover').getBoundingClientRect();
       const book=get('.keeper-book').getBoundingClientRect();
-      const side=book.left>=rect.right;
+      const side=book.left>=cover.right;
       const controls=[primary,get('#home-honours'),...document.querySelectorAll('.book-index button')];
       const obscured=controls.filter(b=>!visible(b)).map(b=>b.id);
       const overflow=Math.max(0,document.documentElement.scrollWidth-innerWidth,pages.scrollWidth-pages.clientWidth);
-      if(overflow>1||obscured.length){
-        const boxes=[...document.querySelectorAll('.company-bar,#landing,.home-pages,.keeper-book,.book-index,.home-route,#route,.home-pages button')];
+      if(overflow>1||obscured.length||!side&&book.top<cover.bottom){
+        const boxes=[...document.querySelectorAll('.company-bar,#landing,.company-cover,#depart,.home-pages,.keeper-book,.book-index,.home-route,#route,.home-pages button')];
         throw Error('Home '+innerWidth+'x'+innerHeight+' obscured '+obscured.join(',')+' overflow '+overflow+' '+
           JSON.stringify(boxes.map(b=>{
             const {x,y,width,height}=b.getBoundingClientRect();
@@ -608,6 +609,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.deepEqual(layout,{side:width>500,anchored:true,reachable:true,separate:true},'Home '+width+'x'+height+' '+JSON.stringify(layout));
     await snap('home-retry-'+width);
   }
+  await pressAt('#home-honours',true);
+  await until("!!document.querySelector('dialog[open] button[data-title=echo]')");
+  await action('close');
+  assert.deepEqual(await stored(),pendingLife);
   await pressAt('#fresh',true);await until("!!document.querySelector('[data-action=choose-first]')");
   await action('choose-first');await action('home');
   assert.deepEqual(await stored(),pendingLife);

@@ -137,7 +137,7 @@
   #landing{padding:10px 0 0;height:calc(100dvh - var(--bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height:405px;grid-template-columns:100%;grid-template-rows:clamp(205px,41dvh,445px) minmax(0,1fr);gap:10px}
   .home-pages{display:block;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#516b70 transparent;overscroll-behavior:contain}
-  .company-cover{padding:18px;background-position:85% 45%}
+  .company-cover{min-height:0;padding:18px;background-position:85% 45%}
   #living-cover{object-position:85% 45%}
   .company-cover::before{background:linear-gradient(0deg,#051017,#06141ce3 23%,#09131a00 62%)}
   .journey-meta{font-size:12px;gap:6px}
