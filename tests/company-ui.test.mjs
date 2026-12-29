@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
+import {guidePages} from '../ui/field-guide.mjs';
+import {GUARDIAN_JOBS} from '../company/roles.mjs';
+import {guideNotes,guideFoes,gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
 import {memberText,profile} from '../company/party.mjs';
 import {hearts,controlRate,prepareHud} from '../company/hud.mjs';
@@ -72,5 +74,19 @@ test('double hides and disables the skill button only for its active bearer',()=
   }finally{
     if(prior===undefined)delete globalThis.document;
     else globalThis.document=prior;
+  }
+});
+
+test('each guardian remains anonymous until the corresponding victory on old and new saves',()=>{
+  for(let mastery=0;mastery<=5;mastery++){
+    const notes=guideNotes(mastery);
+    GUARDIAN_JOBS.forEach(({boss,tower},i)=>{
+      const html=guidePages(tower,notes,guideFoes);
+      assert.ok(html.includes('guide-guardian'));
+      assert.equal(html.includes(boss),i<mastery);
+      assert.equal(html.includes('silhouette'),i>=mastery);
+      assert.equal(html.includes('？？？'),i>=mastery);
+      assert.equal(!!notes.lord.second,mastery===5);
+    });
   }
 });

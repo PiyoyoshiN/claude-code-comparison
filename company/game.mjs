@@ -15,14 +15,14 @@ import {HZ} from '../content/math.mjs';
 import {HARD} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
-import {scene,renderMap,mapDetails,report,companyNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
+import {scene,renderMap,mapDetails,report,guideNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
 import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
-import {SAVE_KEY,expedition,normalCompanyFor,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
+import {SAVE_KEY,expedition,sharedCompanyFor,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
   loot,advanceRoom,readExpedition,retryPosition,restartOptions,chooseRestart,rewardExtras,starLoot,lateReward} from './campaign.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS,roleArt} from './roles.mjs';
 
@@ -32,12 +32,12 @@ const shell=document.querySelector('.company-shell');
 const renderer=new CompanyRenderer(canvas),soundKey=SAVE_KEY+'.sound';
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
 let debugSettings=debug?.initialSettings;
-let saved=null,normalCompany=[],sound=true,earned=[],awarded=[],equipped='',film=null;
+let saved=null,rosterRecord=[],sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     saved=readExpedition(data);
-    normalCompany=normalCompanyFor(data,saved);
+    rosterRecord=sharedCompanyFor(data,saved);
     if(data?.version===1){
       earned=earnedTitles(data.titles,saved);
       if(earned.includes(data.equipped))equipped=data.equipped;
@@ -105,9 +105,10 @@ function persist(equipOnly=false){
     data.titles=earned;
     data.equipped=equipped;
     if(!equipOnly){
-      // A normal win already contains the full record. Keep that record when
-      // another expedition replaces the playable checkpoint.
-      if((saved.phase!=='won'||saved.reprise)&&normalCompany.length)data.normalCompany=normalCompany;
+      // Preserve a stronger representative saved in another tab too.
+      const previous=sharedCompanyFor(latest,null);
+      rosterRecord=sharedCompanyFor({version:1,roster:[...rosterRecord,...previous]},saved);
+      if(rosterRecord.length)data.roster=rosterRecord;
       if(saved.phase==='battle'&&awarded.length)data.pending=awarded;
     }
     localStorage.setItem(SAVE_KEY,JSON.stringify(data));el('storage-note').hidden=true;
@@ -123,7 +124,6 @@ function writeCheckpoint(extra=[]){
   awarded.push(...next.filter(id=>!earned.includes(id)));
   earned=next;
   saved=readExpedition({version:1,run});
-  if(saved.phase==='won'&&!saved.reprise)normalCompany=saved.company;
   persist();
 }
 function setSound(enabled){
@@ -263,14 +263,15 @@ function area(index){
 function fresh(){
   if(!saved||saved.phase==='won'){chooseFirst();return;}
   show('fresh',heading('遠征のやり直し','最初の部屋から登りますか？')+
-    copy('次の画面で職を選ぶと、進行中の遠征とその残響の記録を置き換えます。解放した職と称号は引き継ぎます。')+
+    copy('職を選ぶと今の遠征を終了します。各職の出撃残響、解放した職、称号は引き継ぎます。')+
     actions(btn('home','戻る')+btn('choose-first','職を選ぶ','gold-action')));
 }
 function guide(){
+  const notes=guideNotes(saved?.mastery||0);
   const region=currentRoom(run||saved||{position:0}).tower;
-  show('guide',heading('鐘守の手帳','魔物手帳')+guidePages(region,companyNotes,guideFoes)+
+  show('guide',heading('鐘守の手帳','魔物手帳')+guidePages(region,notes,guideFoes)+
     actions(btn('back',field.hidden?'タイトルへ':'一時停止に戻る')));
-  bindFieldGuide(panel,companyNotes,guideFoes);
+  bindFieldGuide(panel,notes,guideFoes);
 }
 function openDebug(){
   const inBattle=battle?.phase==='active';
@@ -309,11 +310,11 @@ function roleChoices(mastery){
   }).join('')+'</div>';
 }
 function chooseFirst(){
-  const allies=normalCompany.length?fieldCompany({company:normalCompany}).length:0;
-  const companyNote=allies?'ノーマル踏破時の残響'+allies+'人が同行。':'';
+  const unlocked=availableRoles(saved?.mastery||0);
+  const allies=rosterRecord.filter(g=>unlocked.includes(g.role)).length;
   const option=saved?.mastery===GUARDIAN_JOBS.length?
-    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>'+companyNote+'敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
-  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(saved&&saved.phase!=='won'?'職を選ぶと今の遠征を置き換えます。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
+    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
+  show('start',heading('遠征の支度','最初の職を選ぶ')+copy(allies?'残響'+allies+'人が同行。新しい鐘守は初期装備で出発します。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
     option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
 function codex(){
@@ -755,7 +756,7 @@ panel.addEventListener('click',event=>{
   if(debug&&action==='debug-retry'){startDebug(debugSettings);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,normalCompany);
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,rosterRecord);
     }else if(screen==='inherit'){
       const offer=inheritanceFor(run,role);
       if(offer){chooseLegacy(role,offer);return;}

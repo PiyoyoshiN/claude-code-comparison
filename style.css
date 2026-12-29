@@ -24,7 +24,14 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
 .specimen-stage::before { content:""; position:absolute; left:50%; top:82%; width:64%; height:13%; transform:translate(-50%,-50%); border:1px solid var(--field-ink); border-radius:50%; background:#0d1919ab; opacity:.65; }
 .foe-sprite { display:block; flex:none; width:var(--cell); height:var(--cell); background-image:url('./assets/foes.png'); background-repeat:no-repeat; background-size:500% 1200%; background-position:0 calc(var(--row) * 100% / 11); image-rendering:pixelated; }
 .specimen-stage .foe-sprite { --cell:168px; position:relative; }
-.pose-toggle { position:absolute; right:8px; bottom:8px; padding:6px 9px; min-height:36px; border:1px solid #7c8270; background:#101b19eb; color:#f3e7c8; font:700 12px var(--text); }
+.guide-guardian { display:block; position:relative; width:248px; aspect-ratio:192/112; background:url('./assets/company/battle-atlas.webp') 0 calc(var(--row) * 5%) / 400% 2100% no-repeat; }
+.show-pose .guide-guardian { background-position-x:calc(100% / 3); }
+.guide-guardian[data-guardian="lord"] { width:144px; aspect-ratio:1; background:url('./assets/company/lord.webp') 0 0 / 300% 200% no-repeat; }
+.specimen-plate:has([data-guide-form][aria-pressed=true]) .guide-guardian { background-position-y:100%; }
+.foe-index .guide-guardian { width:80px; }
+.foe-index .guide-guardian[data-guardian="lord"] { width:47px; }
+.guide-guardian.silhouette { filter:brightness(0) drop-shadow(0 0 1.8px var(--field-ink)); }
+.specimen-plate .pose-toggle { position:absolute; right:8px; bottom:8px; padding:6px 9px; min-height:36px; border:1px solid #7c8270; background:#101b19eb; color:#f3e7c8; font:700 12px var(--text); }
 .pose-toggle:hover,.pose-toggle:focus-visible { border-color:var(--field-ink); }
 .show-pose .foe-sprite { animation:foe-windup .7s steps(4,end) forwards; }
 @keyframes foe-windup { from {background-position-x:0} to {background-position-x:100%} }
@@ -47,6 +54,11 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
   .foe-index { display:none; }
   .specimen-plate { min-height:140px; }
   .specimen-stage .foe-sprite { --cell:140px; }
+  .specimen-stage .guide-guardian { width:min(224px,72vw); }
+  .specimen-stage .guide-guardian[data-guardian="lord"] { width:124px; }
+  .specimen-plate:has(.guide-guardian) { padding:5px 0 44px; }
+  .specimen-plate:has(.silhouette) { padding-bottom:5px; }
+  .specimen-plate .pose-toggle { min-height:40px; bottom:4px; }
 }
 .relic-sprite {
   display:inline-block; flex:none; width:var(--size,40px); height:var(--size,40px);
@@ -61,3 +73,9 @@ kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border
   background-position:calc(var(--col) * 100% / 3) calc(var(--row) * 100% / 18);
   image-rendering:auto;
 }
+.relic-sprite[data-relic="survive"],.relic-sprite[data-relic="spring"] {
+  background-image:url('./assets/company/resolve-step.png');
+  background-size:200% 100%;
+  background-position:left center;
+}
+.relic-sprite[data-relic="spring"] { background-position:right center; }

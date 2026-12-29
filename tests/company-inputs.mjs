@@ -11,7 +11,9 @@ function command(b){
   let goal={x:224,y:154};
   if(e){
     const a=angleTo(e,p),gap=dist(e,p);
-    goal=gap>60?e:{x:e.x+45*Math.cos(a+.68),y:e.y+45*Math.sin(a+.68)};
+    // Circle the other way through the three recorded positions in the normal duel.
+    const turn=e.erasureUsed&&!b.run.reprise?-.68:.68;
+    goal=gap>60?e:{x:e.x+45*Math.cos(a+turn),y:e.y+45*Math.sin(a+turn)};
   }
   if(b.run.reprise&&b.guardian?.kind==='priestess'){
     const wave=b.guardian.technique?.rows?.some(row=>row.y+18>=p.y&&row.y<p.y&&!row.hit.has(p));

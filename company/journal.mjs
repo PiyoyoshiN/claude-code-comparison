@@ -1,11 +1,12 @@
 import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
-import {ROLES,availableRoles} from './roles.mjs';
+import {ROLES,availableRoles,GUARDIAN_JOBS} from './roles.mjs';
 import {fieldCompany,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
 import {gear,companySets,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
+import {SECOND_FORM_NAME} from './lord.mjs';
 import {drawVisitor} from './star-art.mjs';
 
 const regions=TOWERS.map(t=>({...t,rooms:ROOMS.filter(room=>room.tower===t.id)}));
@@ -27,6 +28,28 @@ export const companyNotes={
   greater:{attacks:'噛みつき',tell:'刻盤を抱えた時喰いの大物。間合いに入ると正面に噛みつく。',counter:'通常の時喰いより体力が多い。残響と挟み、狙われた側が一歩退こう。'},
   shade:{attacks:'突進・薙ぎ払い',tell:'赤い帯に沿って突進し、次は正面を大きく薙ぎ払う。',counter:'突進を横へかわそう。次の赤い扇の外から背後に回り込める。'}
 };
+const guardians={
+  boss:{attacks:'突進・扇状弾・全方位弾',tell:'床の帯は突進の通り道。放射状に光が広がると、弾が一斉に飛ぶ。',counter:'突進は帯を横切ってかわす。弾が広がるまで距離を取り、すき間を抜けよう。'},
+  axle:{attacks:'歯車落下・歯車投げ',tell:'赤い円に大歯車が落ちる。続けて小さな歯車が八枚飛んでくる。',counter:'円が出たらすぐに外へ。続く歯車は横へ動きながらかわそう。'},
+  observer:{attacks:'眼光・星の輪',tell:'目から光線が伸びたあと、大きさの異なる光の輪が次々に現れる。',counter:'光線を横へかわし、輪の縁から離れよう。輪の中心も安全地帯になる。'},
+  priestess:{attacks:'三連波・時止め',tell:'横一列の波が三度押し寄せる。足元の時計が小さくなると時間が止まる。',counter:'波に向かって回避しよう。時止めは金色の目盛りが消える瞬間に回避を合わせる。'},
+  lord:{attacks:'断刻の針・時の取り立て・逆巻く時牢・十二時の蝕',
+    tell:'床の赤い帯や輪が金色に変わると攻撃が迫る。足跡に時計が開いたら、その場を離れよう。',
+    counter:'時牢の外輪が光るまで内側で待ち、外輪の攻撃が終わったらすぐ外へ抜けよう。',
+    second:{name:SECOND_FORM_NAME,attacks:'永劫回帰・十二時の蝕',
+      tell:'放射光は二撃目で向きが変わる。体力が半分になると、現在、1秒前、2秒前の位置へ順に針が走る。',
+      counter:'針が走る帯を横へ抜けよう。残り体力が半分以下のとき、動きを止められるのは時織師の「針止め」の0.2秒だけ。'}}
+};
+// Defeated guardians already unlock the next profession, including in old saves.
+export function guideNotes(mastery=0){
+  const notes={...companyNotes};
+  GUARDIAN_JOBS.forEach(({tower},i)=>{
+    const kind=regions.find(r=>r.id===tower).rooms.find(r=>r.guardian).foes[0];
+    const locked=i>=mastery;
+    notes[kind]={guardian:true,locked,row:2*Object.keys(ROLES).length+i,...(locked?{}:guardians[kind])};
+  });
+  return notes;
+}
 const two=n=>String(n).padStart(2,'0');
 const position=save=>save?.phase==='inherit'?retryPosition(save):save?.position??0;
 const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase));

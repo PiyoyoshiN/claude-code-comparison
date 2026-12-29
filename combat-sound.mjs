@@ -9,7 +9,7 @@ const clips={
   'attack-chime':{gain:.20,gap:95,end:.39},
   'attack-weaver':{gain:.16,gap:80,end:.32},
   'attack-smith':{gain:.135,gap:95,end:.36},
-  'attack-archer':{gain:.72,gap:75,end:.27},
+  'attack-archer':{gain:.27,gap:75,end:.27},
   'attack-tide':{gain:.115,gap:80,end:.35},
   'attack-conductor':{gain:1.33,gap:85,end:.39},
   dash:{gain:.14,gap:100,end:.34},

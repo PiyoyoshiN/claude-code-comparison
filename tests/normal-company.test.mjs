@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CompanyBattle} from '../company/battle.mjs';
-import {expedition,normalCompanyFor,lifeStats,lifeLevel,fieldCompany,readExpedition,recordLife,
+import {expedition,sharedCompanyFor,lifeStats,lifeLevel,fieldCompany,readExpedition,recordLife,
   settleRoom,chooseRestart,succeedLife,inheritanceFor,loot,bonusLoot,advanceRoom} from '../company/campaign.mjs';
 import {gear} from '../company/gear.mjs';
 import {earnedTitles} from '../company/honours.mjs';
@@ -26,11 +26,11 @@ function cleared(){
 }
 
 test('a previous normal clear starts hard with its roster but a fresh keeper and counters',()=>{
-  const win=cleared(),record=normalCompanyFor(saved(win),win);
+  const win=cleared(),record=sharedCompanyFor(saved(win),win);
   const hard=reload(newHard(record)),deployed=fieldCompany(hard);
-  assert.equal(hard.normalCount,3);
-  assert.deepEqual(hard.company,win.company);
-  assert.deepEqual(deployed,[hard.company[1],hard.company[2]]);
+  assert.equal(hard.normalCount,2);
+  assert.deepEqual(hard.company,[{...win.company[1],lifeStart:0},{...win.company[2],lifeStart:17}]);
+  assert.deepEqual(deployed,hard.company);
   assert.equal(lifeLevel(deployed[0]),lifeLevel(win.company[1]));
   assert.deepEqual(hard.relics,{});assert.equal(hard.hp,lifeStats(hard).hp);
   assert.equal(hard.position,0);assert.equal(hard.kills+hard.crosscuts+hard.echoKills+hard.ticks,0);
@@ -41,29 +41,73 @@ test('a previous normal clear starts hard with its roster but a fresh keeper and
   assert.equal(b.echoes[0].actor.base.power,deployed[0].stats.power);
   b.perks.killed(b.player);
   assert.ok(settleRoom({run:hard,phase:'clear',echoes:b.echoes,player:b.player}));
-  assert.equal(hard.company[1].training,8);assert.equal(hard.company[1].drainCount,9);
-  assert.equal(hard.company[0].training,0);
-  assert.equal(record[1].training,7);assert.equal(record[1].drainCount,8);
+  assert.equal(hard.company[0].training,8);assert.equal(hard.company[0].drainCount,9);
+  assert.equal(record[0].training,7);assert.equal(record[0].drainCount,8);
   assert.deepEqual(reload(hard).company,hard.company);
-  hard.company[1].relics.crit=4;
-  assert.equal(record[1].relics.crit,3);
-  assert.deepEqual(normalCompanyFor({...saved(hard),normalCompany:record},hard),win.company);
-  assert.deepEqual(newHard(record).company,win.company);
+  const updated=sharedCompanyFor({...saved(hard),roster:record},hard);
+  assert.deepEqual(updated,hard.company);
+  hard.company[0].relics.crit=4;
+  assert.equal(record[0].relics.crit,3);
+  assert.equal(updated[0].relics.crit,3);
+  assert.deepEqual(newHard(record).company,record);
 });
 
-test('only a normal win supplies a new roster, never a living keeper, hard win or unfinished run',()=>{
-  const win=cleared(),hard=newHard(win.company),again=expedition(19,'blade',5,0,false,hard.company);
-  assert.deepEqual(again.company,[]);
-  assert.deepEqual(expedition(19,'blade',4,0,true,win.company).company,[]);
-  assert.deepEqual(normalCompanyFor(saved(hard),hard),[]);
-  assert.deepEqual(normalCompanyFor(saved(again),again),[]);
+test('all eight records survive a restart and either difficulty, without adding a living keeper',()=>{
+  const win=cleared(),record=sharedCompanyFor(null,win);
+  const hard=reload(newHard(record));
+  assert.deepEqual(record.map(g=>g.role),['ward','smith']);
+  const roles=['blade','chime','tide','conductor','weaver','archer'];
+  for(const role of roles)hard.company.push(recordLife({...hard,position:27,role,relics:{bounty:1,heart:1}}));
+  const archive=sharedCompanyFor({version:1,roster:record},reload(hard));
+  assert.equal(archive.length,8);
+  assert.equal(new Set(archive.map(g=>g.role)).size,8);
   hard.phase='won';hard.position=29;
-  hard.company.push(recordLife({...hard,role:'tide',relics:{bounty:1}}));
-  assert.deepEqual(normalCompanyFor({...saved(hard),normalCompany:win.company},hard),win.company);
-  const solo={...win,company:[]};
-  assert.deepEqual(normalCompanyFor({...saved(solo),normalCompany:win.company},solo),[]);
+  assert.deepEqual(sharedCompanyFor(null,reload(hard)),archive);
+  const again=reload(expedition(19,'blade',5,0,false,archive));
+  assert.deepEqual(again.company,archive);
+  assert.deepEqual(again.relics,{});
+  assert.equal(again.normalCount,8);
+  assert.deepEqual(new CompanyBattle(again).echoes.map(g=>g.actor.role),archive.map(g=>g.role));
+  fall(again);
+  assert.deepEqual(inheritanceFor(again,'chime').items,['heart']);
+  assert.equal(succeedLife(again,'chime',['bounty']),false);
+  assert.equal(archive.find(g=>g.role==='chime').relics.bounty,1);
+  assert.deepEqual(newHard(sharedCompanyFor({version:1,roster:archive},again)).company,archive);
+  assert.deepEqual(expedition(1,'blade',0,0,false,archive).company.map(g=>g.role),['ward','blade','chime']);
+  assert.deepEqual(expedition(1,'blade',5,29,false,archive).company,[]);
+});
+
+test('the strongest build wins, newest on ties, across old and new checkpoints',()=>{
+  const win=cleared(),old={version:1,normalCompany:win.company};
+  const archive=sharedCompanyFor(old,null);
+  assert.deepEqual(archive,sharedCompanyFor(null,win));
+  const hard=reload({...newHard([]),company:win.company,normalCount:3});
+  assert.equal(hard.normalCount,3);
+  assert.deepEqual(sharedCompanyFor(old,hard),archive);
+  const other=expedition(12,'blade',5);
+  other.company=[recordLife({...other,role:'smith',position:2,relics:{edge:1}})];
+  assert.deepEqual(sharedCompanyFor(old,other),archive);
+  const n=lifeLevel(archive[1])-1;
+  other.company.push(recordLife({...other,role:'smith',position:4,relics:{edge:n}}));
+  const latest=sharedCompanyFor({version:1,roster:archive},other);
+  assert.equal(latest[1].origin,4);assert.equal(latest[1].lifeStart,0);
+  assert.deepEqual(sharedCompanyFor({version:1,roster:[null,{role:'missing'}]},null),[]);
+  assert.deepEqual(sharedCompanyFor({...old,version:2},null),[]);
   assert.deepEqual(newHard([]).company,[]);
-  assert.deepEqual(normalCompanyFor({version:1,normalCompany:[null,{role:'missing'}]},hard),[]);
+});
+
+test('compaction preserves a chosen room 30 retry and the first fresh start',()=>{
+  const r=expedition(77,'smith',5,29);
+  fall(r);assert.ok(chooseRestart(r,11));
+  assert.ok(succeedLife(r,'ward'));r.position=24;r.relics={heart:2,edge:3,haste:4};
+  fall(r);
+  const roster=sharedCompanyFor(null,reload(r));
+  assert.equal(roster[1].lifeStart,11);
+  const fresh=reload(expedition(81,'blade',5,0,false,roster));
+  fresh.position=6;fresh.relics={edge:1};fall(fresh);
+  assert.equal(inheritanceFor(fresh,'ward').cleared,13);
+  assert.equal(inheritanceFor(fresh,'blade').cleared,6);
+  assert.equal(sharedCompanyFor(null,reload(fresh)).at(-1).lifeStart,0);
 });
 
 test('normal gear stays on its owner, and the hard keeper inherits only eligible tiers',()=>{
@@ -76,11 +120,11 @@ test('normal gear stays on its owner, and the hard keeper inherits only eligible
   assert.ok(!earnedTitles([],r).includes('carry'));
   fall(hard);
   const offer=inheritanceFor(hard,'ward');
-  assert.equal(offer.generation,2);assert.equal(offer.cleared,21);
+  assert.equal(offer.generation,1);assert.equal(offer.cleared,21);
   assert.deepEqual(offer.items.sort(),['bank','critR','heart']);
   assert.equal(succeedLife(hard,'ward',['haste']),false);
   assert.ok(succeedLife(hard,'ward',['bank','critR','heart']));
-  assert.deepEqual(reload(hard).company.slice(0,3),win.company);
+  assert.deepEqual(reload(hard).company.slice(0,2),sharedCompanyFor(null,win));
   assert.ok(earnedTitles([],reload(hard)).includes('heir'));
   assert.ok(earnedTitles([],reload(hard)).includes('carry'));
 });
@@ -98,15 +142,15 @@ test('the first new life in hard counts from room one even if the last normal fa
   assert.equal(r.position,5);assert.deepEqual(r.relics,{edge:1,heart:1});
   r.position=29;fall(r);assert.ok(chooseRestart(r,11));r=reload(r);
   assert.ok(succeedLife(r,'tide'));assert.equal(r.position,11);
-  assert.equal(r.company.length,5);assert.equal(r.normalCount,3);
+  assert.equal(r.company.length,4);assert.equal(r.normalCount,2);
 });
 
 test('legacy normal echoes keep their original gear and stats without applying retired rules to a hard keeper',()=>{
   const win=expedition(51,'blade',5,29);
   win.phase='won';win.gearVersion=1;
   win.company=[recordLife({...win,role:'smith',position:18,relics:{crystal:1,tempo:2,drain:3,normal:2,echoReach:1}})];
-  const old=reload(win),hard=reload(newHard(normalCompanyFor(saved(old),old)));
-  assert.equal(hard.gearVersion,2);assert.deepEqual(hard.company,old.company);
+  const old=reload(win),hard=reload(newHard(sharedCompanyFor(saved(old),old)));
+  assert.equal(hard.gearVersion,2);assert.deepEqual(hard.company,[{...old.company[0],lifeStart:0}]);
   assert.match(profile(hard,0),/残響の結晶/);
   assert.equal(hard.company[0].gearVersion,1);
   const b=new CompanyBattle(hard),echo=b.echoes[0].actor;

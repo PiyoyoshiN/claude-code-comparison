@@ -124,28 +124,54 @@ function enterRoom(run,position){
   run.bonus=false;run.lucky=false;run.legacyOffer=false;run.newJob=false;
   locate(run);
 }
-// The last normal clear is independent of the current expedition. A pre-update
-// win has no separate record, so recover it directly from the loaded run.
-export function normalCompanyFor(save,run){
-  if(run?.mastery!==GUARDIAN_JOBS.length)return [];
-  if(!run.reprise&&run.phase==='won')return run.company;
-  if(save?.version!==1||!Array.isArray(save.normalCompany))return [];
-  return save.normalCompany.map(readNormalMember).filter(Boolean);
+// Version 1 used normalCount for the prefix imported from a normal win.
+// Keep that save field for both modes. A prefix is not part of this life's route.
+function donorStart(run,index){
+  const member=run.company[index];
+  if(index<(run.normalCount||0)&&member.lifeStart!==undefined)return member.lifeStart;
+  return index===run.normalCount?0:lifeStart(member,run.company[index-1]);
 }
-function readNormalMember(member){
+function readSharedMember(member){
   return readCompanion(member,member?.gearVersion===1?1:2);
 }
-export function expedition(seed,role='blade',mastery=0,position=0,reprise=false,normalCompany=[]) {
+// Capture each donor's true starting room *before* removing older generations.
+// A compact roster cannot reconstruct this from adjacent professions later.
+export function sharedCompanyFor(save,run){
+  const company=[];
+  if(save?.version===1){
+    if(Array.isArray(save.normalCompany)){
+      const old={company:save.normalCompany.map(readSharedMember).filter(Boolean)};
+      for(const [i,g] of old.company.entries())company.push({...g,lifeStart:donorStart(old,i)});
+    }
+    if(Array.isArray(save.roster)){
+      let prior;
+      for(const entry of save.roster){
+        const g=readSharedMember(entry);
+        if(!g)continue;
+        g.lifeStart??=lifeStart(g,prior);
+        company.push(g);prior=g;
+      }
+    }
+  }
+  if(run){
+    for(const [i,member] of run.company.entries()){
+      const g=readSharedMember(member);
+      if(g)company.push({...g,lifeStart:donorStart(run,i)});
+    }
+  }
+  return fieldCompany({company});
+}
+export function expedition(seed,role='blade',mastery=0,position=0,reprise=false,roster=[]) {
   mastery=whole(mastery,GUARDIAN_JOBS.length);
   if(!availableRoles(mastery).includes(role))throw Error('Unavailable role');
   const run=newRun(seed,{},'company');
   Object.assign(run,{gearVersion:2,position,company:[],fallsHere:0,bonus:false,mastery,stars:false,bird:false,
     newJob:false,
     reprise:mastery===GUARDIAN_JOBS.length&&reprise===true});
-  // Training and kill counters can change in battle. Never share mutable
-  // members with the normal clear, even on a second hard start.
-  if(run.reprise&&position===0&&normalCompany.length){
-    run.company=normalCompany.map(readNormalMember).filter(Boolean);
+  // Keep mutable combat progress independent of the shared snapshot.
+  if(position===0&&roster.length){
+    const unlocked=availableRoles(mastery);
+    run.company=sharedCompanyFor({version:1,roster}).filter(g=>unlocked.includes(g.role));
     if(run.company.length)run.normalCount=run.company.length;
   }
   equipLife(run,role);locate(run);
@@ -196,14 +222,11 @@ export function inheritanceFor(run,role){
   const donor=fieldCompany(run).find(build=>build.role===role);
   if(!donor)return null;
   const index=run.company.indexOf(donor);
-  // The first hard life started in room 1 regardless of where the last
-  // normal echo fell. Earlier donors retain their own history.
-  const start=index===run.normalCount?0:lifeStart(donor,run.company[index-1]);
-  const cleared=donor.origin-start;
+  const cleared=donor.origin-donorStart(run,index);
   const book=catalog(run);
   const imported=index<(run.normalCount||0);
   const owned=Object.keys(book).filter(id=>donor.relics[id]>0&&
-    (run.reprise||book[id].tier!=='UR+')&&(!imported||book[id].tier!=='N'));
+    (run.reprise||book[id].tier!=='UR+')&&(!imported||!run.reprise||book[id].tier!=='N'));
   // The catalogue lists the three cards of each series in ascending order.
   const items=groupItems(owned,book).map(group=>group.at(-1));
   if(cleared<1||!items.length)return null;
@@ -338,9 +361,9 @@ export function readExpedition(raw) {
   const run=Object.assign(expedition(r.seed,build.role,mastery,r.position,r.reprise),build);
   for(const key of ['position','fallsHere','ticks','kills','echoKills','crosscuts','cleanRooms'])run[key]=whole(r[key]);
   run.phase=r.phase;run.bonus=r.bonus===true;
-  const imported=run.reprise&&gearVersion===2?whole(r.normalCount,r.company.length):0;
+  const imported=gearVersion===2?whole(r.normalCount,r.company.length):0;
   for(let i=0;i<r.company.length;i++){
-    const member=i<imported?readNormalMember(r.company[i]):readCompanion(r.company[i],gearVersion);
+    const member=i<imported?readSharedMember(r.company[i]):readCompanion(r.company[i],gearVersion);
     if(!member)continue;
     run.company.push(member);
     if(i<imported)run.normalCount=run.company.length;

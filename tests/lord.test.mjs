@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {HZ} from '../content/math.mjs';
 import {expedition,recordLife,settleRoom} from '../company/campaign.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
-import {awakenLord,insideMark,inDanger,ECHO_ABSENCE,ERASE,RELEASE,SHATTER} from '../company/lord.mjs';
+import {awakenLord,returnEchoes,insideMark,inDanger,ECHO_ABSENCE,ERASE,RELEASE,SHATTER} from '../company/lord.mjs';
 import {createRun,settingsFor} from '../company/debug.mjs';
 import {angleTo,dist} from '../content/math.mjs';
 import {movement} from './campaign-inputs.mjs';
@@ -173,4 +173,73 @@ test('two companions cannot clear the finale for an idle leader',()=>{
   advance(b,90*HZ);
   assert.equal(b.phase,'fallen');assert.equal(b.run.kills,0);
   assert.ok(settleRoom(b));assert.equal(b.run.mastery,4);
+});
+
+test('only time stop interrupts form two from half HP, for ten ticks in either mode',()=>{
+  for(const hard of [false,true]){
+    for(const role of ['smith','weaver']){
+      const run=expedition(63,role,5,29,hard);
+      run.relics={slow:1,stun:1};
+      const b=new CompanyBattle(run),e=b.lord,p=b.player;
+      const skill=()=>{
+        p.x=e.x+4;p.y=e.y;p.skillCd=0;
+        assert.ok(b.useSkill(p,p.base,false));
+      };
+      e.hp=e.maxHp/2;b.perks.rng=()=>0;
+      b.perks.maybeStun(e);assert.equal(e.stunned,HZ);
+      awakenLord(b,e);e.hp=e.maxHp/2+1;
+      b.perks.rng=()=>1;
+      if(role==='weaver'){skill();assert.equal(e.stunned,25);}
+      b.perks.rng=()=>0;
+      b.perks.afterHit(e,1,{actor:p,kind:'normal'});
+      assert.ok(e.slowUntil>b.perks.time);
+      b.strike(e,1,false,0,false,null,{kind:'extra',actor:p});
+      assert.equal(e.mode,'erase');assert.equal(e.stunned+e.slowUntil,0);
+      advance(b,ERASE);
+      assert.equal(e.hp,e.maxHp/2);
+      b.perks.maybeStun(e);assert.equal(e.stunned,0);
+      b.perks.afterHit(e,1,{actor:p,kind:'normal'});
+      assert.equal(e.slowUntil,0);
+      skill();
+      const duration=role==='weaver'?.2*HZ:0,timer=e.timer;
+      assert.equal(e.stunned,duration);
+      for(let i=0;i<duration;i++)b.enemyStep(e);
+      assert.equal(e.timer,timer);
+      b.enemyStep(e);assert.equal(e.timer,timer-1);
+      e.hp=1;b.perks.maybeStun(e);assert.equal(e.stunned,0);
+    }
+  }
+});
+
+test('returning companions obey the same late duel resistance as the keeper',()=>{
+  const b=encounter(['smith','weaver']),e=b.lord;
+  awakenLord(b,e);b.strike(e,e.hp/2,false,0);advance(b,ERASE);
+  returnEchoes(b);
+  for(const {actor} of b.echoes){
+    Object.assign(actor,{x:e.x+6,y:e.y,skillCd:0});
+    assert.ok(b.useSkill(actor,actor.base,true));
+    assert.equal(e.stunned,actor.role==='smith'?0:10);
+  }
+});
+
+test('each strike retains the exact warning geometry as the next beat begins',()=>{
+  const seen=new Set();
+  for(const form of [1,2]){
+    const b=encounter(),e=b.lord;
+    if(form===2){
+      awakenLord(b,e);b.strike(e,e.hp/2,false,0);advance(b,ERASE);
+    }
+    b.player.inv=2000;
+    for(let i=0;i<1100;i++){
+      const warning=e.mode==='tell'&&e.timer===1?structuredClone(e.cast.marks):null;
+      const move=e.attack;
+      b.tick({x:i%120<60?.5:-.5});
+      if(!warning)continue;
+      assert.equal(e.impact.attack,move);
+      assert.equal(e.impact.at,b.age-1);
+      assert.deepEqual(e.impact.marks,warning);
+      seen.add(move);
+    }
+  }
+  assert.deepEqual(seen,new Set(['hands','debt','prison','eclipse','reprise']));
 });

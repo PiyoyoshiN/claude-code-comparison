@@ -1,4 +1,5 @@
 import {angleTo,dist,FRAME,HZ} from '../content/math.mjs';
+import {interruptEnemy} from './lord.mjs';
 import {ROLES} from './roles.mjs';
 import {clockCue} from './clock.mjs';
 
@@ -58,12 +59,12 @@ export function castSkill(b,actor,stats,echo,origin=actor) {
     for(const e of b.enemies){
       if(!inReach(e,origin,range))continue;
       if(role==='weaver'){
-        e.stunned=Math.max(e.stunned,e.major?25:80);b.perks.markEnemy(e,actor);
+        interruptEnemy(e,e.major?25:80,true);b.perks.markEnemy(e,actor);
         if(manual&&e.major)b.jobFeat=true;
       }
       else{
         b.strike(e,stats.power+stats.heavy+(role==='smith'?2:0),echo,angleTo(origin,e),true,role,{actor,kind:'skill'});
-        if(role==='smith'&&e.alive)e.stunned=Math.max(e.stunned,e.major?8:26);
+        if(role==='smith'&&e.alive)interruptEnemy(e,e.major?8:26);
       }
     }
     if(role!=='smith')for(const bolt of b.bolts)if(dist(origin,bolt)<=range)bolt.dead=true;

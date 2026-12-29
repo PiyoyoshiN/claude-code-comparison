@@ -1,6 +1,6 @@
 // Room-local effects. Never write temporary buffs into a recorded life.
 import {angleTo,dist,FRAME,HZ,random} from '../content/math.mjs';
-import {suspended} from './lord.mjs';
+import {suspended,finalResistance,interruptEnemy} from './lord.mjs';
 import {ROLES} from './roles.mjs';
 import {launchAttack} from './attacks.mjs';
 import {StarEffects} from './star-effects.mjs';
@@ -150,7 +150,7 @@ export class GearEffects {
         pierceGuard:kind==='normal'&&!!r.ruthless});
       if(kind==='skill')this.markEnemy(e,p);
       if(r.breach)e.breachedUntil=this.time+3*HZ;
-      if(r.slow&&this.rng()<.15)e.slowUntil=this.time+3*HZ;
+      if(r.slow&&this.rng()<.15&&!finalResistance(e))e.slowUntil=this.time+3*HZ;
       if(r.stun&&(p.role==='chime'||p.role==='smith'||kind==='shock'))this.maybeStun(e);
       if(r.timer&&!this.pending.some(x=>x.kind==='timer'&&x.e===e&&x.actor===p)){
         this.pending.push({e,actor:p,kind:'timer',due:this.time+3*HZ});
@@ -167,7 +167,7 @@ export class GearEffects {
     if(r.pulse&&++p.hits%5===0)this.blast(p,e,34,damage*.3,true);
   }
   maybeStun(e){
-    if(target(e)&&this.rng()<.2)e.stunned=Math.max(e.stunned,HZ);
+    if(target(e)&&this.rng()<.2)interruptEnemy(e,HZ);
   }
   extra(e,p,amount,origin,pierceGuard=false){
     if(target(e))this.b.strike(e,amount,p!==this.b.player,angleTo(origin,e),false,p.role,{actor:p,kind:'extra',pierceGuard});

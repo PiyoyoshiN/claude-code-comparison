@@ -1,4 +1,4 @@
-import {suspended} from './lord.mjs';
+import {suspended,finalResistance} from './lord.mjs';
 import {Renderer} from '../art.mjs';
 import {starFloor} from './star-art.mjs';
 import {clamp,HZ,TAU} from '../content/math.mjs';
@@ -84,7 +84,7 @@ function drawGearFloor(c,b,reduced){
   }
   for(const e of b.enemies){
     if(!e.alive||e.mode==='portal')continue;
-    const freeze=k.team.freeze&&t<=2*HZ;
+    const freeze=k.team.freeze&&t<=2*HZ&&!finalResistance(e);
     if(freeze||e.slowUntil>t||k.mark===e&&k.markEnd>t){
       c.strokeStyle=freeze?'#c8f5ff':k.mark===e&&k.markEnd>t?'#ffca6e':'#8facff';
       c.setLineDash([3,2]);c.beginPath();c.ellipse(e.x,e.y,e.r+5,e.r*.6+2,0,0,TAU);c.stroke();c.setLineDash([]);

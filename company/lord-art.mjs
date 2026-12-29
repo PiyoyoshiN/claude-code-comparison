@@ -1,11 +1,13 @@
 import {W,H,TAU,clamp} from '../content/math.mjs';
 import {ERASE,RECLAIM_WINDOW,RELEASE,SHATTER,inDanger,suspended} from './lord.mjs';
+import {prepareStrikeArt,drawStrike} from './lord-strikes.mjs';
 import {roleArt} from './roles.mjs';
 import {drawOrrery} from './epilogue.mjs';
 
 let atlas,eclipse,hourglass;
 const portraits=new Map();
 export function prepareLordArt(battle){
+  prepareStrikeArt();
   for(const {actor} of battle.echoes){
     if(portraits.has(actor.role))continue;
     const portrait=new Image();portrait.src=roleArt(actor.role);
@@ -141,6 +143,7 @@ export function drawLordFloor(c,b,reduced){
       if(fade>0){
         c.globalAlpha=fade*(reduced?.42:1);
         for(const m of e.impact.marks)paintMark(c,m,1,true,true);
+        drawStrike(c,e.impact,b.age-e.impact.at,reduced);
       }
     }
   }

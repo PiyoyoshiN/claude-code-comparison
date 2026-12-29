@@ -10,7 +10,7 @@ import {fieldCompany,lifeStats,ROLES,encounter,dodgeLevel,companyFoes} from './c
 import {castSkill} from './skills.mjs';
 import {clockCue} from './clock.mjs';
 import {launchAttack,advanceAttack} from './attacks.mjs';
-import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,inDanger,lordArena,returnEchoes,setupLord,suspended} from './lord.mjs';
+import {advanceLord,awakenLord,breakLord,duel,eraseEchoes,finalResistance,inDanger,lordArena,returnEchoes,setupLord,suspended} from './lord.mjs';
 
 const targetable=e=>e.alive&&e.mode!=='portal';
 const inWard=(member,point)=>member.ward>0&&dist(member,point)<=ROLES.ward.range;
@@ -200,8 +200,10 @@ export class CompanyBattle extends Battle {
   enemyStep(e) {
     const {time,freezeTicks}=this.perks;
     // Allow portal arrivals to materialize so the frozen enemies can be hit.
-    if(freezeTicks&&time<=freezeTicks&&e.mode!=='portal')return;
-    if(e.slowUntil>time&&time%10<3)return;
+    if(!finalResistance(e)){
+      if(freezeTicks&&time<=freezeTicks&&e.mode!=='portal')return;
+      if(e.slowUntil>time&&time%10<3)return;
+    }
     if(e===this.lord&&e.form===2&&!e.erasureUsed&&e.hp<=e.maxHp/2){
       eraseEchoes(this,e);return;
     }

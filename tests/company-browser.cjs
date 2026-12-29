@@ -54,7 +54,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(beforeStart)await beforeStart();
     await depart();
   };
-  const {expedition,recordLife,lifeStats,loot,rewardExtras}=await import('../company/campaign.mjs');
+  const {expedition,recordLife,lifeStats,loot,rewardExtras,sharedCompanyFor}=await import('../company/campaign.mjs');
   const {titles}=await import('../company/honours.mjs');
   const echoName=titles.find(t=>t.id==='echo').name;
   const {withCompanions,rehearseCompany}=await import('./company-inputs.mjs');
@@ -237,6 +237,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
         button.click();found.add(button.dataset.foe);
         if(document.querySelector('.specimen-notes h3').textContent!==button.textContent)throw Error('Wrong species');
         if(document.querySelector('.specimen-notes details'))throw Error('Unexpected room list');
+        if(button.querySelector('[data-guardian]')){
+          if(button.textContent!=='？？？'||!document.querySelector('.specimen-stage .silhouette')||
+            document.querySelector('[data-pose],[data-guide-form],.specimen-notes dl,.foe-attacks'))throw Error('Guardian revealed early');
+        }
         if(['goldwing','memory'].includes(button.dataset.foe)){
           const canvas=document.querySelector('.specimen-stage canvas'),rest=canvas.toDataURL();
           document.querySelector('[data-pose]').click();
@@ -247,7 +251,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     }
     return [...found];
   })()`);
-  assert.equal(allSpecies.length,14);
+  assert.equal(allSpecies.length,19);
+  assert.ok(['boss','axle','observer','priestess','lord'].every(kind=>allSpecies.includes(kind)));
+  await evaluate("document.querySelector('[data-foe=lord]').click()");
+  await snap('guardian-locked');
+  await evaluate("document.querySelector('[data-foe=shade]').click()");
   assert.ok(allSpecies.includes('goldwing')&&allSpecies.includes('memory'));
   const completeSheet=await evaluate(`(async()=>{
     const {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES}=await import('./content/field-guide.mjs');
@@ -539,6 +547,12 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
   assert.equal(await evaluate("document.querySelectorAll('.gear-list[open] .gear-entry').length"),76);
+  assert.ok(await evaluate(`(async()=>{
+    const icons=['survive','spring'].map(key=>getComputedStyle(document.querySelector('.gear-entry [data-relic="'+key+'"]')));
+    const img=new Image();img.src='./assets/company/resolve-step.png';await img.decode();
+    return icons.every(s=>s.backgroundImage.includes(img.src))&&icons[0].backgroundPositionX!==icons[1].backgroundPositionX&&
+      img.width===192&&img.height===96;
+  })()`));
   await evaluate("document.querySelector('[data-filter=UR]').click()");
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),7);
   await evaluate("document.querySelector('[data-filter=星降り]').click()");
@@ -808,6 +822,17 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const {finale}=rehearseCompany();
   await setSave(finale.save);
   await watchSprites();
+  await evaluate(`(async()=>{
+    const {prepareStrikeArt}=await import('./company/lord-strikes.mjs');
+    const image=prepareStrikeArt();await image.decode();
+    if(image.naturalWidth!==280||image.naturalHeight!==210)throw Error('Invalid strike sheet');
+    const draw=CanvasRenderingContext2D.prototype.drawImage;
+    window.strikeFrames=new Set();
+    CanvasRenderingContext2D.prototype.drawImage=function(sprite,...args){
+      if(this.canvas.id==='arena'&&sprite===image)strikeFrames.add(args[1]/70*4+args[0]/70);
+      return draw.call(this,sprite,...args);
+    };
+  })()`);
   // Replay key changes against the real focused game, batching only the
   // intervening frames when movement and all held buttons stay unchanged.
   const keys=finale.inputs.map(({x,y,attack,dash,skill})=>
@@ -883,6 +908,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     await snap('inheritance-lord-'+shot);
   }
   await playUntil(keys.length);
+  assert.ok(await evaluate('strikeFrames.size>=1&&Math.max(...strikeFrames)<12'));
   assert.equal((await stored()).phase,'won','Save before playing the epilogue');
   assert.equal(await value('dialog-heading'),'星を眺める');
   await advance(50);await snap('observer-rings');
@@ -941,11 +967,42 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await value('panel'),/次へ/);await snap('observer-mobile');
   await action('end-film');assert.equal(await value('dialog-heading'),'遠征記録');
   assert.deepEqual(await stored(),completed);
-  await action('home');await depart();
+  await action('home');await click('bestiary');
+  assert.equal(await evaluate(`(()=>{
+    const region=document.querySelector('[data-region]');
+    let seen=0;
+    for(const opt of region.options){
+      region.value=opt.value;region.dispatchEvent(new Event('change',{bubbles:true}));
+      const select=document.querySelector('[data-species]');
+      select.value=document.querySelector('[data-guardian]').dataset.guardian;
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+      const sprite=document.querySelector('.specimen-stage .guide-guardian');
+      const rest=getComputedStyle(sprite).backgroundPositionX;
+      if(sprite.classList.contains('silhouette')||!document.querySelector('.specimen-notes dl')||
+        document.querySelector('.specimen-notes h3').textContent==='？？？')throw Error('Still locked');
+      if(select.value==='lord'){
+        document.querySelector('[data-guide-form]').click();
+        const second=document.querySelector('.specimen-stage .guide-guardian');
+        if(document.querySelector('.specimen-notes h3').textContent!=='永劫の囚人'||
+          getComputedStyle(second).backgroundPositionY!=='100%')throw Error('Missing second form');
+      }else{
+        document.querySelector('[data-pose]').click();
+        if(getComputedStyle(sprite).backgroundPositionX===rest)throw Error('Missing boss pose');
+      }
+      if(document.getElementById('company-dialog').scrollWidth>document.getElementById('company-dialog').clientWidth)throw Error('Overflow');
+      seen++;
+    }
+    return seen;
+  })()`),5);
+  await snap('guardian-unlocked-mobile');
+  await evaluate("document.querySelector('[data-guide-form]').click()");
+  assert.equal(await value('dialog-heading'),'魔物手帳');
+  assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'残刻の主');
+  await action('back');await depart();
   assert.equal(await evaluate("document.getElementById('reprise').checked"),false);
-  const normalParty=completed.company,fielded=new Set(normalParty.map(g=>g.role)).size;
+  const normalParty=sharedCompanyFor(null,completed),fielded=normalParty.length;
   assert.ok(fielded>0);
-  assert.ok((await value('panel')).includes('ノーマル踏破時の残響'+fielded+'人'));
+  assert.ok((await value('panel')).includes('残響'+fielded+'人が同行'));
   assert.match(await value('panel'),/敵の攻撃力3倍、HP10倍/);
   await click('reprise');await snap('company-reprise');
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
@@ -961,18 +1018,18 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await value('allies'),fielded+' / '+fielded+'人');
   await rpc('Page.reload');await until(isReady);
   assert.ok((await value('worn-title')).includes(echoName));
-  assert.deepEqual((await record()).normalCompany,normalParty);
+  assert.deepEqual((await record()).roster,normalParty);
   await depart();assert.match(await value('region'),/ハード/);
   assert.equal(await value('allies'),fielded+' / '+fielded+'人');
   await advance(2);await snap('hard-party');
   await click('pause');await action('home');await click('fresh');await action('choose-first');
-  await pick('blade');assert.deepEqual((await stored()).company,[]);
+  await pick('blade');assert.deepEqual((await stored()).company,normalParty);
   await click('pause');await action('home');await rpc('Page.reload');await until(isReady);
   await click('fresh');await action('choose-first');await click('reprise');await pick('conductor');
   await rpc('Page.reload');await until(isReady);
   const snapshot=await record();
   assert.deepEqual(snapshot.run.company,normalParty);
-  assert.deepEqual(snapshot.normalCompany,normalParty);
+  assert.deepEqual(snapshot.roster,normalParty);
   assert.equal(snapshot.equipped,'echo');
   assert.ok(collected.every(id=>snapshot.titles.includes(id)));
   await depart();assert.match(await value('region'),/ハード/);

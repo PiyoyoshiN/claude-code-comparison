@@ -6,7 +6,7 @@ export const ROLES={
   chime:{name:'鐘術師',icon:'bell',color:'#c8b3ff',skill:'癒しの鐘',cooldown:300,range:78,
     tactic:'後列から撃ち、負傷者に寄り添う。',ability:'範囲内で残り体力の割合が最も低い一人を2回復する。'},
   weaver:{name:'時織師',icon:'hourglass',color:'#9adfff',skill:'針止め',cooldown:230,range:76,
-    tactic:'中距離から敵の攻めに合わせて時間を止める。',ability:'範囲内の敵を1.6秒止め、敵弾を消す。番人には0.5秒。'},
+    tactic:'中距離から敵の攻めに合わせて時間を止める。',ability:'範囲内の敵を1.6秒止め、敵弾を消す。番人には0.5秒。最終戦の終盤は0.2秒。'},
   smith:{name:'鍛冶師',icon:'gear',color:'#ff985f',skill:'炉心打ち',cooldown:218,range:51,
     tactic:'重い槌を持って前へ出る。',ability:'地面を叩いて周囲に強打を与え、敵の体勢を崩す。'},
   archer:{name:'星弓士',icon:'needle',color:'#adbbff',skill:'流星三連',cooldown:172,range:150,

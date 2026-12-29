@@ -5,8 +5,19 @@ import {repriseHp} from '../content/enemies.mjs';
 export const lordArena={image:'heart',backdrop:'heart',entry:[224,210],boss:[224,128],
   left:13,right:435,top:61,bottom:241};
 export const SHATTER=120, ERASE=180, RELEASE=100, RECLAIM_WINDOW=10;
+export const SECOND_FORM_NAME='永劫の囚人';
 export const LORD_HP=[13500,6800];
 export const ECHO_ABSENCE=15*HZ;
+// Only the timeweaver's stop can interrupt the closing half of form two.
+export const finalResistance=e=>e.kind==='lord'&&e.form===2&&e.hp<=e.maxHp/2;
+export function interruptEnemy(e,ticks,timeStop=false){
+  if(suspended(e))return;
+  if(finalResistance(e)){
+    if(!timeStop)return;
+    ticks=Math.min(ticks,Math.round(.2*HZ));
+  }
+  e.stunned=Math.max(e.stunned,ticks);
+}
 const opening=['hands','debt','prison','hands','eclipse','debt'];
 const captive=['eclipse','hands','debt','prison','eclipse','debt','hands','prison'];
 const cue=(b,e,name)=>b.event('lord',{cue:name,form:e.form,move:e.cast?.voice??e.attack});
@@ -23,7 +34,7 @@ export function setupLord(b,e){
 }
 
 export function awakenLord(b,e){
-  Object.assign(e,formStats(b.run,2),{name:'永劫の囚人',mode:'recover',timer:34,
+  Object.assign(e,formStats(b.run,2),{name:SECOND_FORM_NAME,mode:'recover',timer:34,
     x:224,y:144,from:null});
   b.player.dashCd=0;
   if(b.player.gear.doubleDash){b.player.dashStock=2;b.player.refill=0;}
@@ -33,7 +44,7 @@ export function awakenLord(b,e){
 export function eraseEchoes(b,e){
   // The threshold stays spent even when the stolen echoes return.
   Object.assign(e,{mode:'erase',timer:ERASE,erasureUsed:true,hp:e.maxHp/2,
-    attack:'erase',enraged:true,cast:null,stunned:0,hit:0,impact:null,answer:null});
+    attack:'erase',enraged:true,cast:null,stunned:0,slowUntil:0,hit:0,impact:null,answer:null});
   b.perks.pending.length=0;b.perks.followups.length=0;b.perks.mark=null;
   b.bolts.length=0;b.effects.length=0;
   Object.assign(b.recall,{target:null,ticks:0,pulse:null});
@@ -179,7 +190,7 @@ function recover(b,e){
 function strikeMarks(b,e){
   const second=e.form===2;
   cue(b,e,'strike');
-  e.impact={at:b.age,marks:e.cast.marks};
+  e.impact={at:b.age,attack:e.attack,marks:e.cast.marks};
   b.shake=Math.max(b.shake,e.attack==='eclipse'?3.4:1.5);
   const heavy=e.attack==='eclipse'||(e.attack==='reprise'&&e.step===2);
   const hp=b.player.hp;
