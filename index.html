@@ -10,10 +10,16 @@
   <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./company/style.css">
-  <link rel="stylesheet" href="./company/dialog.css">
+  <link rel="stylesheet" href="./company/style.css?v=20261230a">
+  <link rel="stylesheet" href="./company/dialog.css?v=20261230a">
   <link rel="stylesheet" href="./company/field.css">
   <link rel="stylesheet" href="./company/party.css">
+  <script type="importmap">
+    {"imports":{
+      "./company/journal.mjs":"./company/journal.mjs?v=20261230a",
+      "./company/debug.mjs":"./company/debug.mjs?v=20261230a"
+    }}
+  </script>
 </head>
 <body class="company-page">
 <main class="company-shell">
@@ -107,6 +113,6 @@
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
 <dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
-<script type="module" src="./company/game.mjs"></script>
+<script type="module" src="./company/game.mjs?v=20261230a"></script>
 </body>
 </html>

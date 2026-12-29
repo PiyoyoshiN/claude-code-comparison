@@ -73,7 +73,7 @@
 #depart .gem{width:1.55em}
 #depart b{margin-left:auto;font:500 1.45em/1 var(--text)}
 .keeper-book{
-  min-width:0;display:grid;grid-template-rows:auto 1fr 1.34fr 1fr;padding:0 clamp(15px,2vw,34px);
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr 1.34fr 1fr;padding:0 clamp(15px,2vw,34px);
   background:linear-gradient(125deg,#213a40,#142932 70%,#102129);border:1px solid #536468;box-shadow:inset 0 0 0 4px #08181d44
 }
 #book-heading{display:flex;align-items:center;gap:19px;margin:0;padding:clamp(18px,3svh,34px) 0;color:var(--paper);font:700 clamp(20px,2vw,29px)/1.3 var(--serif);letter-spacing:.12em}
@@ -85,12 +85,12 @@
 .keeper-book small{display:block;font:500 clamp(12px,1.05vw,14px)/1.5 var(--text);color:#c3d4d2;margin-top:4px}
 .keeper-book .gem{width:clamp(30px,3.3vw,46px);filter:drop-shadow(0 3px 4px #02090b77)}
 .company-page .book-row{display:flex;align-items:center;text-align:left;gap:clamp(10px,1.25vw,20px);padding:10px 4px}
-.book-row>span:first-of-type{flex:1}
+.book-row>span:first-of-type{flex:1;min-width:0}
 .book-row::after{content:"";width:7px;height:7px;margin-right:6px;flex:none;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
 #title-count{color:var(--sea);font:700 clamp(17px,1.7vw,23px)/1 var(--display);letter-spacing:.07em;white-space:nowrap}
 #worn-title{color:var(--sea)}
 .book-index{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;padding:12px 0}
-.book-index button{display:flex;align-items:center;justify-content:center;flex-direction:column;padding:4px 1px;gap:3px}
+.book-index button{display:flex;min-width:0;align-items:center;justify-content:center;flex-direction:column;padding:4px 1px;gap:3px}
 .book-index button+button{border-left:1px solid #758e8e61}
 .book-index strong{font-size:clamp(15px,1.4vw,20px);letter-spacing:.04em}
 .book-index small{font-size:clamp(11px,.98vw,13px);margin:0}
@@ -145,7 +145,7 @@
   .cover-type h2{margin:5px 0 13px;font-size:5.75cqw;letter-spacing:.02em}
   #saved-note{font-size:min(7cqw,32px)}
   #depart{min-height:46px;padding-block:6px}
-  .keeper-book{padding:0 15px}
+  .keeper-book{padding:0 15px;grid-template-rows:auto auto auto auto}
   #book-heading{font-size:18px;padding:12px 0}
   .book-index{padding:8px 0}
   .book-index button{gap:1px}
@@ -164,12 +164,22 @@
 }
 @media(max-width:380px){
   .company-shell{width:calc(100% - 16px)}
-  .company-bar nav{gap:10px}
+  .company-bar nav{gap:7px}
+  #journal .gem{display:none}
   #settings span{display:none}
   #settings{width:30px}
   .keeper-book{padding:0 10px}
   .journey-meta{font-size:11px;letter-spacing:0}
   .book-index strong{font-size:14px}
+  .book-index{padding:6px 0}
+  #book-heading{font-size:16px;padding:9px 0}
+  .company-page .book-row{padding:7px 3px}
+  .route-head{gap:6px}
+  .route-head h2{gap:5px;font-size:15px}
+}
+@media(max-height:600px) and (max-width:539px){
+  #landing{grid-template-rows:clamp(195px,37dvh,222px) minmax(0,1fr)}
+  .company-cover{padding:14px}
 }
 @media(max-height:500px) and (min-width:540px){
   .company-page{--bar:50px}

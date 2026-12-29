@@ -588,15 +588,24 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       const book=get('.keeper-book').getBoundingClientRect();
       const side=book.left>=rect.right;
       const controls=[primary,get('#home-honours'),...document.querySelectorAll('.book-index button')];
-      const fit=controls.every(visible)&&document.documentElement.scrollWidth<=innerWidth+1&&pages.scrollWidth<=pages.clientWidth+1;
+      const obscured=controls.filter(b=>!visible(b)).map(b=>b.id);
+      const overflow=Math.max(0,document.documentElement.scrollWidth-innerWidth,pages.scrollWidth-pages.clientWidth);
+      if(overflow>1||obscured.length){
+        const boxes=[...document.querySelectorAll('.company-bar,#landing,.home-pages,.keeper-book,.book-index,.home-route,#route,.home-pages button')];
+        throw Error('Home '+innerWidth+'x'+innerHeight+' obscured '+obscured.join(',')+' overflow '+overflow+' '+
+          JSON.stringify(boxes.map(b=>{
+            const {x,y,width,height}=b.getBoundingClientRect();
+            return [b.id||b.className,x,y,width,height,b.scrollWidth-b.clientWidth];
+          })));
+      }
       pages.scrollTop=pages.scrollHeight;
       const anchored=primary.getBoundingClientRect().top===rect.top;
       const reachable=side||visible(get('#fresh'))&&visible(get('#cover-motion'));
       const separate=get('#fresh').getBoundingClientRect().top-rect.bottom>40;
       pages.scrollTop=0;
-      return {side,fit,anchored,reachable,separate};
+      return {side,anchored,reachable,separate};
     })()`);
-    assert.deepEqual(layout,{side:width>500,fit:true,anchored:true,reachable:true,separate:true},'Home '+width+'x'+height+' '+JSON.stringify(layout));
+    assert.deepEqual(layout,{side:width>500,anchored:true,reachable:true,separate:true},'Home '+width+'x'+height+' '+JSON.stringify(layout));
     await snap('home-retry-'+width);
   }
   await pressAt('#fresh',true);await until("!!document.querySelector('[data-action=choose-first]')");
