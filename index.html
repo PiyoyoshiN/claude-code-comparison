@@ -18,12 +18,10 @@
 <body class="company-page">
 <main class="company-shell">
   <header class="company-bar">
-    <button id="journal" class="nav-item"><i class="gem hourglass"></i><span>遠征記録</span><b id="record-depth"></b></button>
+    <h1>AFTER<span>BELL</span><small>残響の継承</small></h1>
     <nav aria-label="ゲームメニュー">
-      <button class="nav-item" id="codex"><i class="gem book"></i>職業図鑑</button>
-      <button class="nav-item" id="bestiary"><i class="gem skull"></i>魔物手帳</button>
-      <button class="nav-item" id="help"><i class="gem scroll"></i>遊び方</button>
-      <button id="settings" class="utility" aria-label="設定" title="設定"><canvas data-icon="gear" aria-hidden="true"></canvas></button>
+      <button class="nav-item" id="journal"><i class="gem hourglass"></i>遠征記録</button>
+      <button class="nav-item utility" id="settings" aria-label="設定" title="設定"><canvas data-icon="gear" aria-hidden="true"></canvas><span>設定</span></button>
       <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
     </nav>
   </header>
@@ -31,17 +29,38 @@
     <div class="company-cover">
       <video id="living-cover" muted playsinline preload="none" aria-hidden="true"></video>
       <div class="cover-type">
-        <h1>AFTER<span>BELL</span></h1>
-        <p class="subtitle"><i></i>残響の継承<i></i></p>
-        <p class="cover-copy">倒れた自分が、次の仲間になる。</p>
-        <p id="worn-title" class="cover-copy" hidden></p>
+        <p class="journey-meta"><span id="journey-info"></span><b id="record-depth"></b></p>
+        <h2 id="cover-copy">倒れた自分が、<wbr>次の仲間になる。</h2>
+        <h2 id="saved-note" hidden></h2>
         <button class="gold-action" id="depart">遠征を始める</button>
-        <div class="continue-note" hidden><span id="saved-note"></span><button id="fresh">最初から</button></div>
       </div>
-      <button type="button" id="cover-motion" aria-controls="living-cover" hidden>表紙を再生</button>
     </div>
-    <div class="route-head"><h2><i class="gem map"></i>遠征の道のり</h2><span id="progress"></span></div>
-    <div id="route" aria-label="地域と部屋の一覧"></div>
+    <div class="home-pages">
+      <section class="keeper-book" aria-labelledby="book-heading">
+        <h2 id="book-heading">鐘守の手帳</h2>
+        <button class="book-row" id="home-honours">
+          <i class="gem bell"></i>
+          <span><strong>称号</strong><small id="worn-title" hidden></small><small id="title-hint"></small></span>
+          <span id="title-count"></span>
+        </button>
+        <div class="book-index" role="group" aria-label="図鑑">
+          <button id="codex"><i class="gem book"></i><strong>職業図鑑</strong><small id="job-status"></small></button>
+          <button id="bestiary"><i class="gem skull"></i><strong>魔物手帳</strong><small id="foe-status"></small></button>
+          <button id="abilities" disabled><i class="gem chest"></i><strong>能力図鑑</strong><small id="gear-status">番人01撃破で解放</small></button>
+        </div>
+        <button class="book-row" id="help">
+          <i class="gem scroll"></i><span><strong>遊び方</strong><small>操作と残響の継承</small></span>
+        </button>
+      </section>
+      <section class="home-route" aria-labelledby="route-title">
+        <div class="route-head"><h2 id="route-title"><i class="gem map"></i>遠征の道のり</h2><span id="progress"></span></div>
+        <div id="route" aria-label="地域と部屋の一覧"></div>
+      </section>
+      <div class="landing-foot">
+        <button id="fresh" hidden>新しく始める</button>
+        <button type="button" id="cover-motion" aria-controls="living-cover" hidden>表紙を再生</button>
+      </div>
+    </div>
   </section>
   <section id="field" hidden aria-label="戦場">
     <div class="field-title">

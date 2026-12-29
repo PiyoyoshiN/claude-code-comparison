@@ -256,12 +256,10 @@
   background:radial-gradient(ellipse at 82% 0,#43382e8f,transparent 45%),radial-gradient(ellipse at 5% 0,#28474c,transparent 58%),#0e1c24
 }
 .title-ribbon{position:absolute;right:70px;top:40px;color:#c3d7d4;font-size:12px}
-.title-ribbon b,#worn-title{color:#f8d89b;font:700 19px var(--serif);letter-spacing:.09em}
-.title-ribbon b::before,.title-ribbon b::after,#worn-title::before,#worn-title::after{
+.title-ribbon b{color:#f8d89b;font:700 19px var(--serif);letter-spacing:.09em}
+.title-ribbon b::before,.title-ribbon b::after{
   content:"";display:inline-block;transform:rotate(45deg);width:6px;height:6px;border:1px solid #e6bf79;margin:0 11px 3px
 }
-#worn-title{text-align:center}
-.cover-type:has(#worn-title:not([hidden])) .cover-copy:not(#worn-title){display:none}
 .title-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .title-tabs button{padding:7px 0 6px;border:1px solid #526364;font:700 16px var(--serif);background:#0c1921b0;color:#cfdfde}
 .title-tabs button[aria-pressed=true]{color:#ffdf9f;border-color:#d6b675;background:linear-gradient(#55422e,#322922);box-shadow:inset 0 -2px #ddb770}
@@ -305,7 +303,7 @@
   .title-art img{width:36px;height:36px}
   .title-art .relic-sprite{--size:30px}
   .title-ribbon{position:static;margin:-4px 0 12px;min-height:24px}
-  .title-ribbon b,#worn-title{font-size:16px}
+  .title-ribbon b{font-size:16px}
   .title-hint{font-size:12px;margin:10px 0}
   .honours b{font-size:16px}
   .honours .title-text small{font-size:12px}

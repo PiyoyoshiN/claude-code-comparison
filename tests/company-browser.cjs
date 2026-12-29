@@ -201,6 +201,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
 
   assert.equal(await evaluate("document.querySelectorAll('#route [data-area]').length"),5);
   assert.equal(await evaluate("document.querySelectorAll('#landing a').length"),0);
+  assert.ok(await evaluate("document.querySelector('#abilities').disabled&&document.querySelector('#fresh').hidden"));
+  assert.equal(await value('job-status'),'3 / 8 職');
+  assert.equal(await value('title-count'),'0 / 40');
+  await click('home-honours');
+  assert.equal(await value('dialog-heading'),'称号');
+  await action('close');
+  assert.ok(await evaluate("!document.querySelector('dialog').open&&document.activeElement.id==='home-honours'"));
+  await click('help');assert.match(await value('panel'),/青緑の矢印/);await action('back');
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.cover-type button:not([hidden])'),b=>b.id)"),['depart']);
   await evaluate("document.querySelector('#route [data-area]').click()");
   const roomCount=await evaluate(`[...document.querySelectorAll('.area-tabs button')].reduce((total,button)=>{
@@ -543,6 +551,60 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok((await value('panel')).includes('第6室「蒸気弁の踊場」'));
   await rpc('Page.reload');await until(isReady);
   assert.match(await value('saved-note'),/^06室/);
+  const pendingLife=await stored();
+  assert.equal(await value('record-depth'),'次の職を選択');
+  assert.equal(await value('job-status'),'4 / 8 職');
+  assert.equal(await value('foe-status'),'番人 1 / 5');
+  assert.match(await value('progress'),/^5 \/ 30/);
+  assert.ok(await evaluate("!document.querySelector('#abilities').disabled"));
+  await pressAt('#home-honours',true);
+  await until("!!document.querySelector('dialog[open] button[data-title=echo]')");
+  await tap('button[data-title=echo]');await action('back');
+  assert.ok((await value('worn-title')).includes(echoName));
+  assert.ok(await evaluate("!document.querySelector('dialog').open&&document.activeElement.id==='home-honours'"));
+  assert.deepEqual(await stored(),pendingLife);
+  await click('abilities');assert.equal(await value('dialog-heading'),'能力図鑑');
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry').length"),76);
+  await tap('[data-filter=星降り]');
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
+  await tap('[data-filter=所持]');
+  assert.ok(await evaluate("!document.querySelector('.empty-gear').hidden"));
+  await action('close');
+  assert.ok(await evaluate("!document.querySelector('dialog').open&&document.activeElement.id==='abilities'"));
+
+  // The upper panel stays reachable even when the phone handbook must scroll.
+  for(const [width,height] of [[1280,820],[844,390],[568,320],[390,844],[320,568]]){
+    await rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1000});
+    await until('innerWidth==='+width);
+    const layout=await evaluate(`(async()=>{
+      await document.fonts.ready;
+      const get=id=>document.querySelector(id),pages=get('.home-pages');
+      const visible=b=>{
+        const r=b.getBoundingClientRect();
+        return r.width>=32&&r.height>=36&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      };
+      window.scrollTo(0,0);pages.scrollTop=0;
+      const primary=get('#depart'),rect=primary.getBoundingClientRect();
+      const book=get('.keeper-book').getBoundingClientRect();
+      const side=book.left>=rect.right;
+      const controls=[primary,get('#home-honours'),...document.querySelectorAll('.book-index button')];
+      const fit=controls.every(visible)&&document.documentElement.scrollWidth<=innerWidth+1&&pages.scrollWidth<=pages.clientWidth+1;
+      pages.scrollTop=pages.scrollHeight;
+      const anchored=primary.getBoundingClientRect().top===rect.top;
+      const reachable=side||visible(get('#fresh'))&&visible(get('#cover-motion'));
+      const separate=get('#fresh').getBoundingClientRect().top-rect.bottom>40;
+      pages.scrollTop=0;
+      return {side,fit,anchored,reachable,separate};
+    })()`);
+    assert.deepEqual(layout,{side:width>500,fit:true,anchored:true,reachable:true,separate:true},'Home '+width+'x'+height+' '+JSON.stringify(layout));
+    await snap('home-retry-'+width);
+  }
+  await pressAt('#fresh',true);await until("!!document.querySelector('[data-action=choose-first]')");
+  await action('choose-first');await action('home');
+  assert.deepEqual(await stored(),pendingLife);
+  assert.equal((await record()).equipped,'echo');
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  console.log('PASS home: titles, ability filters, retry entry, five layouts, touch and cancelled restart.');
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");
@@ -1019,6 +1081,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Page.reload');await until(isReady);
   assert.ok((await value('worn-title')).includes(echoName));
   assert.deepEqual((await record()).roster,normalParty);
+  assert.match(await value('journey-info'),/^ハード/);
   await depart();assert.match(await value('region'),/ハード/);
   assert.equal(await value('allies'),fielded+' / '+fielded+'人');
   await advance(2);await snap('hard-party');

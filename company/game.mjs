@@ -183,14 +183,14 @@ function dismiss(){
   if(dialog.open)dialog.close();
   screen='';resetInput();previous=performance.now();debt=0;
 }
-let returnToPause=false,soundOrigin='';
+let returnToPause=false,soundOrigin='',honoursFromJournal=false;
 const resting=()=>screen==='reward'&&battle?.room.rest;
 function show(name,html){
   fieldInput(false);
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
   screen=name;resetInput();audio.setMusicPlaying(resting()&&!document.hidden);cover.pause();
-  const close=['journal','honours','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
+  const close=['journal','honours','abilities','guide','roster','codex','start','help','map','pause','fresh','carry','sounds'].includes(name);
   panel.innerHTML=html+(close?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
   if(!dialog.open)dialog.showModal();
@@ -204,8 +204,16 @@ function tell(message,duration=2250,kind=''){
 function home(){
   fieldInput(false);dismiss();run=null;battle=null;field.hidden=true;landing.hidden=false;
   if(saved?.phase!=='battle')awarded=[];
+  const mastery=saved?.mastery||0;
   el('worn-title').hidden=!equipped;
-  el('worn-title').textContent=titleName(equipped);
+  el('worn-title').textContent=equipped?'名乗り中　'+titleName(equipped):'';
+  el('title-hint').hidden=!!equipped;
+  el('title-hint').textContent=earned.length?'名乗る称号を選ぶ':'獲得条件を見る';
+  el('title-count').textContent=earned.length+' / '+titles.length;
+  el('job-status').textContent=availableRoles(mastery).length+' / '+Object.keys(ROLES).length+' 職';
+  el('foe-status').textContent='番人 '+mastery+' / '+GUARDIAN_JOBS.length;
+  el('abilities').disabled=!mastery;
+  el('gear-status').textContent=mastery?'遺物と揃い':'番人01撃破で解放';
   document.body.classList.remove('in-field');audio.beginFloor(null);
   document.querySelector('.company-bar nav').append(el('fullscreen'));
   renderMap(saved);paint(el('route'));
@@ -213,29 +221,40 @@ function home(){
   autoCover();
   const resume=saved&&saved.phase!=='won';
   el('depart').innerHTML='<i class="gem bell"></i>'+(resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める')+'<b aria-hidden="true">→</b>';
-  el('saved-note').parentElement.hidden=!saved;
+  el('cover-copy').hidden=!!saved;
+  el('saved-note').hidden=!saved;
   el('fresh').hidden=!resume;
   if(saved){
     const room=saved.phase==='inherit'?ROOMS[retryPosition(saved)]:currentRoom(saved);
-    el('saved-note').textContent=(saved.reprise?'ハード　':'')+(resume?two(room.index+1)+'室　'+room.name+'　／　残響 '+fieldCompany(saved).length+'人':'全30室踏破　／　8職解放');
-  }
+    const mode=saved.reprise?'ハード':'ノーマル';
+    el('journey-info').textContent=mode+'　／　'+towerById[room.tower].short+'　残響 '+fieldCompany(saved).length+'人';
+    el('saved-note').textContent=resume?two(room.index+1)+'室　'+room.name:'全30室踏破　／　8職解放';
+  }else el('journey-info').textContent='全5地域・30室のアクションローグライト';
+}
+function savedGear(standalone=false){
+  return saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved),standalone):'';
+}
+function abilities(){
+  if(!saved?.mastery)return;
+  show('abilities',heading('鐘守の手帳','能力図鑑')+savedGear(true)+actions(btn('back','タイトルへ')));
 }
 function journal(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
   show('journal',heading('鐘守の手帳','遠征記録')+report(saved)+
     btn('honours','<i class="gem bell"></i><b>称号</b><span>'+titleName(equipped)+'</span>'+
       (earned.length===titles.length?'全称号達成':earned.length+' / '+titles.length)+'　›','open-honours')+
-    (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved)):'')+
+    savedGear()+
     (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
     actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','設定')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
 }
 function honours(){
+  honoursFromJournal=screen==='journal';
   const total=earned.length===titles.length?'全称号達成':'獲得　'+earned.length+' / '+titles.length;
   show('honours',heading(total,'称号')+
     '<div class="title-ribbon" role="status">'+wornLabel()+'</div>'+
     titleList(earned,saved?.mastery===GUARDIAN_JOBS.length,equipped)+
-    actions(btn('back','遠征記録へ')));
+    actions(btn('back',honoursFromJournal?'遠征記録へ':'タイトルへ')));
   panel.querySelector('[data-chapter][aria-pressed=true]').focus({preventScroll:true});
 }
 function wornLabel(){
@@ -528,7 +547,12 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   field.removeAttribute('aria-busy');
   if(!ready){
     home();
-    if(!debug)el('saved-note').textContent+='　画像を読み込めませんでした。もう一度再開してください。';
+    if(!debug){
+      const warning=document.createElement('small');
+      warning.setAttribute('role','alert');
+      warning.textContent='画像を読み込めませんでした。もう一度再開してください。';
+      el('saved-note').append(warning);
+    }
     return false;
   }
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
@@ -586,6 +610,7 @@ function help(){
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
     '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
     copy('遺物は通常N〜UR、ハードはR〜UR＋。能力値を上げる遺物は何枚でも重ねられます。会心は通常の2倍。仲間全体に働く同じ遺物は、出撃した中で最も高いランクが有効です。')+
+    copy('通常戦ではカメラが鐘守を追います。画面の端の赤い矢印は敵、青緑の矢印は救出できる魂灯の方向です。番人戦では視野が広がります。')+
     copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。第30室で倒れたときは、各地域の入口から再出発できます。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
@@ -623,7 +648,11 @@ function settings(){
   });
 }
 function back(){
-  if(screen==='honours'){journal();return;}
+  if(screen==='honours'&&honoursFromJournal){journal();return;}
+  if(screen==='honours'||screen==='abilities'){
+    const origin=screen==='honours'?'home-honours':'abilities';
+    home();el(origin).focus({preventScroll:true});return;
+  }
   if(screen==='sounds'){
     if(soundOrigin==='pause')openPause();
     else if(soundOrigin==='journal')journal();
@@ -813,12 +842,13 @@ dialog.addEventListener('cancel',event=>{
   if(shell.inert){event.preventDefault();return;}
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
-  event.preventDefault();if(['help','pause','roster','guide','journal','honours','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
+  event.preventDefault();if(['help','pause','roster','guide','journal','honours','abilities','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
 });
 el('route').onclick=e=>{
   const button=e.target.closest('[data-area]');
   if(button)area(Number(button.dataset.area));
 };
+el('home-honours').onclick=honours;el('abilities').onclick=abilities;
 el('journal').onclick=journal;el('bestiary').onclick=guide;el('fresh').onclick=fresh;
 const full=el('fullscreen');
 full.hidden=!document.fullscreenEnabled;

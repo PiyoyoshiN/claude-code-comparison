@@ -4,6 +4,7 @@ import {guidePages} from '../ui/field-guide.mjs';
 import {GUARDIAN_JOBS} from '../company/roles.mjs';
 import {guideNotes,guideFoes,gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
+import {gear,legacyGear} from '../company/gear.mjs';
 import {memberText,profile} from '../company/party.mjs';
 import {hearts,controlRate,prepareHud} from '../company/hud.mjs';
 
@@ -21,6 +22,19 @@ test('the party journal shows only obtainable relics and possible family bonuses
   assert.match(list,/発動中　攻撃の威力＋1/);
   assert.doesNotMatch(gearPreview({},'heart'),/揃い/);
   assert.match(gearPreview({edge:2,reach:1},'hasteR'),/3種揃う/);
+});
+
+test('the home ability book opens the same filtered catalogue as the journal for both save formats',()=>{
+  for(const book of [gear,legacyGear]){
+    const owned={edge:1,reach:1};
+    const journal=gearList(owned,book);
+    const home=gearList(owned,book,true);
+    assert.doesNotMatch(home,/<details|<summary/);
+    const content=journal.split('</summary>')[1].split('</details>')[0];
+    assert.equal(home,'<div class="gear-list">'+content+'</div>');
+    assert.match(home,/data-filter="所持"/);
+    assert.match(home,/data-equipped="true"/);
+  }
 });
 
 test('the journal counts the completed room before choosing its reward and keeps the final room visible',()=>{

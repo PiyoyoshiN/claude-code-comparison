@@ -124,7 +124,7 @@ function entry(ids,owned,book){
   return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+!!count+'">'+
     relicIcon(item.icon)+'<div>'+info+'</div></div>';
 }
-export function gearList(owned={},book=gear){
+export function gearList(owned={},book=gear,standalone=false){
   const rows=groupItems(Object.keys(book),book);
   const groups=Object.keys(FAMILIES).map(family=>{
     const items=rows.filter(ids=>book[ids[0]].family===family);
@@ -133,10 +133,11 @@ export function gearList(owned={},book=gear){
     return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
       items.map(ids=>entry(ids,owned,book)).join('')+'</section>';
   }).join('');
-  return '<details class="gear-list"><summary>能力図鑑　全'+rows.length+'種</summary>'+
-    '<div class="gear-filters">'+['全て',...Object.keys(weights),'星降り','所持'].map((key,i)=>
+  const content='<div class="gear-filters">'+['全て',...Object.keys(weights),'星降り','所持'].map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
-    groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p></details>';
+    groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p>';
+  if(standalone)return '<div class="gear-list">'+content+'</div>';
+  return '<details class="gear-list"><summary>能力図鑑　全'+rows.length+'種</summary>'+content+'</details>';
 }
 
 export function filterGear(button){
@@ -157,7 +158,8 @@ export function renderMap(save){
   const done=progress(save);
   const current=save?.phase==='won'?-1:position(save);
   document.getElementById('progress').textContent=done+' / '+ROOMS.length+' 室踏破';
-  document.getElementById('record-depth').textContent=save?status(save):'';
+  document.getElementById('record-depth').textContent=save&&save.phase!=='won'?status(save):'';
+  document.getElementById('route-title').parentElement.style.setProperty('--progress',100*done/ROOMS.length+'%');
   document.getElementById('route').innerHTML=regions.map((t,i)=>{
     const a=t.rooms[0].index,b=t.rooms.at(-1).index;
     const here=current>=a&&current<=b;
