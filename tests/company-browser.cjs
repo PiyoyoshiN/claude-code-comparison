@@ -171,43 +171,30 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   }
   await evaluate('localStorage.removeItem('+JSON.stringify(key)+')');
   await rpc('Page.navigate',{url});await until(isReady);
-  await click('journal');await action('sounds');
-  await until("document.querySelector('#company-dialog[data-screen=sounds]')?.open");
-  assert.equal(await evaluate("document.querySelectorAll('[data-listen]').length"),16);
-  await snap('sound-cabinet');
-  if(!interfaceOnly){
-    await watchEffects();
-    await tap('[data-listen=bird-in]');await until("playedEffects.includes('bird-in')");
-    await tap('[data-listen=star-pick]');await until("playedEffects.includes('star-pick')");
-    await tap('[data-music]');await until("audioStarts.some(s=>Math.abs(s.end-105.76)<.2)");
-    await tap('[data-audible]');assert.equal(await evaluate("document.querySelector('[data-music]').getAttribute('aria-pressed')"),'false');
-    await tap('[data-listen=critical]');assert.ok(!await evaluate("playedEffects.includes('critical')"));
-    await tap('[data-audible]');
-  }
   const changeVolume=(channel,value)=>evaluate(`(()=>{const s=document.querySelector('[data-level=${channel}]');s.value=${value};s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const audible=()=>evaluate("document.querySelector('[data-audible]').getAttribute('aria-checked')");
+  assert.ok(await evaluate("!document.querySelector('#sound')"));
+  await click('settings');
+  assert.equal(await value('dialog-heading'),'音量');
+  assert.equal(await audible(),'true');
+  assert.ok(await evaluate("!document.querySelector('[data-listen],[data-music],[data-group]')"));
+  assert.doesNotMatch(await value('panel'),/試聴|視聴/);
   await changeVolume('music',38);await changeVolume('effects',85);
-  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await snap('sound-mobile');
-  for(const width of [320,390]){
-    await rpc('Emulation.setDeviceMetricsOverride',{width,height:680,deviceScaleFactor:1,mobile:true});
-    const listed=new Set();
-    for(let i=0;i<4;i++){
-      await tap('[data-group="'+i+'"]');
-      for(const name of await evaluate("Array.from(document.querySelectorAll('[data-listen]'),b=>b.dataset.listen)"))listed.add(name);
-      assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
-    }
-    assert.equal(listed.size,64);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.levels output'),o=>o.value)"),['85%','38%']);
+  await snap('settings-desktop');
+  for(const [width,height] of [[390,844],[320,480],[844,390]]){
+    await rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+    assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
+    await snap('settings-'+width);
   }
-  if(!interfaceOnly){
-    await tap('[data-listen=unlock]');await until("playedEffects.includes('company')");
-    await tap('[data-group="1"]');await tap('[data-listen=archer]');
-    await until("playedEffects.filter(x=>x==='company').length===2");
-  }
-  await action('close');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
+  await pressAt('[data-audible]',true);assert.equal(await audible(),'false');
+  await action('close');assert.ok(await evaluate("document.activeElement.id==='settings'&&!document.querySelector('dialog').open"));
   assert.equal(await stored(),undefined);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Page.navigate',{url});await until(isReady);
   await click('journal');await action('sounds');
+  assert.equal(await audible(),'false');
+  await tap('[data-audible]');assert.equal(await audible(),'true');
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-level]'),e=>e.valueAsNumber)"),[85,38]);
   await changeVolume('music',100);await changeVolume('effects',100);
   await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
@@ -380,7 +367,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await evaluate("clockFrames.clear();advance(6);[...clockFrames]"),['weaver:8']);
   await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await click('pause');await action('home');assert.equal((await stored()).role,'weaver');
-  await click('sound');
+  await click('settings');await tap('[data-audible]');await action('back');
   await setSave(withCompanions(),watchSprites);
   for(const [code,key,windowsVirtualKeyCode] of [['KeyP','p',80],['Escape','Escape',27]]){
     const press=(type,autoRepeat=false)=>rpc('Input.dispatchKeyEvent',{type,code,key,windowsVirtualKeyCode,autoRepeat});
@@ -417,6 +404,24 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const points=await evaluate(`['stick','touch-skill','touch-attack'].map((id,i)=>{
     const r=document.getElementById(id).getBoundingClientRect();return {x:r.x+r.width*.57,y:r.y+r.height*.43,id:i+1};
   })`);
+  // One thumb moving up can shift the in-app toolbar without hiding the game.
+  const touch=(type,touchPoints)=>rpc('Input.dispatchTouchEvent',{type,touchPoints});
+  await touch('touchStart',[points[0]]);
+  await touch('touchMove',[{...points[0],y:points[0].y-18}]);
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:802,deviceScaleFactor:1,mobile:true});
+  const running="!document.querySelector('dialog').open&&document.body.classList.contains('playing')";
+  await evaluate("window.dispatchEvent(new Event('blur'))");
+  assert.ok(await evaluate(running+"&&!!document.querySelector('#stick i').style.transform&&scrollY===0"));
+  await touch('touchEnd',[]);await evaluate("window.dispatchEvent(new Event('focus'))");
+  assert.ok(await evaluate(running+"&&!document.querySelector('#stick i').style.transform"));
+  await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await touch('touchStart',[points[2]]);
+  await evaluate("window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pageshow'))");
+  assert.equal(await value('dialog-heading'),'一時停止');
+  assert.ok(await evaluate("!document.querySelector('.held')"));
+  await touch('touchCancel',[]);await action('back');
+  await evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))");
+  assert.equal(await value('dialog-heading'),'一時停止');await action('back');
   await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});await advance(12);
   assert.ok((await value('skill-time')).includes('秒'));
   await rpc('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points.map((p,i)=>({...p,x:p.x+(i-1)*30}))});
@@ -745,7 +750,25 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     .map(build=>recordLife({...guardian,...build}));
   await setSave(guardian);
   await watchSprites();
-  if(!interfaceOnly&&await evaluate("document.getElementById('sound').getAttribute('aria-pressed')==='false'"))await click('sound');
+  assert.equal(await evaluate("document.querySelector('.field-tools [data-audible],#sound,.field-tools #settings')===null"),true);
+  await click('pause');await action('sounds');
+  assert.equal(await audible(),'false');
+  assert.ok(await evaluate("!document.querySelector('[data-listen],[data-music]')"));
+  await tap('[data-audible]');await action('back');await action('back');
+  if(!interfaceOnly){
+    const pauseStarts=()=>evaluate("audioStarts.filter(a=>Math.abs(a.duration-.47)<.0001&&a.end===0).length");
+    await until("performance.getEntriesByType('resource').some(r=>r.name.endsWith('/company/pause.wav'))");
+    const before=await pauseStarts();
+    await evaluate("window.dispatchEvent(new Event('blur'))");
+    assert.equal(await value('dialog-heading'),'一時停止');
+    assert.equal(await pauseStarts(),before);
+    await evaluate("window.dispatchEvent(new Event('focus'))");await action('back');
+    await click('pause');await advance(1);
+    await until(`audioStarts.filter(a=>Math.abs(a.duration-.47)<.0001&&a.end===0).length===${before+1}`);
+    await action('sounds');await action('back');
+    assert.equal(await pauseStarts(),before+1);
+    await action('back');
+  }
   await evaluate(`(async()=>{
     const {CompanyAudio}=await import('./company/sound.mjs'),cue=CompanyAudio.prototype.cue;
     const samples=new WeakSet(),start=AudioBufferSourceNode.prototype.start;
@@ -979,7 +1002,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
         return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
       }));
     })()`);
-    assert.equal(new Set(stats.map(([name])=>name)).size,64);
+    assert.equal(new Set(stats.map(([name])=>name)).size,65);
     assert.ok(stats.every(([,seconds,audible])=>seconds>.16&&seconds<10&&audible));
     await click('debug-listen');await until("playedEffects.includes('hit')");
   }

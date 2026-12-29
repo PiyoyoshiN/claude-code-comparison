@@ -1,5 +1,5 @@
 import {visitSounds} from '../content/field-sounds.mjs';
-import {listeningRoom,bindListeningRoom} from './listening.mjs';
+import {soundSettings,bindSoundSettings} from './listening.mjs';
 import {icon} from '../art.mjs';
 import {CompanyRenderer,prepareLanternArt} from './lantern-art.mjs';
 import {CompanyAudio} from './sound.mjs';
@@ -126,10 +126,10 @@ function writeCheckpoint(extra=[]){
   if(saved.phase==='won'&&!saved.reprise)normalCompany=saved.company;
   persist();
 }
-function syncSound(){
-  const label=sound?'音声をオフにする':'音声をオンにする';
-  el('sound').title=label;el('sound').setAttribute('aria-label',label);el('sound').setAttribute('aria-pressed',String(sound));
-  icon(el('sound').querySelector('canvas'),sound?'sound':'mute','#d7deca');
+function setSound(enabled){
+  sound=enabled;audio.setEnabled(sound);
+  if(sound&&battle)prepareAudio();
+  try{if(!debug)localStorage.setItem(soundKey,sound?'on':'off');}catch{/* Session only. */}
 }
 function sceneCue(){
   const r=currentRoom(run);
@@ -140,7 +140,7 @@ function sceneCue(){
 function prepareAudio(){
   const room=currentRoom(run);
   audio.combat.prepare(visitSounds(battle));
-  const cues=['answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
+  const cues=['pause','answer','footsteps',run.role,...battle.echoes.map(g=>g.build.role)];
   if(!debug){
     cues.push('title','complete','unlock');
     if(battle.lord)audio.prepareMusic(audio.tracks.credits);
@@ -165,7 +165,9 @@ function resetInput(){
 // Only bind non-passive listeners during play so scrolling a menu stays native.
 function guardField(e){
   if(!active()||!e.cancelable)return;
-  if(e.touches&&(e.touches.length<2||e.target.closest?.('.field-tools')))return;
+  // Preserve native taps on menu controls, but keep even a single finger
+  // dragging the stick from panning an embedded browser's document.
+  if(e.type==='touchstart'&&e.touches?.length===1&&!e.target.closest?.('#stick,.touch-buttons,#arena'))return;
   e.preventDefault();
 }
 function fieldInput(playing){
@@ -179,7 +181,7 @@ function dismiss(){
   if(dialog.open)dialog.close();
   screen='';resetInput();previous=performance.now();debt=0;
 }
-let returnToPause=false,soundOrigin='',stopListening=null;
+let returnToPause=false,soundOrigin='';
 const resting=()=>screen==='reward'&&battle?.room.rest;
 function show(name,html){
   fieldInput(false);
@@ -203,7 +205,7 @@ function home(){
   el('worn-title').hidden=!equipped;
   el('worn-title').textContent=titleName(equipped);
   document.body.classList.remove('in-field');audio.beginFloor(null);
-  document.querySelector('.company-bar nav').append(el('sound'),el('fullscreen'));
+  document.querySelector('.company-bar nav').append(el('fullscreen'));
   renderMap(saved);paint(el('route'));
   if(debug){openDebug();return;}
   autoCover();
@@ -223,7 +225,7 @@ function journal(){
       (earned.length===titles.length?'全称号達成':earned.length+' / '+titles.length)+'　›','open-honours')+
     (saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved)):'')+
     (cleared?btn('replay','星を眺める　▷　終幕を再生','replay-ending'):'')+
-    actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','音量・試聴')+
+    actions(btn('depart',saved&&saved.phase!=='won'?'遠征を再開する':'遠征を始める','gold-action')+btn('sounds','設定')+
       (saved&&saved.phase!=='won'?btn('fresh','最初から登る'):'')+btn('home','戻る','plain-action')));
 }
 function honours(){
@@ -278,7 +280,7 @@ function openDebug(){
   const listen=el('debug-listen');
   if(!sound)listen.textContent='音声オンで試聴';
   listen.onclick=async()=>{
-    if(!sound)el('sound').click();
+    if(!sound)setSound(true);
     const name=el('debug-form').elements.clip.value;
     listen.disabled=true;listen.textContent='読込中';
     const played=await audio.combat.preview(name).catch(()=>false);
@@ -509,7 +511,7 @@ async function enter(message,joinedBuild,equippedStar=false){
   }
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
   const tools=document.querySelector('.field-tools');
-  tools.insertBefore(el('sound'),el('pause'));tools.insertBefore(el('fullscreen'),el('pause'));
+  tools.insertBefore(el('fullscreen'),el('pause'));
   if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(debug?'戦闘テスト':(run.reprise?'ハード・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
@@ -569,9 +571,11 @@ function help(){
     copy('番人を倒すと次の命から新しい職を選べます。解放した職は次の遠征にも残ります。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
-function pause(){
-  if(shell.inert)pauseOnEntry=true;
-  else if(active())openPause();
+function manualPause(){
+  if(!active())return;
+  openPause();
+  // Cue once on explicit input. Automatic pauses and submenus stay quiet.
+  if(audio.enabled&&audio.levels.effects)audio.cue('pause','ui');
 }
 function openPause(){
   audio.combat.stop();
@@ -585,22 +589,22 @@ function openPause(){
     .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
     tip+buildCard(run,titleName(equipped)||'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run)):'')+
-    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','音量・試聴')+btn('home','中断してタイトルへ','plain-action')));
+    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','設定')+btn('home','中断してタイトルへ','plain-action')));
 }
-function listen(){
+function settings(){
   soundOrigin=screen;
-  show('sounds',heading('鐘守の手帳','音量・試聴')+listeningRoom(audio)+
-    actions(btn('back',soundOrigin==='pause'?'一時停止に戻る':'遠征記録へ','gold-action')));
-  stopListening=bindListeningRoom(panel,audio,()=>el('sound').click(),()=>{
+  const label=screen==='pause'?'一時停止に戻る':screen==='journal'?'遠征記録へ':'タイトルへ';
+  show('sounds',heading('設定','音量')+soundSettings(audio)+actions(btn('back',label,'gold-action')));
+  bindSoundSettings(panel,audio,setSound,()=>{
     try{localStorage.setItem(levelsKey,JSON.stringify(audio.levels));}catch{/* Session only. */}
   });
 }
 function back(){
   if(screen==='honours'){journal();return;}
   if(screen==='sounds'){
-    stopListening?.();stopListening=null;
     if(soundOrigin==='pause')openPause();
-    else journal();
+    else if(soundOrigin==='journal')journal();
+    else {home();el('settings').focus({preventScroll:true});}
     return;
   }
   if(screen==='carry'||screen==='stars'){showResult();return;}
@@ -610,7 +614,8 @@ function back(){
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
   if(!battle||field.hidden){home();return;}
-  dismiss();fieldInput(true);audio.setMusicPlaying(!suspended(battle.lord));canvas.focus({preventScroll:true});
+  if(screen==='pause')audio.combat.stop();
+  dismiss();fieldInput(true);audio.wake();audio.setMusicPlaying(!suspended(battle.lord));canvas.focus({preventScroll:true});
 }
 function onEvent(e){
   if(e.type==='lord'){
@@ -717,7 +722,7 @@ panel.addEventListener('change',event=>{
 panel.addEventListener('click',event=>{
   if(shell.inert)return;
   const target=event.target.closest('button');if(!target)return;
-  if(target.closest('.listening'))return;
+  if(target.closest('.levels'))return;
   audio.wake();const {role,item,action}=target.dataset;
   if(screen==='epilogue'){endFilm();return;}
   if(screen==='journal'&&action==='replay'&&saved?.mastery===GUARDIAN_JOBS.length){playEnding(true);return;}
@@ -741,7 +746,7 @@ panel.addEventListener('click',event=>{
   }
   if(target.dataset.area!==undefined){area(Number(target.dataset.area));return;}
   if(action==='close'){back();return;}
-  if(action==='sounds'){listen();return;}
+  if(action==='sounds'){settings();return;}
   if(action==='guide'){guide();return;}
   if(action==='help'){help();return;}
   if(action==='fresh'){fresh();return;}
@@ -795,7 +800,7 @@ document.addEventListener('fullscreenchange',()=>{
   full.title=document.fullscreenElement?'全画面を終了':'全画面表示';
   full.setAttribute('aria-label',full.title);
 });
-el('depart').onclick=depart;el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=pause;el('help').onclick=help;
+el('depart').onclick=depart;el('codex').onclick=codex;el('members').onclick=roster;el('pause').onclick=manualPause;el('help').onclick=help;
 if(debug){
   el('debug-tools').hidden=false;
   el('debug-settings').onclick=openDebug;
@@ -805,12 +810,7 @@ if(debug){
     syncDebugFloor();renderer.draw(battle);canvas.focus({preventScroll:true});
   };
 }
-el('sound').onclick=()=>{
-  sound=!sound;audio.setEnabled(sound);syncSound();
-  if(sound&&battle)prepareAudio();
-  try{if(!debug)localStorage.setItem(soundKey,sound?'on':'off');}catch{/* Keep this session's choice. */}
-  if(active())canvas.focus({preventScroll:true});
-};
+el('settings').onclick=settings;
 const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyZ','Space','KeyK','KeyE','KeyX']);
 // A held dash may be released after the reward dialog took focus. Cancel
 // native button activation on both edges, including repeats and numpad Enter.
@@ -829,7 +829,7 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();
     if(!e.repeat){
       if(screen==='pause')back();
-      else openPause();
+      else manualPause();
     }
     return;
   }
@@ -848,11 +848,31 @@ window.addEventListener('keydown',e=>{
   keys.add(e.code);
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{resetInput();pause();});
-document.addEventListener('visibilitychange',()=>{
-  if(film||resting())audio.setMusicPlaying(!document.hidden);
-  if(document.hidden){stopListening?.();cover.pause();resetInput();pause();}else autoCover();
+function leavePage(){
+  cover.pause();
+  if(active()){openPause();return;}
+  if(shell.inert)pauseOnEntry=true;
+  resetInput();
+  audio.combat.stop();
+  audio.setMusicPlaying(false);
+}
+window.addEventListener('blur',()=>{
+  // A mobile browser can briefly focus its own toolbar during a swipe.
+  // A genuine app switch is handled by visibilitychange or pagehide.
+  if(!document.hidden&&matchMedia('(pointer: coarse)').matches){
+    keys.clear();mouseId=null;mousePoint=null;
+    return;
+  }
+  if(document.hidden||active()||shell.inert)leavePage();
 });
+window.addEventListener('pagehide',leavePage);
+function returnToPage(){
+  if(document.hidden)return;
+  if(film||resting())audio.setMusicPlaying(true);
+  else autoCover();
+}
+window.addEventListener('pageshow',returnToPage);
+document.addEventListener('visibilitychange',()=>document.hidden?leavePage():returnToPage());
 canvas.onpointerdown=e=>{
   if(!active()||e.pointerType==='touch'||e.button!==0)return;
   canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);mouseId=e.pointerId;attackEdge=true;
@@ -883,4 +903,4 @@ for(const kind of ['attack','dash','skill']){
     if(pointers.delete(e.pointerId)&&!pointers.size)b.classList.remove('held');
   };
 }
-paint();syncSound();home();requestAnimationFrame(frame);
+paint();home();requestAnimationFrame(frame);

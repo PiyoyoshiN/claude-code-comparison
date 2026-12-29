@@ -23,11 +23,11 @@ export const fieldClips={
   'ice-lock':{label:'入室時の時間停止',group:3,gain:.23,gap:850,wait:450}
 };
 // Previously recorded skills, enemy warnings and progression cues live
-// outside the short combat clips. The listening room reuses their buffers.
+// outside the short combat clips. The debug sound check reuses their buffers.
 export const companyClips={
   smith:'mp3',archer:'mp3',tide:'mp3',conductor:'mp3',
   'tell-tower':'mp3','tell-forge':'mp3','tell-sky':'mp3','tell-tide':'mp3',
-  answer:'mp3',footsteps:'mp3',title:'wav',complete:'wav',unlock:'wav'
+  answer:'mp3',footsteps:'mp3',pause:'wav',title:'wav',complete:'wav',unlock:'wav'
 };
 export function visitSounds(battle){
   const {room,encounter,perks}=battle;

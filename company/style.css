@@ -19,7 +19,7 @@
 #journal{font-family:var(--serif);font-size:16px;color:#ffe6af;gap:10px}
 #record-depth{font:600 12px var(--text);color:var(--sea);padding:3px 0 3px 13px;border-left:1px solid var(--line)}
 #record-depth:empty{display:none}
-#sound{margin-left:4px}
+#settings{margin-left:4px}
 .utility{justify-content:center;width:34px}
 .utility canvas{display:block;width:20px;height:20px;image-rendering:pixelated}
 .gem,.heart-unit,.heart-unit::before{display:inline-block;flex:none;vertical-align:middle;aspect-ratio:1;background:url('../assets/company/insignia.webp') no-repeat;background-size:400% 400%;background-position:calc(var(--x,0)*100%/3) calc(var(--y,0)*100%/3)}
@@ -103,7 +103,7 @@
   .company-shell{width:calc(100% - 24px)}
   .company-bar{height:58px;gap:5px}#record-depth,.company-bar nav .gem{display:none}
   .company-page .nav-item,#journal{font-size:12px;letter-spacing:0;gap:4px;white-space:nowrap}
-  .company-bar nav{gap:10px}.utility{width:23px}#sound{margin-left:0}
+  .company-bar nav{gap:10px}.utility{width:23px}#settings{margin-left:0}
   #journal .gem{width:20px}.utility canvas{width:17px;height:17px}
   .company-cover{padding:0 5% 24px;min-height:clamp(465px,62svh,640px);align-items:flex-end;justify-content:center;background-position:75% 27%}
   #living-cover{object-position:75% 27%}

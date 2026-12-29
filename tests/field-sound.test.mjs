@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {prepareLoop} from '../audio.mjs';
 import {CompanyAudio} from '../company/sound.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {expedition,recordLife} from '../company/campaign.mjs';
@@ -19,7 +20,7 @@ function monitor(room){
 }
 test('each recording has headroom, a distinct transient, trimmed leader and quiet end',()=>{
   const heads=new Set();
-  for(const name of Object.keys(fieldClips)){
+  for(const name of [...Object.keys(fieldClips),'pause']){
     const file=readFileSync(clipURL(name));
     assert.equal(file.toString('ascii',8,12),'WAVE');
     assert.equal(file.readUInt16LE(22),1);assert.equal(file.readUInt32LE(24),24000);
@@ -31,7 +32,7 @@ test('each recording has headroom, a distinct transient, trimmed leader and quie
     assert.ok(pcm.slice(-24).every(x=>Math.abs(x)<1000),name);
     heads.add(file.toString('hex',44,1244));
   }
-  assert.equal(heads.size,19);
+  assert.equal(heads.size,20);
 });
 test('preload follows the room and all deployed gear, leaving rests and final guardian alone',()=>{
   const r=expedition(51,'blade',0);
@@ -101,4 +102,46 @@ test('effects and music keep independent levels through mute, including values s
   audio.setEnabled(false);audio.setEnabled(true);
   assert.deepEqual(audio.levels,{effects:62,music:0});
   assert.deepEqual(changed,[['effects',.62],['music',0]]);
+});
+
+test('a delayed pause click is dropped when combat resumes or sound is turned off',async()=>{
+  for(const cancel of ['resume','mute','none']){
+    const {audio,mix,heard}=monitor(ROOMS[0]);
+    let resolve;
+    const ready=new Promise(done=>{resolve=done;});
+    audio.samples.set('pause',ready);
+    audio.cue('pause','ui');
+    if(cancel==='resume')mix.stop();
+    if(cancel==='mute')audio.setEnabled(false);
+    resolve({name:'pause'});await ready;
+    assert.deepEqual(heard.map(e=>e.name),cancel==='none'?['pause']:[]);
+  }
+});
+
+test('pausing after several loops resumes in the playable region, skipping only the blended intro',()=>{
+  const audio=new CompanyAudio(),track=audio.tracks.sky;
+  const sampleRate=1000;
+  const data=Float32Array.from({length:10000},(_,i)=>i/10000);
+  const buffer={sampleRate,length:data.length,duration:10,numberOfChannels:1,getChannelData:()=>data};
+  const region=prepareLoop(buffer,track);
+  assert.equal(region.loopEnd,10-track.trim);
+  assert.equal(region.loopStart,track.overlap);
+  const {loopStart,loopEnd}=region;
+  assert.equal(data[Math.round(loopEnd*sampleRate)-1],data[Math.round(loopStart*sampleRate)-1]);
+  const starts=[];
+  audio.context={
+    currentTime:0,state:'running',
+    createBufferSource:()=>({connect(){},start(t,offset){starts.push(offset);},stop(){}}),
+    createGain:()=>({connect(){},gain:{cancelScheduledValues(){},setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){}}})
+  };
+  audio.buses={music:{}};
+  audio.musicBuffers.set(track.path,new Map([[track,region]]));
+  audio.beginFloor('sky');
+  audio.context.currentTime=loopEnd+2*(loopEnd-loopStart)+.25;
+  audio.setMusicPlaying(false);
+  audio.context.currentTime+=6;
+  audio.setMusicPlaying(true);
+  assert.equal(starts.length,2);
+  assert.equal(starts[0],0);
+  assert.ok(Math.abs(starts[1]-(loopStart+.25))<1e-6);
 });

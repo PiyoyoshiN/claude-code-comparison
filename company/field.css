@@ -1,7 +1,7 @@
 /* Keep player health and controls outside the playable floor. */
 /* The touch surface includes the gaps around the stick, HUD and safe areas.
    Release the page as soon as a menu (including the copyable roster) opens. */
-html:has(.playing){overscroll-behavior:none}
+html:has(.playing),body.playing{overscroll-behavior:none;overflow:hidden}
 .playing,.playing .company-shell,.playing #field,.playing #field *{
   touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   -webkit-tap-highlight-color:transparent
@@ -143,7 +143,7 @@ html:has(.playing){overscroll-behavior:none}
   #companions:has(:nth-child(6)){gap:2px}
 }
 @media(pointer:coarse),(max-width:780px){
-  .in-field .company-shell,.in-field:has(#debug-tools:not([hidden])) .company-shell{width:min(100%,1100px);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .in-field .company-shell,.in-field:has(#debug-tools:not([hidden])) .company-shell{width:min(100%,1100px);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   .field-title{padding:6px 10px;gap:6px;min-height:56px}
   #hero-face{width:37px;height:42px}.hero-vitals{gap:6px}
   #player-name{font-size:12px}#hp{margin:0;min-height:17px}
@@ -176,7 +176,7 @@ html:has(.playing){overscroll-behavior:none}
   #hero-face{width:39px;height:39px}
   #hp{display:grid;grid-template-columns:repeat(7,auto);justify-content:start}
   #hp:has(:nth-child(8)) .heart-unit{width:11px}
-  .company-stage{height:clamp(220px,calc(100dvh - 233px - env(safe-area-inset-top)),108vw)}
+  .company-stage{height:clamp(220px,calc(100dvh - 233px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),108vw)}
   body:has(#debug-tools:not([hidden])) .company-stage{height:clamp(200px,calc(100dvh - 290px),105vw)}
   .foe-box,#control-meter{right:5px;top:6px;padding:4px 7px;gap:3px 6px;min-width:0}
   .foe-box strong,#control-meter strong{font-size:16px}

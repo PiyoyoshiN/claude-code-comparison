@@ -23,13 +23,32 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
   await require('./company-browser.cjs')({rpc,evaluate,until,url,click,advance,action,value,snap,interfaceOnly});
   if(!interfaceOnly){
     const tracks=await evaluate(`(async()=>{
-      const {album}=await import('./content/soundtrack.mjs');
-      const paths=['afterbell-battle',...album.map(s=>s.file??'score-'+s.cue)];
+      const {BelfryAudio,prepareLoop}=await import('./audio.mjs');
+      const tracks=new BelfryAudio().tracks;
       const decoder=new OfflineAudioContext(1,500,16000),results=[];
-      for(const path of paths){
-        const response=await fetch('./assets/'+path+'.mp3');if(!response.ok)throw Error(path+' '+response.status);
+      for(const [cue,track] of Object.entries(tracks)){
+        const path=track.path.split('/').at(-1).slice(0,-4);
+        const response=await fetch(track.path);if(!response.ok)throw Error(path+' '+response.status);
         const decoded=await decoder.decodeAudioData(await response.arrayBuffer()),samples=decoded.getChannelData(0);
         let peak=0;for(let n=0;n<samples.length;n+=101)peak=Math.max(peak,Math.abs(samples[n]));
+        const {loopStart,loopEnd}=prepareLoop(decoded,track);
+        const a=Math.round(loopStart*decoded.sampleRate),z=Math.round(loopEnd*decoded.sampleRate);
+        if(!(z>a&&z<=decoded.length))throw Error('Invalid loop '+cue);
+        if(cue!=='credits'){
+          if(!a)throw Error('No seam '+cue);
+          for(let c=0;c<decoded.numberOfChannels;c++){
+            const x=decoded.getChannelData(c);
+            if(Math.abs(x[z-1]-x[a-1])>.00001)throw Error('Click at '+cue);
+            // Scan the actual join for a quarter second of near silence.
+            for(let start=z-24000;start<z;start+=800){
+              let energy=0;
+              for(let i=start;i<start+4000;i++){
+                const v=x[i<z?i:a+i-z];energy+=v*v;
+              }
+              if(!(energy/4000>1e-5))throw Error('Silent join '+cue+' at '+start);
+            }
+          }
+        }
         results.push([path,Math.round(decoded.duration),peak]);
       }
       return results;

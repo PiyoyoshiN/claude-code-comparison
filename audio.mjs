@@ -7,20 +7,41 @@ for(const song of album)soundtrack[song.cue]={path:'./assets/'+(song.file??'scor
 // Open on the first full-orchestra downbeat and loop before the coda.
 Object.assign(soundtrack.eclipse,{start:15.35,loopStart:15.35,loopEnd:178.114});
 
-function prepareLoop(buffer, track) {
+// These full-length recordings trail off before their encoded ends. Overlap
+// their tails with the intro on repeat, leaving the first play and MP3s intact.
+// Seconds of intro mixed into the tail, seconds of quiet padding to skip.
+const joins={
+  boss:[.44,1.05], warden:[.36,.06], observer:[.48,0], priestess:[.84,.58],
+  forge:[.60,.58], sky:[.66,1.14], tide:[.56,.52], heart:[.55,.40],
+  lord:[.70,1.05], post:[.50,.58]
+};
+for(const [cue,[overlap,trim]] of Object.entries(joins)){
+  Object.assign(soundtrack[cue],{loopStart:overlap,overlap,trim});
+}
+
+export function prepareLoop(buffer,track) {
   const rate = buffer.sampleRate;
-  const end = Math.min(buffer.length, Math.round((track.loopEnd ?? buffer.duration) * rate));
+  const last = Math.min(buffer.length, Math.round((track.loopEnd ?? buffer.duration) * rate));
+  const trim = Math.round((track.trim ?? 0) * rate);
+  const end = trim < last ? last - trim : last;
   const requestedStart = Math.max(0, Math.round((track.loopStart ?? 0) * rate));
   const start = requestedStart < end ? requestedStart : 0;
-  const samples = Math.min(Math.round(rate * .04), start, end - start);
+  const samples = Math.min(Math.round(rate * (track.overlap??.04)), start, end - start);
   // Blend into the samples leading up to the next downbeat to avoid a click at the loop boundary.
   if (samples > 1) {
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
       const audio = buffer.getChannelData(channel);
       for (let i = 0; i < samples; i++) {
-        const weight = (1 - Math.cos(Math.PI * i / (samples - 1))) / 2;
         const index = end - samples + i;
-        audio[index] += (audio[start - samples + i] - audio[index]) * weight;
+        const intro = audio[start - samples + i];
+        const phase = Math.PI * i / (samples - 1);
+        if(track.overlap){
+          // Keep the attack at full strength after the first 12 ms.
+          const fadeIn=Math.min(1,i/(rate*.012));
+          audio[index]=audio[index]*Math.cos(phase/2)+intro*fadeIn;
+        }else{
+          audio[index]+=(intro-audio[index])*(1-Math.cos(phase))/2;
+        }
       }
     }
   }
