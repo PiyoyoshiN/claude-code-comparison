@@ -191,12 +191,26 @@ function dismiss(){
 const closable=new Set(['resume','books','exit','journal','honours','abilities','guide','roster','codex','start','help','map','pause','fresh','carry','sounds']);
 let returnToPause=false,helpFromSettings=false,frameStopped=false;
 const resting=()=>screen==='reward'&&battle?.room.rest;
+const titleMusic=()=>!debug&&!landing.hidden&&field.hidden&&!shell.inert&&!film&&screen!=='ended'&&screen!=='epilogue';
+function playTitleMusic(){
+  if(!titleMusic()||document.hidden)return;
+  if(audio.track!==audio.tracks.menu)audio.beginFloor('menu');
+  else audio.setMusicPlaying(true);
+}
+// Web Audio requires an initial trusted interaction on some browsers.
+function wakeTitleAudio(){
+  if(titleMusic()){playTitleMusic();audio.wake();}
+}
+document.addEventListener('click',wakeTitleAudio,true);
+window.addEventListener('keydown',wakeTitleAudio,true);
 function show(name,html){
   fieldInput(false);
   helpFromSettings=screen==='sounds'&&name==='help';
   returnToPause=screen==='pause'&&['help','guide','roster'].includes(name);
   dialog.dataset.screen=name;
-  screen=name;resetInput();audio.setMusicPlaying(resting()&&!document.hidden);cover.pause();
+  screen=name;resetInput();
+  if(titleMusic())playTitleMusic();else audio.setMusicPlaying(resting()&&!document.hidden);
+  cover.pause();
   panel.innerHTML=html+(closable.has(name)?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
   if(!dialog.open)dialog.showModal();
@@ -225,7 +239,9 @@ function home(){
   el('worn-title').hidden=!equipped;
   el('worn-title').textContent=titleName(equipped);
   el('load-error').hidden=true;
-  document.body.classList.remove('in-field');audio.beginFloor(null);
+  document.body.classList.remove('in-field');audio.beginFloor(debug?null:'menu');
+  if(document.hidden)audio.setMusicPlaying(false);
+  else if(!debug)audio.wake();
   document.querySelector('.cover-tools nav').append(el('fullscreen'));
   if(debug){openDebug();return;}
   el('fresh').disabled=false;
@@ -532,6 +548,7 @@ function entranceSound(equippedStar=false){
 }
 async function enter({message,joinedBuild,equippedStar=false,transition=false}={}){
   cover.pause();
+  if(audio.track===audio.tracks.menu)audio.setMusicPlaying(false);
   if(run.phase==='battle'||currentRoom(run).rest)audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
@@ -982,7 +999,7 @@ window.addEventListener('pagehide',leavePage);
 function returnToPage(){
   if(document.hidden)return;
   if(film||resting())audio.setMusicPlaying(true);
-  else autoCover();
+  else {if(titleMusic())playTitleMusic();autoCover();}
 }
 window.addEventListener('pageshow',returnToPage);
 document.addEventListener('visibilitychange',()=>document.hidden?leavePage():returnToPage());

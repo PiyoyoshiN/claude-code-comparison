@@ -215,6 +215,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('settings');
   assert.equal(await value('dialog-heading'),'設定');
   assert.equal(await audible(),'true');
+  const menuTrack="a=>Math.abs(a.duration-60)<.12&&Math.abs(a.start-.8)<.001&&a.end>58&&a.stitched";
+  await until("audioStarts.some("+menuTrack+")",20000);
+  assert.ok(await evaluate("audioStarts.some("+menuTrack+")"));
+  const menuStops=()=>evaluate("audioStops.filter(a=>Math.abs(a.duration-60)<.12&&a.end>58).length");
   assert.ok(await evaluate("!document.querySelector('[data-listen],[data-music],[data-group]')"));
   assert.doesNotMatch(await value('panel'),/試聴|視聴/);
   await changeVolume('music',38);await changeVolume('effects',85);
@@ -225,7 +229,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
     await snap('settings-'+width);
   }
+  const beforeMute=await menuStops();
   await pressAt('[data-audible]',true);assert.equal(await audible(),'false');
+  await until("audioStops.filter(a=>Math.abs(a.duration-60)<.12&&a.end>58).length>"+beforeMute);
   await action('close');assert.ok(await evaluate("document.activeElement.id==='settings'&&!document.querySelector('dialog').open"));
   assert.equal(await stored(),undefined);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
@@ -233,6 +239,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('menu-settings');
   assert.equal(await audible(),'false');
   await tap('[data-audible]');assert.equal(await audible(),'true');
+  await until("audioStarts.some("+menuTrack+")",20000);
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-level]'),e=>e.valueAsNumber)"),[85,38]);
   await changeVolume('music',100);await changeVolume('effects',100);
   await action('help');assert.match(await value('panel'),/青緑の矢印/);await action('back');
@@ -252,9 +259,15 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await sendKey('keyDown','Enter');await sendKey('keyUp','Enter');
   assert.match(await value('dialog-heading'),/ゲームを終了/);
   await action('close');assert.ok(await evaluate("!document.querySelector('dialog').open"));
-  await click('exit');await action('quit');await advance(2);
+  await click('exit');
+  await until("audioStarts.some("+menuTrack+")",20000);
+  const beforeQuit=await menuStops();
+  await action('quit');await advance(2);
   assert.equal(await value('dialog-heading'),'ゲームを終了しました');
+  assert.ok(await menuStops()>beforeQuit);
+  const beforeHome=await evaluate("audioStarts.filter("+menuTrack+").length");
   await action('home');await advance(2);
+  await until("audioStarts.filter("+menuTrack+").length>"+beforeHome);
   await arrow('ArrowDown');assert.equal(await selected(),'fresh');
   await arrow('ArrowDown');assert.equal(await selected(),'books');
   await evaluate("document.getElementById('fresh').dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',bubbles:true}))");

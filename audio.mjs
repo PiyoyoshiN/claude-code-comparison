@@ -2,6 +2,8 @@ import {album} from './content/soundtrack.mjs';
 import {CombatSounds} from './combat-sound.mjs';
 const soundtrack = {
   battle: {path:'./assets/afterbell-battle.mp3', start:8.24, loopStart:21.75, loopEnd:43.286, gain:.34},
+  // Original GPT title demo (夜明け前の返り鐘), adopted by the player.
+  menu: {path:'./assets/score-menu.mp3',start:0,loopStart:.80,overlap:.80,trim:1.0,gain:.40},
 };
 for(const song of album)soundtrack[song.cue]={path:'./assets/'+(song.file??'score-'+song.cue)+'.mp3',start:0,loopStart:0,gain:song.cue==='post' ? .22 : .29};
 // Open on the first full-orchestra downbeat and loop before the coda.

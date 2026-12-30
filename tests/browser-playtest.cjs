@@ -9,9 +9,10 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
     Object.defineProperty(performance,'now',{value:()=>time});
     window.requestAnimationFrame=fn=>{queue.push(fn);return queue.length;};
     window.advance=(n,dt=20.001)=>{for(let t=0;t<n;t++){time+=dt;const callbacks=queue;queue=[];for(const fn of callbacks)fn(time);}};
-    window.audioStarts=[];
+    window.audioStarts=[];window.audioStops=[];
     const make=AudioContext.prototype.createBufferSource;
-    AudioContext.prototype.createBufferSource=function(){const node=make.call(this),start=node.start;
+    AudioContext.prototype.createBufferSource=function(){const node=make.call(this),start=node.start,stop=node.stop;
+      node.stop=function(){if(this.loop)window.audioStops.push({duration:this.buffer?.duration,end:this.loopEnd});return stop.apply(this,arguments);};
       node.start=function(when,offset){const d=this.buffer,v=d.getChannelData(0),a=Math.round(this.loopStart*d.sampleRate),z=Math.round(this.loopEnd*d.sampleRate);
         window.audioStarts.push({offset,duration:d.duration,start:this.loopStart,end:this.loopEnd,stitched:Math.abs(v[z-1]-v[a-1])<.00001});return start.apply(this,arguments);};return node;};
   }
@@ -54,6 +55,6 @@ module.exports=async({rpc,evaluate,until,url,click})=>{
       }
       return results;
     })()`);
-    assert.equal(tracks.length,13);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
+    assert.equal(tracks.length,14);assert.ok(tracks.every(t=>t[1]>45&&t[2]>.01));console.log('Decoded original MP3 recordings:',tracks.map(t=>t[0]+' '+t[1]+'s').join(', '));
   }
 };
