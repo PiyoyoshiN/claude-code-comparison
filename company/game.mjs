@@ -16,7 +16,7 @@ import {HZ} from '../content/math.mjs';
 import {HARD} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
-import {scene,renderMap,mapDetails,report,guideNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
+import {scene,checkpointStatus,mapDetails,report,guideNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,bindFieldGuide} from '../ui/field-guide.mjs';
@@ -74,9 +74,14 @@ function autoCover(){
   if(triedCover||document.hidden||landing.hidden||dialog.open||reducedMotion.matches||navigator.connection?.saveData)return;
   triedCover=true;playCover();
 }
-cover.addEventListener('playing',()=>{cover.classList.add('visible');motion.textContent='表紙を一時停止';});
-cover.addEventListener('pause',()=>{motion.textContent='表紙を再生';});
-cover.addEventListener('ended',()=>{cover.classList.remove('visible');motion.textContent='表紙をもう一度';});
+function updateMotion(){
+  motion.classList.toggle('playing',!cover.paused);
+  motion.title=cover.ended?'表紙をもう一度':cover.paused?'表紙を再生':'表紙を一時停止';
+  motion.setAttribute('aria-label',motion.title);
+}
+cover.addEventListener('playing',()=>{cover.classList.add('visible');updateMotion();});
+cover.addEventListener('pause',updateMotion);
+cover.addEventListener('ended',()=>{cover.classList.remove('visible');updateMotion();});
 cover.addEventListener('error',()=>{cover.classList.remove('visible');motion.hidden=true;});
 motion.onclick=()=>{triedCover=true;if(cover.paused)playCover();else cover.pause();};
 reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)cover.pause();});
@@ -206,30 +211,29 @@ function home(){
   if(saved?.phase!=='battle')awarded=[];
   const mastery=saved?.mastery||0;
   el('worn-title').hidden=!equipped;
-  el('worn-title').textContent=equipped?'名乗り中　'+titleName(equipped):'';
-  el('title-hint').hidden=!!equipped;
-  el('title-hint').textContent=earned.length?'名乗る称号を選ぶ':'獲得条件を見る';
-  el('title-count').textContent=earned.length+' / '+titles.length;
-  el('job-status').textContent=availableRoles(mastery).length+' / '+Object.keys(ROLES).length+' 職';
-  el('foe-status').textContent='番人 '+mastery+' / '+GUARDIAN_JOBS.length;
+  el('worn-title').textContent=titleName(equipped);
+  el('home-honours').title='称号　'+earned.length+' / '+titles.length;
+  el('codex').title='職業図鑑　'+availableRoles(mastery).length+' / '+Object.keys(ROLES).length+' 職';
+  el('bestiary').title='魔物手帳　番人 '+mastery+' / '+GUARDIAN_JOBS.length;
   el('abilities').disabled=!mastery;
-  el('gear-status').textContent=mastery?'遺物と揃い':'番人01撃破で解放';
+  el('abilities').title=mastery?'能力図鑑':'番人01撃破で解放';
   document.body.classList.remove('in-field');audio.beginFloor(null);
-  document.querySelector('.company-bar nav').append(el('fullscreen'));
-  renderMap(saved);paint(el('route'));
+  document.querySelector('.cover-tools nav').append(el('fullscreen'));
   if(debug){openDebug();return;}
   autoCover();
   const resume=saved&&saved.phase!=='won';
-  el('depart').innerHTML='<i class="gem bell"></i>'+(resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める')+'<b aria-hidden="true">→</b>';
+  el('depart').textContent=resume?'遠征を再開する':saved?'もう一度遠征する':'遠征を始める';
+  el('depart').disabled=false;
   el('cover-copy').hidden=!!saved;
-  el('saved-note').hidden=!saved;
+  el('checkpoint').hidden=!saved;
+  el('record-depth').textContent=resume?checkpointStatus(saved):'';
   el('fresh').hidden=!resume;
   if(saved){
     const room=saved.phase==='inherit'?ROOMS[retryPosition(saved)]:currentRoom(saved);
     const mode=saved.reprise?'ハード':'ノーマル';
     el('journey-info').textContent=mode+'　／　'+towerById[room.tower].short+'　残響 '+fieldCompany(saved).length+'人';
     el('saved-note').textContent=resume?two(room.index+1)+'室　'+room.name:'全30室踏破　／　8職解放';
-  }else el('journey-info').textContent='全5地域・30室のアクションローグライト';
+  }
 }
 function savedGear(standalone=false){
   return saved?.mastery?gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved),standalone):'';
@@ -277,8 +281,8 @@ function chooseTitle(target){
 }
 function area(index){
   const links=TOWERS.map((t,i)=>'<button data-area="'+i+'" aria-pressed="'+(index===i)+'">'+t.short+'</button>').join('');
-  show('map',heading('全5地域・30室','遠征の道のり')+'<div class="area-tabs">'+links+'</div>'+
-    mapDetails(saved,index)+actions(btn('home','タイトルへ','glass-action')));
+  show('map',heading('遠征記録','部屋一覧')+'<div class="area-tabs">'+links+'</div>'+
+    mapDetails(saved,index)+actions(btn('back','遠征記録へ')));
   panel.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
 }
 function fresh(){
@@ -648,7 +652,7 @@ function settings(){
   });
 }
 function back(){
-  if(screen==='honours'&&honoursFromJournal){journal();return;}
+  if(screen==='map'||(screen==='honours'&&honoursFromJournal)){journal();return;}
   if(screen==='honours'||screen==='abilities'){
     const origin=screen==='honours'?'home-honours':'abilities';
     home();el(origin).focus({preventScroll:true});return;
@@ -661,7 +665,7 @@ function back(){
   }
   if(screen==='carry'||screen==='stars'){showResult();return;}
   if(returnToPause){openPause();return;}
-  if(['start','codex','journal','map','fresh'].includes(screen)){home();return;}
+  if(['start','codex','journal','fresh'].includes(screen)){home();return;}
   if(screen==='debug')audio.combat.stop();
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
@@ -844,10 +848,6 @@ dialog.addEventListener('cancel',event=>{
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
   event.preventDefault();if(['help','pause','roster','guide','journal','honours','abilities','map','fresh','start','codex','carry','stars','sacrifice','sounds'].includes(screen))back();
 });
-el('route').onclick=e=>{
-  const button=e.target.closest('[data-area]');
-  if(button)area(Number(button.dataset.area));
-};
 el('home-honours').onclick=honours;el('abilities').onclick=abilities;
 el('journal').onclick=journal;el('bestiary').onclick=guide;el('fresh').onclick=fresh;
 const full=el('fullscreen');

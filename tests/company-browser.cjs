@@ -47,7 +47,38 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       assert.deepEqual(await record(),original);
     }
   };
-  const isReady="document.querySelector('#route canvas')?.width===24";
+  const isReady="!!document.querySelector('#landing:not([hidden]) #depart:enabled')";
+  // The title artwork, start button and shortcuts must fit together without scrolling.
+  const checkHome=async saved=>{
+    for(const [width,height] of [[1280,820],[1024,768],[844,390],[568,320],[768,1024],[390,844],[320,568],[320,480]]){
+      await rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1000});
+      await until('innerWidth==='+width);
+      const layout=await evaluate(`(async()=>{
+        await document.fonts.ready;
+        const get=id=>document.querySelector(id),doc=document.documentElement;
+        const logo=get('.wordmark img'),subtitle=get('.wordmark span');
+        await logo.decode();
+        const buttons=[...document.querySelectorAll('#landing button:not([hidden])')];
+        const obscured=buttons.filter(b=>{
+          const r=b.getBoundingClientRect();
+          return r.width<36||r.height<36||r.top<0||r.left<0||r.right>innerWidth+1||r.bottom>innerHeight+1||
+            !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        });
+        const gap=get('#fresh').getBoundingClientRect().top-get('#depart').getBoundingClientRect().bottom;
+        return {
+          logo:logo.naturalWidth>0&&logo.getBoundingClientRect().width>160,
+          subtitle:subtitle.offsetHeight<=parseFloat(getComputedStyle(subtitle).lineHeight)+1,
+          overflow:Math.max(0,doc.scrollWidth-innerWidth,doc.scrollHeight-innerHeight),
+          obscured:obscured.map(b=>b.id),saved:!get('#checkpoint').hidden,
+          fresh:!get('#fresh').hidden,separate:get('#fresh').hidden||gap>40,
+          links:[...document.querySelectorAll('#landing .home-links button')].map(b=>b.id)
+        };
+      })()`);
+      assert.deepEqual(layout,{logo:true,subtitle:true,overflow:0,obscured:[],saved,fresh:saved,separate:true,
+        links:['journal','home-honours','help','codex','bestiary','abilities']},'Home '+width+'x'+height+' '+JSON.stringify(layout));
+      await snap('home-'+(saved?'retry':'first')+'-'+width+'x'+height);
+    }
+  };
   const setSave=async(run,beforeStart)=>{
     await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
     await rpc('Page.reload');await until(isReady);
@@ -199,25 +230,31 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await changeVolume('music',100);await changeVolume('effects',100);
   await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
 
-  assert.equal(await evaluate("document.querySelectorAll('#route [data-area]').length"),5);
+  assert.ok(await evaluate("!document.querySelector('#route,.keeper-book,.home-pages,#landing [data-area]')"));
+  assert.doesNotMatch(await value('landing'),/遠征の道のり|全5地域|獲得条件を見る/);
+  await checkHome(false);
+  await rpc('Emulation.setDeviceMetricsOverride',desktop);
   assert.equal(await evaluate("document.querySelectorAll('#landing a').length"),0);
   assert.ok(await evaluate("document.querySelector('#abilities').disabled&&document.querySelector('#fresh').hidden"));
-  assert.equal(await value('job-status'),'3 / 8 職');
-  assert.equal(await value('title-count'),'0 / 40');
+  assert.match(await evaluate("document.querySelector('#codex').title"),/3 \/ 8 職/);
+  assert.match(await evaluate("document.querySelector('#home-honours').title"),/0 \/ 40/);
+  assert.match(await evaluate("document.querySelector('#abilities').title"),/番人01撃破/);
   await click('home-honours');
   assert.equal(await value('dialog-heading'),'称号');
   await action('close');
   assert.ok(await evaluate("!document.querySelector('dialog').open&&document.activeElement.id==='home-honours'"));
   await click('help');assert.match(await value('panel'),/青緑の矢印/);await action('back');
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.cover-type button:not([hidden])'),b=>b.id)"),['depart']);
-  await evaluate("document.querySelector('#route [data-area]').click()");
+  assert.equal(await value('depart'),'遠征を始める');
+  await click('journal');await pressAt('.room-index',true);
+  await until("document.querySelector('dialog[data-screen=map]')!==null");
+  assert.equal(await evaluate("document.querySelectorAll('.area-tabs button').length"),5);
   const roomCount=await evaluate(`[...document.querySelectorAll('.area-tabs button')].reduce((total,button)=>{
     document.querySelector('#panel [data-area="'+button.dataset.area+'"]').click();
     if(document.querySelector('#panel').textContent.includes('解放'))throw Error('Unexpected unlock hint');
     return total+document.querySelectorAll('.room-list li').length;
   },0)`);
   assert.equal(roomCount,30);await snap('final-region');await action('close');
-  await click('journal');
+  assert.equal(await value('dialog-heading'),'遠征記録');
   assert.ok(await evaluate("!document.querySelector('.gear-list,[data-action=replay]')"));
   await action('honours');
   assert.equal(await value('dialog-heading'),'称号');
@@ -301,6 +338,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.getElementById('living-cover').hasAttribute('src')"),false);
   await click('cover-motion');
   await until("document.getElementById('living-cover').classList.contains('visible')");
+  assert.equal(await evaluate("document.querySelector('#cover-motion').getAttribute('aria-label')"),'表紙を一時停止');
   const film=await evaluate("(()=>{const v=document.getElementById('living-cover');return [v.videoWidth,v.videoHeight,v.duration,v.muted]})()");
   assert.deepEqual(film.slice(0,2),[1280,720]);assert.ok(Math.abs(film[2]-5)<.15&&film[3]);
   await click('cover-motion');assert.equal(await evaluate("document.getElementById('living-cover').paused"),true);
@@ -308,6 +346,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await until("!document.getElementById('living-cover').paused");
   await evaluate("document.getElementById('living-cover').currentTime=4.8");
   await until("document.getElementById('living-cover').ended");
+  await until("document.querySelector('#cover-motion').getAttribute('aria-label')==='表紙をもう一度'");
   await click('cover-motion');await until("document.getElementById('living-cover').currentTime<2&&!document.getElementById('living-cover').paused");
   await snap('inheritance-title');
   await click('codex');
@@ -553,9 +592,14 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await value('saved-note'),/^06室/);
   const pendingLife=await stored();
   assert.equal(await value('record-depth'),'次の職を選択');
-  assert.equal(await value('job-status'),'4 / 8 職');
-  assert.equal(await value('foe-status'),'番人 1 / 5');
-  assert.match(await value('progress'),/^5 \/ 30/);
+  assert.match(await evaluate("document.querySelector('#codex').title"),/4 \/ 8 職/);
+  assert.match(await evaluate("document.querySelector('#bestiary').title"),/番人 1 \/ 5/);
+  await click('journal');
+  assert.match(await value('panel'),/5 \/ 30/);
+  await tap('.room-index');
+  assert.equal(await evaluate("document.querySelector('.area-tabs [aria-pressed=true]').textContent"),'機関室');
+  assert.equal(await evaluate("document.querySelector('.room-list [aria-current] b').textContent"),'06');
+  await action('back');assert.equal(await value('dialog-heading'),'遠征記録');await action('home');
   assert.ok(await evaluate("!document.querySelector('#abilities').disabled"));
   await pressAt('#home-honours',true);
   await until("!!document.querySelector('dialog[open] button[data-title=echo]')");
@@ -572,43 +616,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('close');
   assert.ok(await evaluate("!document.querySelector('dialog').open&&document.activeElement.id==='abilities'"));
 
-  // The upper panel stays reachable even when the phone handbook must scroll.
-  for(const [width,height] of [[1280,820],[844,390],[568,320],[390,844],[320,568]]){
-    await rpc('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1000});
-    await until('innerWidth==='+width);
-    const layout=await evaluate(`(async()=>{
-      await document.fonts.ready;
-      const get=id=>document.querySelector(id),pages=get('.home-pages');
-      const visible=b=>{
-        const r=b.getBoundingClientRect();
-        return r.width>=32&&r.height>=36&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-      };
-      window.scrollTo(0,0);pages.scrollTop=0;
-      const primary=get('#depart'),rect=primary.getBoundingClientRect();
-      const cover=get('.company-cover').getBoundingClientRect();
-      const book=get('.keeper-book').getBoundingClientRect();
-      const side=book.left>=cover.right;
-      const controls=[primary,get('#home-honours'),...document.querySelectorAll('.book-index button')];
-      const obscured=controls.filter(b=>!visible(b)).map(b=>b.id);
-      const overflow=Math.max(0,document.documentElement.scrollWidth-innerWidth,pages.scrollWidth-pages.clientWidth);
-      if(overflow>1||obscured.length||!side&&book.top<cover.bottom){
-        const boxes=[...document.querySelectorAll('.company-bar,#landing,.company-cover,#depart,.home-pages,.keeper-book,.book-index,.home-route,#route,.home-pages button')];
-        throw Error('Home '+innerWidth+'x'+innerHeight+' obscured '+obscured.join(',')+' overflow '+overflow+' '+
-          JSON.stringify(boxes.map(b=>{
-            const {x,y,width,height}=b.getBoundingClientRect();
-            return [b.id||b.className,x,y,width,height,b.scrollWidth-b.clientWidth];
-          })));
-      }
-      pages.scrollTop=pages.scrollHeight;
-      const anchored=primary.getBoundingClientRect().top===rect.top;
-      const reachable=side||visible(get('#fresh'))&&visible(get('#cover-motion'));
-      const separate=get('#fresh').getBoundingClientRect().top-rect.bottom>40;
-      pages.scrollTop=0;
-      return {side,anchored,reachable,separate};
-    })()`);
-    assert.deepEqual(layout,{side:width>500,anchored:true,reachable:true,separate:true},'Home '+width+'x'+height+' '+JSON.stringify(layout));
-    await snap('home-retry-'+width);
-  }
+  await checkHome(true);
   await pressAt('#home-honours',true);
   await until("!!document.querySelector('dialog[open] button[data-title=echo]')");
   await action('close');
@@ -618,7 +626,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await stored(),pendingLife);
   assert.equal((await record()).equipped,'echo');
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  console.log('PASS home: titles, ability filters, retry entry, five layouts, touch and cancelled restart.');
+  console.log('PASS home: titles, ability filters, retry entry, eight layouts with and without a checkpoint, touch and cancelled restart.');
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('journal');await evaluate("document.querySelector('.gear-list summary').click()");

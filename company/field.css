@@ -6,7 +6,6 @@ html:has(.playing),body.playing{overscroll-behavior:none;overflow:hidden}
   touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   -webkit-tap-highlight-color:transparent
 }
-.in-field .company-bar{display:none}
 .star-chamber #room-name::before{content:"✦ ";color:#ffda75}
 .star-chamber .company-stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 28px #cb9df340;border:1px solid #c5a0fb70}
 #touch-skill[hidden]{display:none}

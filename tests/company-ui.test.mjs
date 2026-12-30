@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guidePages} from '../ui/field-guide.mjs';
 import {GUARDIAN_JOBS} from '../company/roles.mjs';
-import {guideNotes,guideFoes,gearList,gearPreview,mapDetails,report} from '../company/journal.mjs';
+import {guideNotes,guideFoes,gearList,gearPreview,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
 import {gear,legacyGear} from '../company/gear.mjs';
 import {memberText,profile} from '../company/party.mjs';
@@ -47,6 +47,20 @@ test('the journal counts the completed room before choosing its reward and keeps
   assert.match(report(run),/30 \/ 30/);
   assert.match(report(run),/8 \/ 8/);
   assert.doesNotMatch(mapDetails(run,4),/aria-current/);
+});
+
+test('the journal opens the region of the saved restart, including a chosen earlier entrance after room 30',()=>{
+  assert.match(report(null),/data-area="0"/);
+  const run=expedition(678,'blade',4,29);
+  run.phase='inherit';
+  assert.equal(checkpointStatus(run),'次の職を選択');
+  for(const [index,start] of [0,5,11,17,23].entries()){
+    run.retryAt=start;
+    assert.ok(report(run).includes('data-area="'+index+'"'));
+    const current=mapDetails(run,index).match(/<li aria-current="step"><b>([0-9]+)<\/b>/);
+    assert.equal(Number(current[1]),start+1);
+    assert.equal(run.position,29);
+  }
 });
 
 test('room control only reaches 100 percent once the last enemy falls',()=>{

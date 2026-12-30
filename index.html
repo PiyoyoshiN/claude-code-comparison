@@ -10,62 +10,60 @@
   <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./company/style.css?v=20261230b">
+  <link rel="stylesheet" href="./company/style.css?v=20261230c">
   <link rel="stylesheet" href="./company/dialog.css?v=20261230a">
   <link rel="stylesheet" href="./company/field.css">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
-      "./company/journal.mjs":"./company/journal.mjs?v=20261230a",
+      "./company/journal.mjs":"./company/journal.mjs?v=20261230c",
       "./company/debug.mjs":"./company/debug.mjs?v=20261230a"
     }}
   </script>
 </head>
 <body class="company-page">
 <main class="company-shell">
-  <header class="company-bar">
-    <h1>AFTER<span>BELL</span><small>残響の継承</small></h1>
-    <nav aria-label="ゲームメニュー">
-      <button class="nav-item" id="journal"><i class="gem hourglass"></i>遠征記録</button>
-      <button class="nav-item utility" id="settings" aria-label="設定" title="設定"><canvas data-icon="gear" aria-hidden="true"></canvas><span>設定</span></button>
-      <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
-    </nav>
-  </header>
   <section id="landing" aria-label="残響の継承 タイトル">
-    <div class="company-cover">
-      <video id="living-cover" muted playsinline preload="none" aria-hidden="true"></video>
-      <div class="cover-type">
-        <p class="journey-meta"><span id="journey-info"></span><b id="record-depth"></b></p>
-        <h2 id="cover-copy">倒れた自分が、<wbr>次の仲間になる。</h2>
-        <h2 id="saved-note" hidden></h2>
-        <button class="gold-action" id="depart">遠征を始める</button>
+    <div class="cover-art" aria-hidden="true">
+      <video id="living-cover" muted playsinline preload="none"></video>
+    </div>
+    <div class="title-screen">
+      <h1 class="wordmark">
+        <img src="./company/wordmark.svg" alt="AFTERBELL" width="804" height="196">
+        <span>残響の継承</span>
+      </h1>
+      <div class="home-menu">
+        <p id="cover-copy">倒れた自分が、次の仲間になる。</p>
+        <div id="checkpoint" hidden>
+          <p><span id="journey-info"></span><b id="record-depth"></b></p>
+          <p id="saved-note"></p>
+        </div>
+        <button id="depart" disabled>遠征を始める</button>
+        <nav class="home-links" aria-label="ゲームメニュー">
+          <button id="journal">遠征記録</button>
+          <button id="home-honours">称号</button>
+          <button id="help">遊び方</button>
+          <button id="codex">職業図鑑</button>
+          <button id="bestiary">魔物手帳</button>
+          <button id="abilities" disabled><svg viewBox="0 0 16 18" aria-hidden="true" fill="currentColor">
+            <path fill-rule="evenodd" d="M2 7h1V5a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1m3 0h6V5a3 3 0 0 0-6 0Zm2 4v3h2v-3Z"/>
+          </svg>能力図鑑</button>
+        </nav>
+        <button id="fresh" hidden>新しく始める</button>
       </div>
     </div>
-    <div class="home-pages">
-      <section class="keeper-book" aria-labelledby="book-heading">
-        <h2 id="book-heading">鐘守の手帳</h2>
-        <button class="book-row" id="home-honours">
-          <i class="gem bell"></i>
-          <span><strong>称号</strong><small id="worn-title" hidden></small><small id="title-hint"></small></span>
-          <span id="title-count"></span>
+    <div class="cover-tools">
+      <span id="worn-title" hidden></span>
+      <nav aria-label="画面と音声">
+        <button id="cover-motion" class="utility" aria-controls="living-cover" aria-label="表紙を再生" title="表紙を再生" hidden>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path class="play" d="M6 3.5 20 12 6 20.5Z"/>
+            <path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/>
+          </svg>
         </button>
-        <div class="book-index" role="group" aria-label="図鑑">
-          <button id="codex"><i class="gem book"></i><strong>職業図鑑</strong><small id="job-status"></small></button>
-          <button id="bestiary"><i class="gem skull"></i><strong>魔物手帳</strong><small id="foe-status"></small></button>
-          <button id="abilities" disabled><i class="gem chest"></i><strong>能力図鑑</strong><small id="gear-status">番人01撃破で解放</small></button>
-        </div>
-        <button class="book-row" id="help">
-          <i class="gem scroll"></i><span><strong>遊び方</strong><small>操作と残響の継承</small></span>
-        </button>
-      </section>
-      <section class="home-route" aria-labelledby="route-title">
-        <div class="route-head"><h2 id="route-title"><i class="gem map"></i>遠征の道のり</h2><span id="progress"></span></div>
-        <div id="route" aria-label="地域と部屋の一覧"></div>
-      </section>
-      <div class="landing-foot">
-        <button id="fresh" hidden>新しく始める</button>
-        <button type="button" id="cover-motion" aria-controls="living-cover" hidden>表紙を再生</button>
-      </div>
+        <button id="settings" class="utility" aria-label="設定" title="設定"><canvas data-icon="gear" aria-hidden="true"></canvas></button>
+        <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
+      </nav>
     </div>
   </section>
   <section id="field" hidden aria-label="戦場">
@@ -113,6 +111,6 @@
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
 <dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
-<script type="module" src="./company/game.mjs?v=20261230a"></script>
+<script type="module" src="./company/game.mjs?v=20261230c"></script>
 </body>
 </html>

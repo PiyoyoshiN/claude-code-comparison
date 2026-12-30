@@ -53,8 +53,9 @@ export function guideNotes(mastery=0){
 const two=n=>String(n).padStart(2,'0');
 const position=save=>save?.phase==='inherit'?retryPosition(save):save?.position??0;
 const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase));
-const status=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
-export const scene=id=>'--district:'+regions.findIndex(t=>t.id===id);
+export const checkpointStatus=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
+const areaIndex=id=>regions.findIndex(t=>t.id===id);
+export const scene=id=>'--district:'+areaIndex(id);
 
 export function gearPreview(owned,id,book=gear,extra=[]){
   const {family}=book[id],count=companySets(owned,book)[family];
@@ -154,28 +155,11 @@ export function filterGear(button){
   list.querySelector('.empty-gear').hidden=!!list.querySelector('section:not([hidden])');
 }
 
-export function renderMap(save){
-  const done=progress(save);
-  const current=save?.phase==='won'?-1:position(save);
-  document.getElementById('progress').textContent=done+' / '+ROOMS.length+' 室踏破';
-  document.getElementById('record-depth').textContent=save&&save.phase!=='won'?status(save):'';
-  document.getElementById('route-title').parentElement.style.setProperty('--progress',100*done/ROOMS.length+'%');
-  document.getElementById('route').innerHTML=regions.map((t,i)=>{
-    const a=t.rooms[0].index,b=t.rooms.at(-1).index;
-    const here=current>=a&&current<=b;
-    const state=done>b?'踏破':here?save?'現在地':'出発地':'';
-    return '<button class="route-stop landscape" data-area="'+i+'" style="'+scene(t.id)+'" '+
-      (here?'aria-current="step"':'')+'><span class="route-range">'+two(a+1)+' – '+two(b+1)+'</span>'+
-      '<span class="stop-name"><canvas data-icon="'+t.mark+'" data-ink="'+t.accent+'" aria-hidden="true"></canvas>'+
-      '<strong>'+t.short+'</strong></span>'+(state?'<small>'+state+'</small>':'')+'</button>';
-  }).join('');
-}
-
 export function mapDetails(save,index){
   const region=regions[index],done=progress(save);
   const cards=region.rooms.map(room=>{
     const here=save&&position(save)===room.index&&save.phase!=='won';
-    const label=here?status(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
+    const label=here?checkpointStatus(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
     return '<li '+(here?'aria-current="step"':'')+'><b>'+two(room.index+1)+'</b><span>'+room.name+'</span><em>'+label+'</em></li>';
   }).join('');
   return '<div class="atlas-banner landscape" style="'+scene(region.id)+'"><span>第'+(index+1)+'地域</span>'+
@@ -187,8 +171,9 @@ export function report(save){
     ['出撃残響',(save?fieldCompany(save).length:0)+'人'],['戦闘時間',clock(save?.ticks||0)]];
   const current=ROOMS[position(save)];
   const note=save?.phase==='inherit'?'次の職を選択　／　第'+(save.company.length+1)+'代の出発地点':
-    save?status(save)+'　／　'+(save.company.length+1)+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
-  return '<div class="atlas-banner landscape" style="'+scene(current.tower)+'"><span>'+note+'</span><h3>'+
+    save?checkpointStatus(save)+'　／　'+(save.company.length+1)+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
+  return '<div class="atlas-banner landscape" style="'+scene(current.tower)+'">'+
+    '<button class="room-index glass-action" data-area="'+areaIndex(current.tower)+'">部屋一覧　›</button><span>'+note+'</span><h3>'+
     two(current.index+1)+'　'+current.name+'</h3></div><dl class="record-grid">'+stats.map(([key,n])=>'<div><dt>'+key+'</dt><dd>'+n+'</dd></div>').join('')+
     '</dl>'+(save?'<p class="panel-copy">討伐 '+save.kills+'体　うち残響が倒した敵 '+save.echoKills+'体</p>':'');
 }

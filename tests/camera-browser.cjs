@@ -114,7 +114,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
     const data=JSON.stringify({version:1,run});
     await evaluate('localStorage.setItem('+JSON.stringify(SAVE_KEY)+','+JSON.stringify(data)+')');
     await rpc('Page.navigate',{url:new URL('?view=65',url).href});
-    await until("document.querySelector('#landing:not([hidden]) #route canvas')?.width===24&&!document.querySelector('dialog').open");
+    await until("!!document.querySelector('#landing:not([hidden]) #depart:enabled')&&!document.querySelector('dialog').open");
     await click('depart');
     await until("document.querySelector('dialog[open] [data-item]')!==null");
     assert.equal(await save(),data);
