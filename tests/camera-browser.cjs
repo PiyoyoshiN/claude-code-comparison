@@ -114,8 +114,8 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
     const data=JSON.stringify({version:1,run});
     await evaluate('localStorage.setItem('+JSON.stringify(SAVE_KEY)+','+JSON.stringify(data)+')');
     await rpc('Page.navigate',{url:new URL('?view=65',url).href});
-    await until("!!document.querySelector('#landing:not([hidden]) #depart:enabled')&&!document.querySelector('dialog').open");
-    await click('depart');
+    await until("!!document.querySelector('#landing:not([hidden]) #fresh:enabled')&&!document.querySelector('dialog').open");
+    await click('depart');await action('resume');
     await until("document.querySelector('dialog[open] [data-item]')!==null");
     assert.equal(await save(),data);
   };
@@ -147,7 +147,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.equal(await fov(),80);
   const saved=await save();
   assert.equal(JSON.parse(saved).run.position,11);
-  await click('pause');await action('home');await click('depart');await ready();
+  await click('pause');await action('home');await click('depart');await action('resume');await ready();
   assert.equal(await fov(),80);
   assert.equal(await save(),saved);
 

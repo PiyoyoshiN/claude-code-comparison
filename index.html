@@ -5,52 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1519">
   <meta name="description" content="倒れた自分が、次の仲間になる。歴代の鐘守と5地域30室を登るアクションローグライト。">
-  <title>AFTERBELL｜残響の継承</title>
+  <title>AFTERBELL｜倒れた自分と一緒に戦う</title>
   <link rel="icon" href="./assets/hourglass.png" type="image/png">
   <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./company/style.css?v=20261230c">
-  <link rel="stylesheet" href="./company/dialog.css?v=20261230a">
+  <link rel="stylesheet" href="./company/style.css?v=20261231a">
+  <link rel="stylesheet" href="./company/dialog.css?v=20261231a">
   <link rel="stylesheet" href="./company/field.css">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
-      "./company/journal.mjs":"./company/journal.mjs?v=20261230c",
+      "./company/journal.mjs":"./company/journal.mjs?v=20261231a",
       "./company/debug.mjs":"./company/debug.mjs?v=20261230a"
     }}
   </script>
 </head>
 <body class="company-page">
 <main class="company-shell">
-  <section id="landing" aria-label="残響の継承 タイトル">
+  <section id="landing" aria-label="AFTERBELL タイトル">
     <div class="cover-art" aria-hidden="true">
       <video id="living-cover" muted playsinline preload="none"></video>
     </div>
     <div class="title-screen">
       <h1 class="wordmark">
         <img src="./company/wordmark.svg" alt="AFTERBELL" width="804" height="196">
-        <span>残響の継承</span>
+        <span lang="en">Fight Alongside Your Fallen Selves</span>
       </h1>
-      <div class="home-menu">
-        <p id="cover-copy">倒れた自分が、次の仲間になる。</p>
-        <div id="checkpoint" hidden>
-          <p><span id="journey-info"></span><b id="record-depth"></b></p>
-          <p id="saved-note"></p>
-        </div>
-        <button id="depart" disabled>遠征を始める</button>
-        <nav class="home-links" aria-label="ゲームメニュー">
-          <button id="journal">遠征記録</button>
-          <button id="home-honours">称号</button>
-          <button id="help">遊び方</button>
-          <button id="codex">職業図鑑</button>
-          <button id="bestiary">魔物手帳</button>
-          <button id="abilities" disabled><svg viewBox="0 0 16 18" aria-hidden="true" fill="currentColor">
-            <path fill-rule="evenodd" d="M2 7h1V5a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1m3 0h6V5a3 3 0 0 0-6 0Zm2 4v3h2v-3Z"/>
-          </svg>能力図鑑</button>
-        </nav>
-        <button id="fresh" hidden>新しく始める</button>
-      </div>
+      <nav class="home-menu" aria-label="タイトルメニュー">
+        <button id="depart" disabled>続きから</button>
+        <button id="fresh" disabled>初めから</button>
+        <button id="books">図鑑</button>
+        <button id="journal">プレイ記録</button>
+        <button id="menu-settings">設定</button>
+        <button id="exit">終了</button>
+      </nav>
+      <p id="load-error" role="alert" hidden>画像を読み込めませんでした。もう一度再開してください。</p>
     </div>
     <div class="cover-tools">
       <span id="worn-title" hidden></span>
@@ -111,6 +101,6 @@
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
 <dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
-<script type="module" src="./company/game.mjs?v=20261230c"></script>
+<script type="module" src="./company/game.mjs?v=20261231a"></script>
 </body>
 </html>

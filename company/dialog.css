@@ -31,6 +31,69 @@
 .dialog-kicker::before{content:"";width:7px;height:7px;background:#d9b266;transform:rotate(45deg)}
 #dialog-heading{margin:0 26px 14px 0;color:#fff1cf;font:700 clamp(23px,2.35vw,32px)/1.4 var(--serif);letter-spacing:.04em}
 .panel-copy{margin:12px 0 18px;color:#d3dfdd;font-size:14px;line-height:1.7}
+#company-dialog:is([data-screen=books],[data-screen=exit],[data-screen=ended]){width:min(440px,94vw)}
+.book-index{display:grid;gap:8px}
+.book-index button{
+  display:flex;align-items:center;gap:12px;text-align:left;padding:15px 12px;
+  background:linear-gradient(105deg,#263d42,#101e26);border:1px solid #51666a
+}
+.book-index b{font:700 18px var(--serif);letter-spacing:.05em}
+.book-index small{margin-left:auto;color:var(--gold)}
+.book-index button:enabled::after{content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--gold);border-width:1px 1px 0 0;margin-right:6px}
+.book-index button:enabled:hover{border-color:var(--gold);background:#263f44}
+.book-index button:disabled{color:#abb9b6;background:#101b22}
+.book-index button:disabled small{color:inherit}
+[data-screen=resume] .atlas-banner{min-height:128px;text-shadow:0 1px 5px #000}
+.resume-hero,.resume-team,.resume-team span{display:flex;align-items:center;gap:12px;font-size:14px}
+.resume-hero{padding:14px 0;border-bottom:1px solid var(--line)}
+.resume-hero small{display:block;color:var(--gold)}
+.resume-hero b{font:700 20px var(--serif)}
+.resume-hero .portrait{width:56px;height:56px;border:1px solid #927a53}
+#record-depth{margin-left:auto;color:var(--sea);font-weight:bold}
+.resume-team{flex-wrap:wrap;gap:8px;margin-top:12px}
+.resume-team b{width:100%;color:var(--gold)}
+.resume-team span{gap:6px;flex:0 0 calc(25% - 6px)}
+.resume-team .portrait{width:32px;height:32px;border-radius:50%}
+:is([data-screen=resume],[data-screen=exit]) .panel-actions>*{flex:1}
+@media(max-width:470px){
+  .book-index button{padding:14px 8px;gap:6px}
+  .book-index b{font-size:16px}
+  .book-index small{font-size:12px}
+  .resume-team span{flex-basis:calc(50% - 4px)}
+  .resume-hero{font-size:12px;gap:8px}
+  .resume-hero b{font-size:16px}
+  .resume-hero .portrait{width:44px;height:44px}
+}
+@media(max-height:640px) and (min-height:501px){
+  [data-screen=resume] #panel .atlas-banner{min-height:86px;padding-block:8px}
+  [data-screen=resume] #panel{padding-block:15px}
+  .resume-team{gap:4px}
+  .resume-team .portrait{width:26px;height:26px}
+  .resume-hero{padding-block:8px}
+  [data-screen=resume] #panel .panel-actions{margin-top:8px;padding-top:8px}
+}
+@media(max-height:500px){
+  #company-dialog:is([data-screen=resume],[data-screen=books]) #panel{padding:10px 16px}
+  :is([data-screen=resume],[data-screen=books]) .dialog-kicker{display:none}
+  :is([data-screen=resume],[data-screen=books]) #dialog-heading{font-size:20px;margin-bottom:7px}
+  :is([data-screen=resume],[data-screen=books]) #panel .panel-close{top:4px}
+  .book-index button{padding-block:9px}
+  :is([data-screen=resume],[data-screen=books]) #panel .panel-actions{margin-top:8px;padding-top:8px}
+  [data-screen=resume] #panel .atlas-banner{min-height:0;padding:5px 10px}
+  [data-screen=resume] .atlas-banner h3{font-size:18px;margin:0}
+  .resume-hero{padding:6px 0}
+  .resume-hero .portrait{width:40px;height:40px}
+  .resume-hero b{font-size:16px}
+  .resume-team{margin-top:6px;gap:4px;font-size:12px}
+  .resume-team .portrait{width:24px;height:24px}
+}
+@media(max-height:360px) and (min-width:471px){
+  #company-dialog[data-screen=resume] #panel{padding-block:7px}
+  [data-screen=resume] #panel .panel-actions{margin-top:4px;padding-top:4px}
+  .resume-hero{padding:3px 0}
+  .resume-hero small{display:inline;margin-right:8px}
+  .resume-team{margin-top:3px}
+}
 .panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:21px;padding-top:16px;border-top:1px solid var(--line)}
 .panel-actions:has(>:only-child){justify-content:center}
 .panel-actions .plain-action{font-size:13px;padding-inline:12px}
@@ -346,7 +409,7 @@
 .levels input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--paper);border:2px solid #0f2027}
 .levels input:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
 #company-dialog[data-screen=sounds] .panel-actions{margin-top:3px}
-#company-dialog[data-screen=sounds] .gold-action{width:100%}
+#company-dialog[data-screen=sounds] .gold-action{flex:1}
 @media(max-height:460px){
   #company-dialog[data-screen=sounds] #panel{padding:12px 20px}
   #company-dialog[data-screen=sounds] #dialog-heading{margin-bottom:4px;font-size:20px}

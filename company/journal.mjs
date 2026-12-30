@@ -53,7 +53,7 @@ export function guideNotes(mastery=0){
 const two=n=>String(n).padStart(2,'0');
 const position=save=>save?.phase==='inherit'?retryPosition(save):save?.position??0;
 const progress=save=>position(save)+Number(['reward','won'].includes(save?.phase));
-export const checkpointStatus=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'遠征中'})[save.phase];
+export const checkpointStatus=save=>({inherit:'次の職を選択',reward:'遺物を選択',won:'全室踏破',battle:'戦闘中'})[save.phase];
 const areaIndex=id=>regions.findIndex(t=>t.id===id);
 export const scene=id=>'--district:'+areaIndex(id);
 
@@ -171,7 +171,7 @@ export function report(save){
     ['出撃残響',(save?fieldCompany(save).length:0)+'人'],['戦闘時間',clock(save?.ticks||0)]];
   const current=ROOMS[position(save)];
   const note=save?.phase==='inherit'?'次の職を選択　／　第'+(save.company.length+1)+'代の出発地点':
-    save?checkpointStatus(save)+'　／　'+(save.company.length+1)+'代目・'+ROLES[save.role].name:'最初の遠征はここから始まります。';
+    save?checkpointStatus(save)+'　／　'+(save.company.length+1)+'代目・'+ROLES[save.role].name:'未プレイ';
   return '<div class="atlas-banner landscape" style="'+scene(current.tower)+'">'+
     '<button class="room-index glass-action" data-area="'+areaIndex(current.tower)+'">部屋一覧　›</button><span>'+note+'</span><h3>'+
     two(current.index+1)+'　'+current.name+'</h3></div><dl class="record-grid">'+stats.map(([key,n])=>'<div><dt>'+key+'</dt><dd>'+n+'</dd></div>').join('')+
