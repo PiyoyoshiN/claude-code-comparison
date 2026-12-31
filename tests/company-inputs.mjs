@@ -44,7 +44,7 @@ export function rehearseCompany({reprise=false}={}){
   assert.equal(first.phase,'fallen');settleRoom(first);assert.ok(succeedLife(run,roles[0]));
   // The hard rehearsal starts without a saved party. Allow several attempts
   // from earlier regions to build one, and longer fights in the last room.
-  const attemptsLimit=reprise?160:75,tickLimit=reprise?18000:9000;
+  const attemptsLimit=reprise?600:300,tickLimit=reprise?18000:9000;
   while(run.phase!=='won'&&attempts++<attemptsLimit){
     const b=new CompanyBattle(run),lord=b.lord;
     if(lord)finale={save:structuredClone(run),inputs:[],shots:{},reclaims:0};

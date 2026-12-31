@@ -11,6 +11,7 @@ import {drawClock} from './company/clock.mjs';
 import {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES} from './content/field-guide.mjs';
 import {consumeTicks} from './mechanics/eater.mjs';
 import {WATER_SPREAD} from './content/enemies.mjs';
+import {drawMapProp} from './ui/map-props.mjs';
 
 const gold='#ffc66b', light='#fff0c8', mint='#77efdb', pale='#d7fff3', danger='#ff795e';
 const heroRows = [
@@ -306,28 +307,6 @@ function creature(c,e,t,run,reduced) {
     c.fillStyle=danger; c.fillRect(x-width/2,y-height-3,Math.ceil(width*e.hp/e.maxHp),1);
   }
 }
-function prop(c,o,t,accent) {
-  const x=Math.round(o.x), y=Math.round(o.y);
-  oval(c,x+2,y+2,o.r+4,4,'#050b0c94',true);
-  poly(c,[[x-10,y-3],[x-6,y-7],[x+6,y-7],[x+10,y-3],[x+10,y+1],[x+6,y+4],[x-7,y+4],[x-10,y+1]],'#1b2928');
-  line(c,x-8,y+1,x+7,y+1,'#706c50',1.5);
-  if(o.kind===0) {
-    poly(c,[[x-6,y-4],[x-6,y-17],[x-3,y-21],[x+5,y-20],[x+7,y-16],[x+6,y-3]],'#354445');
-    poly(c,[[x-6,y-17],[x-3,y-20],[x-2,y-6],[x-6,y-4]],'#65716a');
-    poly(c,[[x-7,y-17],[x-8,y-19],[x-3,y-22],[x+5,y-22],[x+8,y-19],[x+7,y-16]],'#5e6657');
-    line(c,x-6,y-17,x+5,y-17,'#9f8558');line(c,x-4,y-7,x+5,y-7,'#7c694a');
-    c.fillStyle='#d4a55e';c.fillRect(x-1,y-22,3,2);
-  } else if(o.kind===1) {
-    poly(c,[[x-8,y-4],[x-6,y-12],[x+4,y-13],[x+8,y-8],[x+6,y-3]],'#364748');
-    gear(c,x,y-11,7,t*.004,'#988358');diamond(c,x,y-11,2,'#e7c586');
-    line(c,x-6,y-3,x+6,y-3,'#927149');
-  } else {
-    c.fillStyle='#4f5650';c.fillRect(x-6,y-8,12,6);
-    poly(c,[[x,y-25],[x+5,y-16],[x+3,y-9],[x,y-7],[x-4,y-12],[x-5,y-17]],'#35726c');
-    poly(c,[[x,y-24],[x+4,y-16],[x,y-8],[x-1,y-16]],accent);
-    line(c,x-6,y-7,x+6,y-7,'#b69b68');glow(c,x,y-16,9,'#7debc622');
-  }
-}
 function warning(c,e,t) {
   const x=e.x,y=e.y,a=e.angle, pct=1-e.timer/e.tellLength;
   if(e.attack==='starlight'&&e.starEnd)return drawStarBeam(c,e,e.starEnd,pct,true);
@@ -621,7 +600,7 @@ export class Renderer {
         oval(c,e.x,e.y,14-6*p,7-3*p,'#f7be856b');diamond(c,e.x,e.y-5,1+2*p,danger);
       }else if(e.mode==='tell'&&!e.technique&&e!==b.lord)warning(c,e,t);
     }
-    const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,t,accent)}));
+    const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>drawMapProp(c,o,t,b.room.tower,accent)}));
     for(const e of b.enemies)if(e.alive && e.mode!=='portal')stack.push({y:e===b.lord?0:e.y,draw:()=>creature(c,e,t,b.run,this.reduced)});
     for(const g of b.echoes)if(g.shade&&!g.erased)stack.push({y:g.shade.y,draw:()=>{const p=g.shade;c.drawImage(sprites.shade,p.x-8,p.y-21);oval(c,p.x,p.y,8,3,'#ff91ab');}});
     for(const g of b.echoes){
@@ -683,7 +662,7 @@ export class Renderer {
     const trail=Math.max(0,tick-55);c.beginPath();
     for(let i=trail;i<=tick;i+=2){const q=b.tape.at(i);if(i===trail)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
     c.lineTo(p.x,p.y);c.strokeStyle='#ffd084ae';c.lineWidth=1;c.stroke();
-    const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>prop(c,o,tick,b.room.accent)}));
+    const stack=b.plan.props.map(o=>({y:o.y+1,draw:()=>drawMapProp(c,o,tick,b.room.tower,b.room.accent)}));
     for(const e of frame.enemies)stack.push({y:e.y,draw:()=>creature(c,e,tick,b.run,this.reduced)});
     for(const g of frame.echoes)stack.push({y:g.y-.2,draw:()=>{
       if(g.stolen)c.drawImage(sprites.shade,g.x-8,g.y-21);else fighter(c,g,tick,true,.78);
