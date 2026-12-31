@@ -1,3 +1,4 @@
+import {canReplaceSignal} from '../ui/signal.mjs';
 import {visitSounds} from '../content/field-sounds.mjs';
 import {soundSettings,bindSoundSettings} from './listening.mjs';
 import {icon} from '../art.mjs';
@@ -233,6 +234,7 @@ function show(name,html){
 }
 function tell(message,duration=2250,kind=''){
   if(suspended(battle?.lord))return;
+  if(!canReplaceSignal(el('signal').dataset.kind,signalUntil,performance.now(),kind))return;
   el('signal').dataset.kind=kind;
   el('signal').textContent=message;el('signal').hidden=false;signalUntil=performance.now()+duration;
 }
