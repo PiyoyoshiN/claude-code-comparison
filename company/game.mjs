@@ -15,7 +15,7 @@ import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
 import {HARD} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
+import {SET_EFFECTS} from '../content/relics.mjs';
 import {scene,checkpointStatus,mapDetails,report,guideNotes,guideFoes,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
@@ -262,7 +262,7 @@ function books(){
 }
 function abilities(){
   if(!saved?.mastery)return;
-  show('abilities',heading('図鑑','能力図鑑')+gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved),true)+actions(btn('back','図鑑へ')));
+  show('abilities',heading('図鑑','能力図鑑')+gearList(saved.phase==='inherit'?{}:saved.relics,catalog(saved),true,saved.mastery>=GUARDIAN_JOBS.length)+actions(btn('back','図鑑へ')));
 }
 function journal(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
@@ -673,9 +673,9 @@ function openPause(){
     return;
   }
   const sets=Object.entries(companySets(run.relics,catalog(run))).filter(([,count])=>count>=3)
-    .map(([id])=>FAMILIES[id]+'の揃い　'+SET_EFFECTS[id]);
+    .map(([id])=>'揃い発動　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
-    tip+buildCard(run,titleName(equipped)||'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run)):'')+
+    tip+buildCard(run,titleName(equipped)||'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run),false,run.mastery>=GUARDIAN_JOBS.length):'')+
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物手帳')+btn('help','遊び方')+btn('sounds','設定')+btn('home','中断してタイトルへ','plain-action')));
 }
 function settings(){

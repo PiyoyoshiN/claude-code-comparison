@@ -455,3 +455,8 @@
   .trial-tools>div{flex:1;max-width:210px}
   #debug-tools .trial-tools button{flex:1;padding:4px 3px}
 }
+
+.locked-relic-art{display:grid;place-items:center;width:34px;height:34px;background:#18292e;color:#789092;border:1px solid #34464b;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.locked-relic{color:#8ca2a3}
+.locked-relic-art{background:transparent;border:0;clip-path:none}
+.locked-relic-art .relic-sprite{filter:brightness(0) drop-shadow(0 0 2px #789092);opacity:.8}

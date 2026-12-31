@@ -1,6 +1,6 @@
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
+import {SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {fieldCompany,lifeLevel,lifeStats,dodgeLevel} from './campaign.mjs';
 import {ROLES,roleArt} from './roles.mjs';
@@ -13,7 +13,7 @@ const ranked=(ids,gear)=>ids.slice().sort((a,b)=>tiers.indexOf(gear[a].tier)-tie
 const number=n=>Number(n.toFixed(2));
 const face=role=>'<img class="portrait" alt="" src="'+roleArt(role)+'">';
 const sets=(owned,gear)=>Object.entries(companySets(owned,gear)).filter(([,n])=>n>=3)
-  .map(([family])=>FAMILIES[family]+'の揃い　'+SET_EFFECTS[family]);
+  .map(([family])=>'揃い発動　'+SET_EFFECTS[family]);
 const baseStats=s=>'体力 '+number(s.hp)+'　攻撃 '+number(s.power);
 const training=member=>'回避 '+(dodgeLevel(member)===5?'MAX':'Lv.'+dodgeLevel(member)+'　'+(member.training||0)%2+' / 2室');
 

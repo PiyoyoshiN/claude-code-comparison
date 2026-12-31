@@ -44,7 +44,12 @@ const pages={
     ...GUARDIAN_JOBS.map(({tower,boss},i)=>[tower,guardianNames[i],boss+'を倒す']),
     ['memory','ふたりを見送って','星待ちの残影2体を倒してから観測者を倒す','mirror'],
     ['still','濡れない裾','自分がダメージを受けずに満ち潮の巫女を倒す','glide'],
-    ['finish','とどめは任せた','残響が番人にとどめを刺す','execute']
+    ['finish','とどめは任せた','残響が番人にとどめを刺す','execute'],
+    ['solo-tower','鐘はひとりで','残響を同行させず零時の番鐘を倒す','edge'],
+    ['solo-forge','手伝い無用','残響を同行させず大歯車を倒す','giant'],
+    ['solo-sky','ひとつの眼で','残響を同行させず天球儀の観測者を倒す','mirror'],
+    ['solo-tide','潮にひとり','残響を同行させず満ち潮の巫女を倒す','glide'],
+    ['solo-heart','最後までひとり','残響を同行させず残刻の主を倒す','heart']
   ],
   trials:[
     ['vigor','脈打つ鐘','ひとつの命で生命力を＋3まで育てる','heart'],
@@ -126,6 +131,7 @@ export function battleTitles(b){
       if(!b.wasHit)ids.push('untouched');
       if(b.age<=10*HZ)ids.push('swift');
     }else{
+      if(b.echoes.length===0&&!b.run?.reprise)ids.push('solo-'+b.room.tower);
       if(!b.wasHit&&b.room.tower==='tide')ids.push('still');
       if(b.echoes.filter(g=>g.pose).length>=5)ids.push('together');
     }

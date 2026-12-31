@@ -279,7 +279,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await value('codex'),/3 \/ 8 職/);
   assert.match(await value('abilities'),/番人01撃破/);
   await action('home');await click('journal');
-  assert.match(await value('panel'),/0 \/ 40/);
+  assert.match(await value('panel'),/0 \/ 45/);
   await action('honours');
   assert.equal(await value('dialog-heading'),'称号');
   await action('close');
@@ -299,17 +299,17 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('honours');
   assert.equal(await value('dialog-heading'),'称号');
   assert.equal(await evaluate("document.querySelectorAll('.honours li.earned').length"),0);
-  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),40);
+  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),45);
   assert.doesNotMatch(await value('panel'),/ハード|15秒|残響消去/);
   const chapters=['legacy','jobs','relics','guardians','trials'];
   const seenCards=new Set();
   for(const chapter of chapters){
     await tap('button[data-chapter='+chapter+']');
     const visible=await evaluate("Array.from(document.querySelectorAll('.honours li.locked'),(li,i)=>li.offsetWidth?i:-1).filter(i=>i>=0)");
-    assert.equal(visible.length,8,chapter);
+    assert.equal(visible.length,chapter==='guardians'?13:8,chapter);
     for(const i of visible)seenCards.add(i);
   }
-  assert.equal(seenCards.size,40);
+  assert.equal(seenCards.size,45);
   await action('close');assert.equal(await value('dialog-heading'),'プレイ記録');await action('home');
   assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
   assert.equal(await record(),null);
@@ -670,7 +670,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('home');assert.ok((await value('worn-title')).includes(echoName));
   assert.deepEqual(await stored(),pendingLife);
   await click('books');await click('abilities');assert.equal(await value('dialog-heading'),'能力図鑑');
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry').length"),76);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry').length"),92);
   await tap('[data-filter=星降り]');
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
   await tap('[data-filter=所持]');
@@ -703,7 +703,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('books');await click('abilities');
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list .gear-entry').length"),76);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list .gear-entry').length"),92);
   assert.ok(await evaluate(`(async()=>{
     const icons=['survive','spring'].map(key=>getComputedStyle(document.querySelector('.gear-entry [data-relic="'+key+'"]')));
     const img=new Image();img.src='./assets/company/resolve-step.png';await img.decode();
@@ -1089,7 +1089,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("document.getElementById('depart').disabled"));
   await click('journal');await action('honours');await tap('button[data-chapter=legacy]');
   assert.match(await value('panel'),/ハード/);
-  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),40-collected.length);
+  assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),45-collected.length);
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.honours li.earned button[data-title]'),b=>b.dataset.title).sort()"),[...collected].sort());
   const checkTitle=async id=>{
     const saved=await record();

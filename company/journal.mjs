@@ -3,7 +3,7 @@ import {TOWERS} from '../content/towers.mjs';
 import {ROLES,availableRoles,GUARDIAN_JOBS} from './roles.mjs';
 import {fieldCompany,retryPosition,mayHaveBird,companyFoes} from './campaign.mjs';
 import {gear,companySets,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
-import {FAMILIES,SET_EFFECTS} from '../content/relics.mjs';
+import {SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
 import {SECOND_FORM_NAME} from './lord.mjs';
@@ -59,13 +59,13 @@ export const scene=id=>'--district:'+areaIndex(id);
 
 export function gearPreview(owned,id,book=gear,extra=[]){
   const {family}=book[id],count=companySets(owned,book)[family];
-  if(count===undefined)return FAMILIES[family]+'の遺物';
-  if(count>=3)return FAMILIES[family]+'の揃い発動中';
+  if(count===undefined)return '';
+  if(count>=3)return '揃い発動中　'+SET_EFFECTS[family];
   const projected={...owned,[id]:1};
   for(const key of extra)projected[key]=1;
   const after=companySets(projected,book)[family];
-  if(after>=3)return FAMILIES[family]+'が3種揃う　'+SET_EFFECTS[family];
-  return FAMILIES[family]+'の揃い　'+after+' / 3種';
+  if(after>=3)return '3種で発動　'+SET_EFFECTS[family];
+  return '揃い　'+after+' / 3種　'+SET_EFFECTS[family];
 }
 export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
 function progressFor(owned,id,book){
@@ -111,10 +111,11 @@ export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
 function entry(ids,owned,book){
   const id=ids[0],item=book[id],key=item.series,star=starIds.includes(id);
   const count=key?stack(owned,key).count:owned[id];
+  const present=ids.some(k=>!!owned[k]);
   const ranks=ids.map(k=>book[k].tier).join(' ');
   let info;
   if(key){
-    const equipped=count?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'枚</b>':'';
+    const equipped=present?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'枚</b>':'';
     info='<strong>'+series[key].title+'</strong>'+equipped+'<div class="gear-ranks">'+ids.map(k=>
       '<span data-rank="'+book[k].tier+'" data-owned="'+!!owned[k]+'">'+badge(book[k].tier)+
       amount(key,book[k].value)+(owned[k]?' ×'+owned[k]:'')+'</span>').join('')+'</div>';
@@ -122,23 +123,33 @@ function entry(ids,owned,book){
     info=badge(item.tier)+'<strong>'+label(id,book)+'</strong>'+(star?'<b>星降り</b>':item.tier==='UR+'?'<b>ハード限定</b>':'')+
       (count?'<b>装備中 Lv.'+count+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'');
   }
-  return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+!!count+'">'+
+  return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+present+'">'+
     relicIcon(item.icon)+'<div>'+info+'</div></div>';
 }
-export function gearList(owned={},book=gear,standalone=false){
-  const rows=groupItems(Object.keys(book),book);
-  const groups=Object.keys(FAMILIES).map(family=>{
-    const items=rows.filter(ids=>book[ids[0]].family===family);
-    const count=items.filter(ids=>ids.some(id=>owned[id])).length;
-    const effect=family in companySets(owned,book)?(count>=3?'発動中':'3種で')+'　'+SET_EFFECTS[family]:'';
-    return '<section><h3>'+FAMILIES[family]+'　'+count+' / '+items.length+'<span>'+effect+'</span></h3>'+
-      items.map(ids=>entry(ids,owned,book)).join('')+'</section>';
+// The book is ordered by rarity, not the old material families. Keep the
+// underlying family/set rules intact for existing builds and saves.
+export function gearList(owned={},book=gear,standalone=false,cleared=false){
+  const tiers=Object.keys(weights);
+  const visible=Object.keys(book).filter(id=>cleared||book[id].tier!=='UR+');
+  const groups=tiers.map(tier=>{
+    if(tier==='UR+'&&!cleared){
+      return '<section data-book-tier="UR+"><h3>UR＋</h3>'+
+        Object.values(book).filter(x=>x.tier==='UR+').map(item=>
+        '<div class="gear-entry locked-relic" data-tier="UR+" data-star="false" data-equipped="false">'+
+        '<span class="locked-relic-art" aria-hidden="true">'+relicIcon(item.icon)+'</span><div><strong>？？？</strong><small>ノーマルクリア後に解放</small></div></div>').join('')+'</section>';
+    }
+    const ids=visible.filter(id=>book[id].tier===tier);
+    const items=groupItems(ids,book);
+    if(!items.length)return '';
+    return '<section data-book-tier="'+tier+'"><h3>'+tier+'</h3>'+
+      items.map(group=>entry(group,owned,book)).join('')+'</section>';
   }).join('');
-  const content='<div class="gear-filters">'+['全て',...Object.keys(weights),'星降り','所持'].map((key,i)=>
+  const filters=['全て',...tiers.filter(t=>cleared||t!=='UR+'),'星降り','所持'];
+  const content='<div class="gear-filters">'+filters.map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
     groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p>';
   if(standalone)return '<div class="gear-list">'+content+'</div>';
-  return '<details class="gear-list"><summary>能力図鑑　全'+rows.length+'種</summary>'+content+'</details>';
+  return '<details class="gear-list"><summary>能力図鑑</summary>'+content+'</details>';
 }
 
 export function filterGear(button){

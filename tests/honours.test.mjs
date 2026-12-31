@@ -11,9 +11,9 @@ test('every new title has a stable ID in the naming brief and can be equipped in
   const prompt=readFileSync(new URL('../docs/gemini-titles.txt',import.meta.url),'utf8');
   const proposed=Array.from(prompt.matchAll(/^([a-z]+) /gm),m=>m[1]);
   const ids=titles.map(t=>t.id);
-  assert.equal(new Set(ids).size,40);
-  assert.equal(new Set(titles.map(t=>t.name)).size,40);
-  assert.deepEqual([...original,...proposed].sort(),[...ids].sort());
+  assert.equal(new Set(ids).size,45);
+  assert.equal(new Set(titles.map(t=>t.name)).size,45);
+  assert.deepEqual([...original,...proposed,'solo-tower','solo-forge','solo-sky','solo-tide','solo-heart'].sort(),[...ids].sort());
   assert.deepEqual(earnedTitles([...ids,'echo','<img>'],null),ids);
   assert.equal(titleName('<img>'),'');
   assert.match(titleNotice([ids.at(-1)],ids.length),/全称号達成/);

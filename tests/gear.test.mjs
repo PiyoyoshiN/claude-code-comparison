@@ -33,7 +33,7 @@ test('84 regular cards and 8 stars, named cards start at SR and stat cards use j
   assert.deepEqual(Object.keys(weights).map(t=>regularIds.filter(id=>gear[id].tier===t).length),[14,26,30,7,5,2]);
   assert.equal(gearIds.filter(id=>!gear[id].name).length,48);
   assert.deepEqual(originalIds.filter(id=>gear[id]?.name),['split']);
-  const list=gearList();
+  const list=gearList({},gear,true,true);
   for(const id of gearIds){
     const g=gear[id],card=rewardCard({},id,[]);
     assert.ok(relicArt.includes(g.icon));assert.ok(g.desc);
@@ -50,7 +50,7 @@ test('each relic family has its own illustration across rewards, journal and tes
   assert.equal(png.readUInt32BE(20),19*64);
   assert.equal(relicArt.length,76);
   assert.equal(new Set(relicArt).size,76);
-  const journal=gearList(),debug=formMarkup(false);
+  const journal=gearList({},gear,true,true),debug=formMarkup(false);
   for(const id of gearIds){
     const key=gear[id].series??id;
     assert.equal(gear[id].icon,key);
@@ -59,7 +59,7 @@ test('each relic family has its own illustration across rewards, journal and tes
   for(const [slot,key] of relicArt.entries()){
     const icon=relicIcon(key);
     assert.ok(icon.includes('--col:'+slot%4+';--row:'+Math.floor(slot/4)+'"'));
-    assert.equal(journal.split(icon).length,2);
+    assert.ok(journal.includes(icon));
     assert.equal(debug.split(icon).length,2);
   }
   const previous=Object.values(legacyGear).map(item=>relicIcon(item.icon));

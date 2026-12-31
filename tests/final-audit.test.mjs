@@ -115,11 +115,11 @@ test('the set preview includes guaranteed bonuses without equipping them early',
   const r={...expedition(18,'blade',5,23,true),phase:'reward',relics:{edge:1,bounty:1}};
   const item='critR',{fixed,fallback}=rewardExtras(r,item);
   assert.deepEqual(fixed,['theft','fang']);
-  assert.match(gearPreview(r.relics,item,gear,fixed),/刃が3種揃う/);
-  assert.match(rewardCard(r.relics,item,fixed,fallback),/刃が3種揃う/);
+  assert.match(gearPreview(r.relics,item,gear,fixed),/3種で発動　攻撃の威力＋1/);
+  assert.match(rewardCard(r.relics,item,fixed,fallback),/3種で発動　攻撃の威力＋1/);
   assert.deepEqual(r.relics,{edge:1,bounty:1});
   assert.ok(advanceRoom(r,item));
-  assert.match(gearPreview(r.relics,item),/刃の揃い発動中/);
+  assert.match(gearPreview(r.relics,item),/揃い発動中　攻撃の威力＋1/);
 });
 
 function verifyOffers(run){

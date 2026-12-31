@@ -52,7 +52,7 @@ test('ten seconds is inclusive, and neither rest nor guardian rooms qualify for 
   assert.ok(finish(fast).includes('swift'));
   assert.ok(!finish(slow).includes('swift'));
   assert.deepEqual(finish(room(8)),[]);
-  assert.deepEqual(finish(room(5)),[]);
+  assert.deepEqual(finish(room(5)),['solo-tower']);
 });
 
 test('five echoes must still be standing at a guardian clear, and the finisher owns the kill',()=>{
@@ -101,7 +101,7 @@ test('the solo phase only earns reunion if a captured echo actually returns',()=
     b.strike(e,e.hp/2,false,0);advance(b,ERASE+ECHO_ABSENCE);
     b.strike(e,e.hp,false,0);advance(b,RELEASE);
     assert.equal(b.phase,'clear');
-    assert.deepEqual(battleTitles(b),allies.length?['reunion']:[]);
+    assert.deepEqual(battleTitles(b),allies.length?['reunion']:['solo-heart']);
   }
 });
 

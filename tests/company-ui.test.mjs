@@ -16,12 +16,13 @@ test('health keeps a slot for every heart, including fractional health and empty
 });
 
 test('the party journal shows only obtainable relics and possible family bonuses',()=>{
-  const list=gearList({heart:1,edge:2,hasteR:1,reach:1});
-  assert.equal(list.match(/class="gear-entry"/g).length,gearIds.length-16);
+  const list=gearList({heart:1,edge:2,hasteR:1,reach:1},gear,false,true);
+  assert.equal(list.match(/class="gear-entry"/g).length,gearIds.length);
   assert.equal(list.match(/装備中/g).length,4);
-  assert.match(list,/発動中　攻撃の威力＋1/);
+  assert.deepEqual([...list.matchAll(/data-book-tier="([^"]+)"/g)].map(x=>x[1]),['N','R','SR','SSR','UR','UR+']);
+  assert.doesNotMatch(list,/<h3>刃|<h3>鐘/);
   assert.doesNotMatch(gearPreview({},'heart'),/揃い/);
-  assert.match(gearPreview({edge:2,reach:1},'hasteR'),/3種揃う/);
+  assert.match(gearPreview({edge:2,reach:1},'hasteR'),/3種で発動/);
 });
 
 test('the home ability book opens the same filtered catalogue as the journal for both save formats',()=>{
@@ -116,5 +117,15 @@ test('each guardian remains anonymous until the corresponding victory on old and
       assert.equal(html.includes('？？？'),i>=mastery);
       assert.equal(!!notes.lord.second,mastery===5);
     });
+  }
+});
+
+test('UR+ identities and effects stay hidden until the normal clear in either book',()=>{
+  for(const standalone of [false,true]){
+    const locked=gearList({},gear,standalone,false),open=gearList({},gear,standalone,true);
+    assert.equal((locked.match(/class="gear-entry locked-relic"/g)||[]).length,2);
+    assert.doesNotMatch(locked,/無慈悲の刃|満ちる月|data-filter="UR[+]"/);
+    assert.match(open,/無慈悲の刃/);assert.match(open,/満ちる月/);
+    assert.doesNotMatch(open,/locked-relic/);
   }
 });
