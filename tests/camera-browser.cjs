@@ -125,7 +125,10 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.equal(await fov(),65);
   assert.ok(await evaluate("!document.querySelector('#arrival button').hidden"));
   await tap('#arrival button');assert.equal(await fov(),100);
-  await motion('reduce');await click('debug-retry');await ready();await advance(70);
+  await evaluate(`matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change',
+    e=>window.reduced=e.matches,{once:true})`);
+  await motion('reduce');await until('window.reduced');
+  await click('debug-retry');await ready();await advance(70);
   assert.ok(await evaluate("document.querySelector('#arrival').open"));
   assert.equal(await fov(),100);await advance(170);
   assert.equal(await evaluate("document.querySelector('#arrival').open"),false);
@@ -176,6 +179,10 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   await click('pause');await advance(30);assert.equal(await fov(),90);
   await action('back');await advance(11);assert.equal(await fov(),100);
   assert.deepEqual(await hud(),bossHud);
+  await advance(22);
+  assert.equal(await fov(),100);
+  assert.ok(await evaluate("document.querySelector('#arrival').open&&!document.querySelector('#arrival button').hidden"));
+  await tap('#arrival button');
   await press('keyDown','KeyJ');
   await evaluate("for(let t=0;t<300&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
   await press('keyUp','KeyJ');

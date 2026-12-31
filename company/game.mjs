@@ -1,3 +1,4 @@
+import {dialogue,observerLast,farewell} from './guardian-scenes.mjs';
 import {arrivalPlayer,firstArrival,introductions} from './arrival.mjs';
 import {canReplaceSignal} from '../ui/signal.mjs';
 import {visitSounds} from '../content/field-sounds.mjs';
@@ -38,7 +39,7 @@ const renderer=debug?new debug.TrialRenderer(canvas):new FieldRenderer(canvas);
 const trialSeen=new Set();
 const soundKey=SAVE_KEY+'.sound';
 let debugSettings=debug?.initialSettings,debugStep=0,trialTools;
-let sightings=new Set(),pendingFoes=[];
+let sightings=new Set(),pendingFoes=[],sawFarewell=false;
 let saved=null,rosterRecord=[],sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
@@ -48,6 +49,7 @@ try{
     if(data?.version===1){
       earned=earnedTitles(data.titles,saved);
       sightings=knownFoes(saved,earned,data.seen);
+      sawFarewell=data.sawFarewell===true;
       if(earned.includes(data.equipped))equipped=data.equipped;
       if(saved?.phase==='battle'&&Array.isArray(data.pending))awarded=earned.filter(id=>data.pending.includes(id));
     }
@@ -115,6 +117,7 @@ function persist(equipOnly=false){
       if(!equipOnly&&Object.hasOwn(latest,'equipped'))equipped=earned.includes(latest.equipped)?latest.equipped:'';
     }
     data.seen=[...mergeSightings(sightings,latest?.seen)];
+    if(sawFarewell||latest?.sawFarewell===true)data.sawFarewell=sawFarewell=true;
     data.titles=earned;
     data.equipped=equipped;
     if(!equipOnly){
@@ -144,9 +147,13 @@ function recordArrivals(){
     }
     return;
   }
-  if(first)arrival.play(first);
+  if(first)arrival.play(first,{
+    lines:dialogue(first,battle.echoes.length,run.mastery>0),first:!sightings.has(first)
+  });
+  const count=sightings.size;
   for(const e of pendingFoes)if(e.mode!=='portal')sightings.add(e.kind);
-  pendingFoes=pendingFoes.filter(e=>!sightings.has(e.kind));
+  pendingFoes=pendingFoes.filter(e=>e.mode==='portal');
+  if(sightings.size===count)return;
   try{
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     if(data?.version!==1)return;
@@ -502,41 +509,43 @@ function screenTest(scene,after){
       focus?.focus({preventScroll:true});
     };
   }
-  playEnding(false,{...preview,after,music:scene==='ending'});
+  playFilm({...preview,title:'演出テスト',after,music:scene==='ending'});
 }
-function playEnding(replay=false,preview=null){
-  const label=preview?.label||'真鍮の輪がほどけ、天球儀の観測者が流れ星を見上げる。';
-  show('epilogue','<h2 id="dialog-heading" hidden>'+(preview?'演出テスト':'星を眺める')+'</h2>'+
-    '<canvas id="night-sky" role="img" aria-label="'+label+'"></canvas>'+
-    btn('end-film',reducedMotion.matches?'次へ':'スキップ','skip-film'));
-  film={replay,elapsed:0,frame:-1,still:reducedMotion.matches,preview};
+function playEnding(replay=false){
+  playFilm({
+    title:'星を眺める',label:'真鍮の輪がほどけ、天球儀の観測者が流れ星を見上げる。',
+    create:createEpilogue,seconds:END_SECONDS,stillAt:7.1,music:true,
+    after:()=>{if(replay)journal();else{showResult({afterEnding:true});announceTitles();}}
+  });
+}
+function playFilm(scene){
+  show('epilogue','<h2 id="dialog-heading" hidden>'+scene.title+'</h2>'+
+    '<canvas id="night-sky" role="img" aria-label="'+scene.label+'"></canvas>'+
+    (scene.first?'':btn('end-film',reducedMotion.matches?'次へ':'スキップ','skip-film')));
+  film={...scene,elapsed:0,frame:-1,still:reducedMotion.matches};
   frameEnding();
-  if(preview?.music&&film.still){
+  if(debug&&film.music&&film.still){
     const activeFilm=film;
     prepareCompanySprites().decode().then(()=>{if(film===activeFilm)frameEnding();}).catch(()=>{});
   }
-  if(!preview||preview.music)audio.beginFloor('credits');
+  if(film.music)audio.beginFloor('credits');
 }
 function frameEnding(){
   if(!film)return;
-  const create=film.preview?.create||createEpilogue;
-  film.draw=create(el('night-sky'),portraitScreen.matches);
-  film.draw(film.still?(film.preview?.stillAt??7.1):film.elapsed);
+  film.draw=film.create(el('night-sky'),portraitScreen.matches);
+  film.draw(film.still?film.stillAt:film.elapsed);
 }
 portraitScreen.addEventListener('change',frameEnding);
-function endFilm(){
-  if(!film)return;
-  const {replay,preview}=film;
+function endFilm(auto=false){
+  if(!film||film.first&&!auto)return;
+  const {after}=film;
   film=null;audio.beginFloor(null);
-  if(preview){preview.after();return;}
-  if(replay){journal();return;}
-  showResult({afterEnding:true});announceTitles();
+  after();
 }
 function advanceFilm(dt){
   if(document.hidden)return;
   film.elapsed+=dt;
-  const duration=film.preview?.seconds??END_SECONDS;
-  if(film.elapsed>=(film.still?Math.min(4,duration):duration)){endFilm();return;}
+  if(film.elapsed>=(film.still?Math.min(4,film.seconds):film.seconds)){endFilm(true);return;}
   if(!film.still&&film.frame!==Math.floor(film.elapsed*24)){
     film.frame=Math.floor(film.elapsed*24);film.draw(film.elapsed);
   }
@@ -630,7 +639,9 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   if(joined)battle.markReturn(joined.actor);
   const room=currentRoom(run),role=ROLES[run.role];
   const preview=debug&&debugSettings.cut&&room.guardian&&!debugSettings.secondForm;
-  if(room.guardian&&run.phase==='battle'&&(debug?preview:!sightings.has(room.foes[0])))arrival.prepare(room.foes[0]);
+  // Repeat a cut on a new approach, never on a mid-room reload of a known guardian.
+  const arriving=room.guardian&&(debug?preview:transition||!sightings.has(room.foes[0]));
+  if(arriving&&run.phase==='battle')arrival.prepare(room.foes[0]);
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   const images=[prepareCompanySprites()];
   if(battle.lord)images.push(prepareLordArt(battle));
@@ -650,7 +661,7 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
     return false;
   }
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
-  pendingFoes=run.phase!=='battle'?[]:battle.enemies.filter(e=>debug?preview&&e.major:!sightings.has(e.kind));
+  pendingFoes=run.phase!=='battle'?[]:battle.enemies.filter(e=>e.major?arriving:!debug&&!sightings.has(e.kind));
   if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(debug?'戦闘テスト':(run.reprise?'ハード・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
@@ -817,16 +828,28 @@ function onEvent(e){
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
+    const farewellCut=e.type==='clear'&&observerLast(battle);
+    const firstFarewell=!sawFarewell;
     if(!debug&&settleRoom(battle)){
+      // Commit the reward before showing the last light. A reload must never
+      // require another kill or grant a second reward.
+      if(farewellCut)sawFarewell=true;
       writeCheckpoint(battleTitles(battle));
       if(run.phase==='won'){playEnding();return;}
+      if(farewellCut){
+        playFilm({...farewell,title:'天球儀の観測者',first:firstFarewell,after:()=>{
+          showResult();
+          if(awarded.length)announceTitles();else audio.play('bell');
+        }});
+        return;
+      }
     }
     if(awarded.length)announceTitles();
     else if(e.type==='fallen'&&!debug&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
     // Load the next room after the final frame and its events have finished.
     const nextTrial=debug&&e.type==='clear'&&debugStep+1<debug.trialRooms(debugSettings).length;
-    if(debug&&debugSettings.cut&&debug.observerLast(battle)){
+    if(debug&&debugSettings.cut&&farewellCut){
       screenTest('last',()=>nextTrial?moveTrial(debugStep+1):showResult());
       return;
     }
@@ -920,7 +943,7 @@ panel.addEventListener('click',event=>{
   }
   if(debug&&screen==='debug'&&target.dataset.scene){screenTest(target.dataset.scene);return;}
   if(screen==='specimen'&&action==='replay-intro'&&sightings.has(selectedFoe)){
-    arrival.play(selectedFoe);return;
+    arrival.play(selectedFoe,{lines:dialogue(selectedFoe,saved?fieldCompany(saved).length:0,saved?.mastery>0)});return;
   }
   if(screen==='resume'&&action==='resume'){run=readExpedition({version:1,run:saved});enter();return;}
   if(screen==='exit'&&action==='quit'){quit();return;}

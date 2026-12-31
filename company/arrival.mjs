@@ -46,7 +46,7 @@ export function arrivalPlayer(dialog,audio,reduced,resetInput){
   }
   function render(){
     const {art,guardian:g,time,duration}=current;
-    current.onFrame?.(time,duration);
+    current.onFrame?.(time,duration,reduced.matches);
     const step=current.script.findIndex(page=>time<page.until);
     if(step!==current.step){
       current.step=step;

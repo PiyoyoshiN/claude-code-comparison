@@ -459,21 +459,27 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await stored(),firstKeeper);
   assert.ok(await introOpen());
   assert.equal(await value('arrival-name'),'零時の番鐘');
-  assert.equal(await value('arrival-line'),'');
+  assert.match(await value('arrival-line'),/なんだなんだ/);
+  assert.ok(await evaluate("document.querySelector('#arrival button').hidden"));
   const bossVisible=()=>evaluate("getComputedStyle(document.querySelector('#boss')).visibility==='visible'");
   assert.equal(await bossVisible(),false);
   await evaluate("window.frozenArena=document.querySelector('#arena').toDataURL()");
   await advance(28);
   assert.ok(await evaluate("frozenArena===document.querySelector('#arena').toDataURL()"));
   await sendKey('keyDown','Space');await sendKey('keyUp','Space');
-  assert.equal(await introOpen(),false);
+  await tap('#arrival');assert.ok(await introOpen());
+  await advance(77);assert.match(await value('arrival-line'),/挑みに/);
+  await advance(100);assert.match(await value('arrival-line'),/やっつけて/);
+  await advance(91);assert.equal(await introOpen(),false);
   assert.ok(await bossVisible());
   await click('pause');await action('guide');await tap('[data-foe=boss]');
   assert.ok(await evaluate("!!document.querySelector('.keeper-memo.sealed svg')&&!document.querySelector('.keeper-memo p')"));
   assert.match(await value('panel'),/撃破で解放/);
   const beforeReplay=await record();
   await action('replay-intro');assert.ok(await introOpen());
-  await advance(140);assert.equal(await introOpen(),false);
+  assert.ok(await evaluate("!document.querySelector('#arrival button').hidden"));
+  await sendKey('keyDown','Space');await sendKey('keyUp','Space');
+  assert.equal(await introOpen(),false);
   assert.deepEqual(await record(),beforeReplay);
   assert.ok(await evaluate("!!document.querySelector('#company-dialog[open] .keeper-memo.sealed')"));
   await action('back');await action('close');assert.equal(await value('dialog-heading'),'一時停止');
@@ -482,7 +488,16 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("!!document.querySelector('[data-foe=boss]:enabled')&&!!document.querySelector('[data-foe=axle]:disabled')"));
   await action('back');await action('home');
   await depart();await advance(60);
-  assert.equal(await introOpen(),false,'Previously seen guardians never block a rematch');
+  assert.equal(await introOpen(),false,'Resuming in the same room skips a known introduction');
+  for(const mastery of [0,1]){
+    const retry=expedition(408,'blade',mastery,3);
+    retry.company=[recordLife({...retry,role:'chime'})];retry.phase='reward';
+    await setSave(retry,undefined,['boss']);await chooseItem();await advance(50);
+    assert.ok(await introOpen());
+    assert.match(await value('arrival-line'),mastery?/なんだなんだ/:/増えてんじゃ/);
+    await pressAt('#arrival button',mastery===0);
+    assert.equal(await introOpen(),false);
+  }
   await setSave(expedition(1212,'blade',4,29));
   assert.ok(await introOpen());
   assert.equal(await value('arrival-name'),'残刻の主');
@@ -1014,12 +1029,35 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.equal(await introOpen(),keeper!==-1,image);
     if(keeper!==-1){
       assert.equal(await value('arrival-name'),['零時の番鐘','大歯車の番人','天球儀の観測者','満ち潮の巫女'][keeper]);
-      await advance(24);await snap('intro-'+image);await pressAt('#arrival button',position===22);
+      assert.match(await value('arrival-line'),[/なんだなんだ/,/邪魔するんか/,/星ハドコニアルノ/,/痛むのですね/][keeper]);
+      await advance(24);await snap('intro-'+image);await pressAt('#arrival',position===22);
+      assert.ok(await introOpen());
+      await until("(()=>{advance(10);return !document.querySelector('#arrival').open})()");
       assert.equal(await introOpen(),false);
     }
     await snap('room-'+image);
   }
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
+  // The first last-enemy cut is unskippable. Save the reward before showing it.
+  const skyRun=expedition(888,'blade',2,16);
+  await setSave(skyRun,undefined,['observer','memory']);
+  await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs'),tick=CompanyBattle.prototype.tick;
+    CompanyBattle.prototype.tick=function(input){
+      CompanyBattle.prototype.tick=tick;
+      const [boss,...rest]=this.enemies;
+      for(const e of [...rest,boss]){e.mode='recover';this.strike(e,e.hp,false,0);}
+      return tick.call(this,input);
+    };
+    advance(2);
+  })()`);
+  assert.equal(await value('dialog-heading'),'天球儀の観測者');
+  assert.ok(await evaluate("!!document.querySelector('#night-sky')&&!document.querySelector('.skip-film')"));
+  const afterSky=await record();
+  assert.equal(afterSky.run.phase,'reward');assert.equal(afterSky.sawFarewell,true);
+  await rpc('Page.reload');await until(isReady);await depart();
+  assert.equal(await value('dialog-heading'),'番人を越えた');
+  assert.deepEqual(await record(),afterSky);
   const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,hasteR:1,heart:1};guardian.hp=lifeStats(guardian).hp;
   guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,hasteR:1}}]
     .map(build=>recordLife({...guardian,...build}));

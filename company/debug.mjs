@@ -256,15 +256,15 @@ export function setupTrialTools(root,pickView,moveTo){
   };
 }
 
-export {dialogue,observerLast,previewFilm,screenings} from './screenings.mjs';
+export {dialogue,previewFilm,screenings} from './screenings.mjs';
 
 // Only the test page constructs this renderer. Animate the view on the
 // portrait clock while the world stays on the guardian's first visible tick.
 export class TrialRenderer extends FieldRenderer {
   arrivalFocus(battle,enemy){
     let last=0,width=this.canvas.width;
-    return (time,duration)=>{
-      const k=this.reduced?0:Math.min(1,time/.48,(duration-time)/.46);
+    return (time,duration,still=this.reduced)=>{
+      const k=still?0:Math.min(1,time/.48,(duration-time)/.46);
       if(k===last&&width===this.canvas.width)return;
       last=k;width=this.canvas.width;
       const zoom=k*k*(3-2*k);

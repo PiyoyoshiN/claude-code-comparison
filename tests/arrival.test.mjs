@@ -8,7 +8,7 @@ import {roleArt} from '../company/roles.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {firstArrival,introductions} from '../company/arrival.mjs';
 import {layers} from '../company/arrival-fx.mjs';
-import {dialogue,observerLast} from '../company/screenings.mjs';
+import {dialogue,observerLast} from '../company/guardian-scenes.mjs';
 import {settingsFor,TrialRenderer} from '../company/debug.mjs';
 
 test('each guardian is introduced on materialization, not during the portal or a regular wave',()=>{
@@ -79,13 +79,14 @@ test('the optional arrival camera releases on skip and respects reduced motion',
 });
 
 
-test('the bell reacts to companions only until the first victory in the dialogue trial',()=>{
+test('the bell reacts to companions only until the first victory in the campaign',()=>{
   assert.match(dialogue('boss',0,false)[0],/なんだなんだ/);
   for(const n of [1,8]){
     assert.match(dialogue('boss',n,false)[0],/増えてんじゃ/);
     assert.deepEqual(dialogue('boss',n,true),dialogue('boss',0));
   }
   assert.deepEqual(dialogue('observer'),['星ハドコニアルノ']);
+  assert.deepEqual(dialogue('lord'),[]);
 });
 
 test('the short film requires the Observer to fall last, even within one tick',()=>{
