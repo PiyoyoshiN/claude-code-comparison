@@ -41,7 +41,7 @@ export const HARD={hp:10,priestessHp:6,attack:3};
 export const repriseHp=(run,hp,kind)=>run.reprise?hp*(kind==='priestess'?HARD.priestessHp:HARD.hp):hp;
 
 // The co-op campaign's difficulty index tracks the number of prior guardian clears.
-const companyBossHp={boss:188,axle:264,observer:1800,priestess:4000,lord:560};
+const companyBossHp={boss:188,axle:264,observer:1800,priestess:4000,lord:8500};
 
 export function scaleEnemy(spawn,run) {
   const type=TYPES[spawn.kind], scaling=1+.15*(run.difficulty||0)+(run.inverse?.35:0);

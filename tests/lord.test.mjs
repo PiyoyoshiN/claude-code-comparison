@@ -20,7 +20,7 @@ function advance(b,n,input={}){
 test('the cage and the erasure each intercept overkill once without recording an early kill',()=>{
   const b=encounter(['ward','chime']),e=b.lord;
   const roster=structuredClone(b.run.company);
-  assert.equal(e.maxHp,13500);
+  assert.equal(e.maxHp,8500);
   b.fire(e,0,40);
   b.waves.push({x:e.x,y:e.y,angle:0,distance:0,range:40,damage:5000,touched:new Set()});
   b.strike(e,99999,true,0);
@@ -30,13 +30,13 @@ test('the cage and the erasure each intercept overkill once without recording an
   assert.equal(b.bolts.length,0);
   assert.equal(settleRoom(b),false);assert.equal(b.run.mastery,4);
   advance(b,SHATTER,{attack:true,skill:true});
-  assert.equal(e.form,2);assert.equal(e.hp,6800);assert.equal(b.waves.length,0);
+  assert.equal(e.form,2);assert.equal(e.hp,15000);assert.equal(b.waves.length,0);
   assert.equal(b.player.skillCd,0);assert.equal(b.recall.used,false);
   assert.equal(b.run.kills,0);assert.equal(b.run.echoKills,0);
   assert.equal(b.events[0].cue,'awaken');
-  b.strike(e,3399,false,0);assert.ok(b.echoes.every(g=>g.pose));
+  b.strike(e,7499,false,0);assert.ok(b.echoes.every(g=>g.pose));
   b.strike(e,9999,true,0);b.strike(e,9999,false,0);
-  assert.equal(e.mode,'erase');assert.equal(e.hp,3400);
+  assert.equal(e.mode,'erase');assert.equal(e.hp,7500);
   assert.equal(b.events.filter(x=>x.cue==='erase').length,1);
   assert.ok(!b.canRecall&&b.echoes.every(g=>g.erased&&!g.pose));
   advance(b,ERASE);assert.equal(b.events[0].type,'duel');
@@ -160,10 +160,10 @@ test('slower parties can fight past one minute and still finish both forms',()=>
     for(let t=0;t<150*HZ&&b.phase==='active';t++){
       const a=angleTo(e,p),gap=dist(e,p);
       const goal=gap>48?e:{x:e.x+33*Math.cos(a+.67),y:e.y+33*Math.sin(a+.67)};
-      const danger=b.bolts.some(q=>dist(q,p)<16)||e.timer<=6&&inDanger(e,p);
+      const danger=b.bolts.some(q=>dist(q,p)<16)||e.timer<=10&&inDanger(e,p);
       b.tick({...movement(b,goal),attack:true,skill:gap<50,dash:!p.inv&&danger});
     }
-    assert.equal(b.phase,'clear');assert.ok(e.erasureUsed);
+    assert.equal(b.phase,'clear',JSON.stringify({power,n,age:b.age,form:e.form,hp:e.hp,player:p.hp}));assert.ok(e.erasureUsed);
     assert.ok(b.echoes.every(g=>!g.erased));
   }
 });
@@ -242,4 +242,16 @@ test('each strike retains the exact warning geometry as the next beat begins',()
     }
   }
   assert.deepEqual(seen,new Set(['hands','debt','prison','eclipse','reprise']));
+});
+
+test('both final forms use the requested fixed HP and hard multiplier',()=>{
+  for(const hard of [false,true]){
+    const b=new CompanyBattle(expedition(412,'blade',5,29,hard)),e=b.lord;
+    assert.equal(e.maxHp,hard?85000:8500);
+    awakenLord(b,e);
+    assert.equal(e.maxHp,hard?150000:15000);
+    b.strike(e,e.maxHp/2,false,0);
+    assert.equal(e.mode,'erase');
+    assert.equal(e.hp,hard?75000:7500);
+  }
 });

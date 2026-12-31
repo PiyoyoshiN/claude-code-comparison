@@ -133,7 +133,7 @@ test('every guardian unlocks a future role without transferring the current equi
 });
 
 test('only the first four guardians are tougher and ordinary waves have no elite variants',()=>{
-  const hp=[188,264,1800,4000,13500];
+  const hp=[188,264,1800,4000,8500];
   for(const [i,r] of ROOMS.filter(room=>room.guardian).entries()){
     const b=new CompanyBattle(expedition(247,'blade',5,r.index));
     assert.equal(b.enemies.find(e=>e.major).maxHp,hp[i]);

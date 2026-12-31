@@ -6,7 +6,7 @@ export const lordArena={image:'heart',backdrop:'heart',entry:[224,210],boss:[224
   left:13,right:435,top:61,bottom:241};
 export const SHATTER=120, ERASE=180, RELEASE=100, RECLAIM_WINDOW=10;
 export const SECOND_FORM_NAME='永劫の囚人';
-export const LORD_HP=[13500,6800];
+export const LORD_HP=[8500,15000];
 export const ECHO_ABSENCE=15*HZ;
 // Only the timeweaver's stop can interrupt the closing half of form two.
 export const finalResistance=e=>e.kind==='lord'&&e.form===2&&e.hp<=e.maxHp/2;
