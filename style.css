@@ -13,52 +13,97 @@ nav{display:flex;align-items:center;gap:5px}
 kbd{font:700 11px/1.28 var(--mono);color:#e1ddc4;border:1px solid #546058;border-radius:3px;box-shadow:0 1px 0 #46564c;background:#23312b;padding:3px 5px;white-space:nowrap}
 #arena{display:block;outline:none;touch-action:none;image-rendering:pixelated}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
-.field-guide { --field-ink: var(--gold); }
-.field-select { display:flex; align-items:center; gap:12px; color:#d7d1b6; font-size:13px; font-weight:700; }
-.field-select select { padding:8px 30px 8px 10px; min-height:38px; max-width:100%; border:1px solid #637068; background:#172821; color:#eff1da; font:inherit; }
-.field-spread { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(160px,1fr); gap:16px; align-items:start; margin-top:12px; }
-.field-entry { min-width:0; border:1px solid #626b54; background:#15221f; }
-.specimen-plate { position:relative; display:grid; place-items:center; isolation:isolate; overflow:hidden; min-height:168px; border-bottom:1px solid #626b54; background:#1b2924; }
-.specimen-plate::before { content:""; position:absolute; inset:0; z-index:-2; background:linear-gradient(0deg,#0c1719ef,transparent 70%),var(--landscape) center 47% / cover; opacity:.75; }
-.specimen-stage { position:relative; display:grid; place-items:center; }
-.specimen-stage::before { content:""; position:absolute; left:50%; top:82%; width:64%; height:13%; transform:translate(-50%,-50%); border:1px solid var(--field-ink); border-radius:50%; background:#0d1919ab; opacity:.65; }
-.foe-sprite { display:block; flex:none; width:var(--cell); height:var(--cell); background-image:url('./assets/foes.png'); background-repeat:no-repeat; background-size:500% 1200%; background-position:0 calc(var(--row) * 100% / 11); image-rendering:pixelated; }
-.specimen-stage .foe-sprite { --cell:168px; position:relative; }
-.guide-guardian { display:block; position:relative; width:248px; aspect-ratio:192/112; background:url('./assets/company/battle-atlas.webp') 0 calc(var(--row) * 5%) / 400% 2100% no-repeat; }
-.show-pose .guide-guardian { background-position-x:calc(100% / 3); }
-.guide-guardian[data-guardian="lord"] { width:144px; aspect-ratio:1; background:url('./assets/company/lord.webp') 0 0 / 300% 200% no-repeat; }
-.specimen-plate:has([data-guide-form][aria-pressed=true]) .guide-guardian { background-position-y:100%; }
-.foe-index .guide-guardian { width:80px; }
-.foe-index .guide-guardian[data-guardian="lord"] { width:47px; }
-.guide-guardian.silhouette { filter:brightness(0) drop-shadow(0 0 1.8px var(--field-ink)); }
-.specimen-plate .pose-toggle { position:absolute; right:8px; bottom:8px; padding:6px 9px; min-height:36px; border:1px solid #7c8270; background:#101b19eb; color:#f3e7c8; font:700 12px var(--text); }
-.pose-toggle:hover,.pose-toggle:focus-visible { border-color:var(--field-ink); }
-.show-pose .foe-sprite { animation:foe-windup .7s steps(4,end) forwards; }
-@keyframes foe-windup { from {background-position-x:0} to {background-position-x:100%} }
-@media(prefers-reduced-motion:reduce){.show-pose .foe-sprite {animation:none; background-position-x:100%;}}
-.specimen-notes { padding:13px 16px 10px; }
-.specimen-notes h3 { margin:0; line-height:1.4; font-size:22px; }
-.specimen-notes dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:7px 10px; font-size:13px; line-height:1.75; }
-.specimen-notes dt { color:var(--field-ink); font-weight:700; }
-.specimen-notes dd { margin:0; }
-.foe-index { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.foe-index button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:65px; padding:0 3px 6px; border:1px solid #44574e; background:#192a24; color:#c8d5c8; font:700 12px var(--text); }
-.foe-index .foe-sprite { --cell:48px; }
-.foe-index button[aria-pressed=true] { border-color:var(--field-ink); box-shadow:inset 0 -2px var(--field-ink); color:var(--field-ink); background:#26332c; }
-.foe-index button:hover { background:#2e3c32; }
-.field-guide .foe-select { display:none; }
-@media(max-width:600px){
-  .field-select { display:grid; grid-template-columns:4.5em minmax(0,1fr); gap:6px; }
-  .field-guide .foe-select { display:grid; margin-top:6px; }
-  .field-spread { display:block; margin-top:10px; }
-  .foe-index { display:none; }
-  .specimen-plate { min-height:140px; }
-  .specimen-stage .foe-sprite { --cell:140px; }
-  .specimen-stage .guide-guardian { width:min(224px,72vw); }
-  .specimen-stage .guide-guardian[data-guardian="lord"] { width:124px; }
-  .specimen-plate:has(.guide-guardian) { padding:5px 0 44px; }
-  .specimen-plate:has(.silhouette) { padding-bottom:5px; }
-  .specimen-plate .pose-toggle { min-height:40px; bottom:4px; }
+/* The complete roster stays in the same order as entries are discovered. */
+.field-guide{--field-ink:#edcd91}
+.foe-group h3{display:flex;align-items:center;gap:12px;margin:12px 0 8px;font:700 15px var(--serif);color:var(--field-ink);letter-spacing:.13em}
+.foe-group h3::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#b4935a83,transparent)}
+.foe-group.keepers h3{margin-top:20px}
+.foe-index{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.keepers .foe-index{grid-template-columns:repeat(5,minmax(0,1fr))}
+.foe-index button{
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;gap:2px;overflow:hidden;
+  border:1px solid #52686a;background:radial-gradient(ellipse at 50% 40%,#325154,#112329 80%);color:#fff1d5
+}
+.keepers .foe-index button{border-color:#907651;background:radial-gradient(ellipse at 50% 40%,#564938,#241f1b 87%)}
+.foe-index button:disabled{color:#b9c5c0;border-color:#405558;background:radial-gradient(ellipse at 50% 44%,#536669,#182931 82%)}
+.keepers .foe-index button:disabled{border-color:#79674d;background:radial-gradient(ellipse at 50% 46%,#78684e,#272525 83%)}
+.foe-index button:enabled:is(:focus-visible,:hover){border-color:var(--gold);box-shadow:inset 0 0 0 1px #f4d89366;filter:brightness(1.18)}
+.foe-art{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;height:clamp(56px,8.4dvh,86px);width:100%}
+.keepers .foe-art{height:clamp(72px,10.6dvh,106px)}
+.foe-name{font:600 12px/1.5 var(--text);padding:0 1px 7px;white-space:nowrap}
+.silhouette>*{filter:brightness(0) drop-shadow(0 0 1px #c8e6de77)}
+.foe-sprite{display:block;width:var(--cell);height:var(--cell);image-rendering:pixelated}
+span.foe-sprite{background:url('./assets/foes.png') 0 calc(var(--row)*100%/11) / 500% 1200% no-repeat}
+.foe-index .foe-sprite{--cell:clamp(56px,8.4dvh,86px);max-width:100%;max-height:100%}
+.guide-guardian{display:block;position:relative;width:100%;aspect-ratio:192/112;background:url('./assets/company/battle-atlas.webp') 0 calc(var(--row)*5%) / 400% 2100% no-repeat}
+.show-pose .guide-guardian{background-position-x:calc(100% / 3)}
+.guide-guardian[data-guardian="lord"]{aspect-ratio:1;background:url('./assets/company/lord.webp') 0 0 / 300% 200% no-repeat}
+.foe-index .guide-guardian{width:min(100%,clamp(122px,18dvh,180px))}
+.foe-index [data-guardian="lord"]{width:min(86%,clamp(70px,10dvh,102px))}
+.specimen-plate:has([data-guide-form][aria-pressed=true]) .guide-guardian{background-position-y:100%}
+.field-entry{min-width:0;border:1px solid #716447;background:#101e25}
+.specimen-plate{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;min-height:175px;border-bottom:1px solid #716447;background:#1b2924}
+.specimen-plate::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(0deg,#0c1719ef,transparent 70%),var(--landscape) center 47% / cover;opacity:.75}
+.specimen-stage{position:relative;display:grid;place-items:center}
+.specimen-stage::before{content:"";position:absolute;left:50%;top:83%;width:64%;height:12%;transform:translate(-50%,-50%);border:1px solid var(--field-ink);border-radius:50%;background:#0d1919ab;opacity:.65}
+.specimen-stage .foe-sprite{--cell:166px;position:relative}
+.specimen-stage .guide-guardian{width:min(264px,70vw)}
+.specimen-stage [data-guardian="lord"]{width:156px}
+.specimen-plate .pose-toggle{position:absolute;right:9px;bottom:9px;padding:6px 10px;min-height:36px;border:1px solid #7c8270;background:#101b19eb;color:#f3e7c8;font:700 12px var(--text)}
+.pose-toggle:is(:hover,:focus-visible){border-color:var(--field-ink)}
+.show-pose .foe-sprite{animation:foe-windup .7s steps(4,end) forwards}
+@keyframes foe-windup{from{background-position-x:0}to{background-position-x:100%}}
+@media(prefers-reduced-motion:reduce){.show-pose .foe-sprite{animation:none;background-position-x:100%}}
+.specimen-notes{padding:16px}
+.specimen-notes h3{margin:0;font:700 22px/1.4 var(--serif)}
+.foe-attacks{margin:4px 0 12px;font-size:14px;color:var(--field-ink)}
+.specimen-notes dl{margin:8px 0 0;display:grid;grid-template-columns:4.5em 1fr;gap:8px;font-size:14px;line-height:1.7}
+.specimen-notes dt{color:var(--field-ink);font-weight:700}
+.specimen-notes dd{margin:0;color:#d2e0df}
+.specimen-notes dd span{display:inline-block;margin-right:1em}
+.keeper-memo{margin-top:14px;border-top:1px solid #826d48;font-size:14px}
+.keeper-memo summary,.keeper-memo.sealed{color:var(--gold);font-weight:700;padding:12px 0 2px}
+.keeper-memo summary{cursor:pointer;min-height:38px}
+.keeper-memo p{font:500 15px/1.9 var(--serif);margin:8px 0 2px}
+.keeper-memo.sealed{display:flex;align-items:center;gap:9px;color:#d0b789}
+.keeper-memo.sealed small{margin-left:auto;color:#b5c8c4;font-weight:500}
+@media(max-width:760px){
+  .foe-index{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+}
+@media(max-width:830px){.foe-name{font-size:11px}}
+@media(max-width:580px){.foe-name{display:none}}
+@media(max-width:525px){
+  .foe-art,.keepers .foe-art{height:clamp(48px,15vw,72px)}
+  .foe-index .foe-sprite{--cell:min(15vw,72px)}
+  .foe-index .guide-guardian{width:min(23vw,114px)}
+  .foe-index [data-guardian="lord"]{width:min(14vw,70px)}
+  .specimen-stage .foe-sprite{--cell:128px}
+  .specimen-stage .guide-guardian{width:min(206px,68vw)}
+  .specimen-stage [data-guardian="lord"]{width:120px}
+  .specimen-plate{min-height:130px}
+  .specimen-plate:has(.pose-toggle){padding-bottom:36px}
+  .specimen-plate .pose-toggle{bottom:6px}
+  .specimen-notes{padding:12px}
+  .specimen-notes dl,.foe-attacks{font-size:13px}
+}
+@media(max-height:490px) and (min-width:526px){
+  .foe-index{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+  .foe-art,.keepers .foe-art{height:min(46px,13dvh)}
+  .foe-name{display:none}
+  .foe-index .foe-sprite{--cell:min(46px,13dvh)}
+  .foe-index .guide-guardian{width:min(74px,22dvh)}
+  .foe-index [data-guardian="lord"]{width:min(44px,13dvh)}
+  .foe-group h3,.foe-group.keepers h3{margin:4px 0;font-size:13px}
+  .field-entry{display:grid;grid-template-columns:36% 1fr}
+  .specimen-plate{min-height:144px;border:0}
+  .specimen-stage .guide-guardian{width:158px}
+  .specimen-stage [data-guardian="lord"]{width:94px}
+  .specimen-stage .foe-sprite{--cell:106px}
+  .specimen-stage{margin-bottom:36px}
+  .specimen-plate .pose-toggle{right:50%;transform:translateX(50%);bottom:4px;white-space:nowrap}
+  .specimen-notes{padding:10px}
+  .specimen-notes dl,.foe-attacks{font-size:12px;margin-block:4px}
+  .keeper-memo{margin-top:6px}
 }
 .relic-sprite {
   display:inline-block; flex:none; width:var(--size,40px); height:var(--size,40px);

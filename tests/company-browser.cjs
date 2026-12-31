@@ -212,7 +212,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const changeVolume=(channel,value)=>evaluate(`(()=>{const s=document.querySelector('[data-level=${channel}]');s.value=${value};s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const audible=()=>evaluate("document.querySelector('[data-audible]').getAttribute('aria-checked')");
   assert.ok(await evaluate("!document.querySelector('#sound')"));
-  await click('settings');
+  assert.ok(await evaluate("!document.querySelector('#settings,#landing .utility,#landing #fullscreen,#landing #cover-motion')"));
+  await pressAt('#menu-settings');
+  assert.ok(await evaluate("!!document.querySelector('#panel #display-fullscreen')&&!document.querySelector('#cover-motion').hidden"));
   assert.equal(await value('dialog-heading'),'設定');
   assert.equal(await audible(),'true');
   const menuTrack="a=>Math.abs(a.duration-60)<.12&&Math.abs(a.start-.8)<.001&&a.end>58&&a.stitched";
@@ -232,7 +234,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const beforeMute=await menuStops();
   await pressAt('[data-audible]',true);assert.equal(await audible(),'false');
   await until("audioStops.filter(a=>Math.abs(a.duration-60)<.12&&a.end>58).length>"+beforeMute);
-  await action('close');assert.ok(await evaluate("document.activeElement.id==='settings'&&!document.querySelector('dialog').open"));
+  await action('close');assert.ok(await evaluate("document.activeElement.id==='menu-settings'&&!document.querySelector('dialog').open"));
   assert.equal(await stored(),undefined);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await rpc('Page.navigate',{url});await until(isReady);
@@ -314,34 +316,15 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
   assert.equal(await record(),null);
   await click('books');await click('bestiary');
-  const allSpecies=await evaluate(`(()=>{
-    const found=new Set(),region=document.querySelector('[data-region]');
-    for(const option of region.options){
-      region.value=option.value;region.dispatchEvent(new Event('change',{bubbles:true}));
-      for(const button of document.querySelectorAll('[data-foe]')){
-        button.click();found.add(button.dataset.foe);
-        if(document.querySelector('.specimen-notes h3').textContent!==button.textContent)throw Error('Wrong species');
-        if(document.querySelector('.specimen-notes details'))throw Error('Unexpected room list');
-        if(button.querySelector('[data-guardian]')){
-          if(button.textContent!=='？？？'||!document.querySelector('.specimen-stage .silhouette')||
-            document.querySelector('[data-pose],[data-guide-form],.specimen-notes dl,.foe-attacks'))throw Error('Guardian revealed early');
-        }
-        if(['goldwing','memory'].includes(button.dataset.foe)){
-          const canvas=document.querySelector('.specimen-stage canvas'),rest=canvas.toDataURL();
-          document.querySelector('[data-pose]').click();
-          if(rest===canvas.toDataURL())throw Error('Missing visitor pose');
-          document.querySelector('[data-pose]').click();
-        }
-      }
-    }
-    return [...found];
-  })()`);
-  assert.equal(allSpecies.length,19);
-  assert.ok(['boss','axle','observer','priestess','lord'].every(kind=>allSpecies.includes(kind)));
-  await evaluate("document.querySelector('[data-foe=lord]').click()");
-  await snap('guardian-locked');
-  await evaluate("document.querySelector('[data-foe=shade]').click()");
+  const allSpecies=await evaluate("Array.from(document.querySelectorAll('[data-foe]:disabled .silhouette'),el=>el.parentElement.dataset.foe)");
+  assert.equal(new Set(allSpecies).size,19);
+  const guardians=['boss','axle','observer','priestess','lord'];
+  assert.ok(guardians.every(kind=>allSpecies.includes(kind)));
   assert.ok(allSpecies.includes('goldwing')&&allSpecies.includes('memory'));
+  await tap('[data-foe=lord]');await tap('[data-foe=mite]');
+  assert.ok(await evaluate("!!document.querySelector('.field-guide')&&!document.querySelector('.field-entry')"));
+  assert.doesNotMatch(await value('panel'),/錆虫|残刻の主|予兆|メモ|出現地域/);
+  await snap('guardian-locked');
   const completeSheet=await evaluate(`(async()=>{
     const {FIELD_GUIDE,FOE_SHEET,FOE_CELL,FOE_POSES}=await import('./content/field-guide.mjs');
     const sheet=new Image();sheet.src=FOE_SHEET;await sheet.decode();
@@ -361,37 +344,62 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     });
   })()`);
   assert.ok(completeSheet);
-  await evaluate("document.querySelector('[data-pose]').click()");
-  assert.equal(await evaluate("document.querySelector('[data-pose]').getAttribute('aria-pressed')"),'true');
+  await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');
+  // A completed pre-bestiary save with the bird title has seen every species.
+  const fullBook=expedition(90,'blade',5,29);fullBook.phase='won';
+  const fullData={version:1,run:fullBook,titles:['bird']};
+  await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify(fullData))+')');
+  await rpc('Page.reload');await until(isReady);
+  await click('books');await click('bestiary');
+  assert.equal(await evaluate("document.querySelectorAll('[data-foe]:enabled').length"),19);
   await snap('field-guide-desktop');
-  await evaluate("document.querySelector('[data-foe=goldwing]').click()");
-  await snap('goldwing-guide');
+  for(const kind of allSpecies.filter(id=>!guardians.includes(id))){
+    await tap('[data-foe='+kind+']');
+    assert.match(await value('panel'),/出現地域/);
+    assert.doesNotMatch(await value('panel'),/対処|メモ|？？？/);
+    if(kind==='shade')assert.equal(await evaluate("document.querySelector('.foe-attacks').textContent"),'突進・薙ぎ払い');
+    if(kind==='guard')assert.equal(await evaluate("document.querySelectorAll('.specimen-notes dd span').length"),5);
+    if(kind==='goldwing')await snap('goldwing-guide');
+    assert.ok(await evaluate(`(()=>{
+      const c=document.querySelector('.specimen-stage canvas'),pose=document.querySelector('[data-pose]');
+      const idle=c?.toDataURL();pose.click();
+      return pose.getAttribute('aria-pressed')==='true'&&(!c||c.toDataURL()!==idle);
+    })()`),kind);
+    await action('back');
+    assert.equal(await evaluate("document.activeElement.dataset.foe"),kind);
+  }
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await evaluate("(()=>{const el=document.querySelector('[data-species]');el.value='greater';el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await tap('[data-foe=greater]');
   assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'刻を呑むもの');
-  assert.ok(await evaluate("document.querySelector('[data-species]').clientWidth>0&&document.querySelector('#company-dialog').scrollWidth===document.querySelector('#company-dialog').clientWidth"));
+  assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth===document.querySelector('#company-dialog').clientWidth"));
   await snap('field-guide-mobile');
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await evaluate("(()=>{const r=document.querySelector('[data-region]');r.value='heart';r.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-foe=shade]').click()})()");
-  assert.equal(await evaluate("document.querySelector('.foe-attacks').textContent"),'突進・薙ぎ払い');
-  await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');
+  await action('back');await action('back');await action('home');
+  assert.deepEqual(await record(),fullData);
+  await evaluate('localStorage.removeItem('+JSON.stringify(key)+')');
+  await rpc('Page.reload');await until(isReady);
   assert.equal(await evaluate("document.getElementById('living-cover').hasAttribute('src')"),false);
-  await click('cover-motion');
+  await click('menu-settings');await click('cover-motion');
   await until("document.getElementById('living-cover').classList.contains('visible')");
-  assert.equal(await evaluate("document.querySelector('#cover-motion').getAttribute('aria-label')"),'表紙を一時停止');
-  const film=await evaluate("(()=>{const v=document.getElementById('living-cover');return [v.videoWidth,v.videoHeight,v.duration,v.muted]})()");
-  assert.deepEqual(film.slice(0,2),[1280,720]);assert.ok(Math.abs(film[2]-5)<.15&&film[3]);
-  await click('cover-motion');assert.equal(await evaluate("document.getElementById('living-cover').paused"),true);
-  await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Page.reload');await until(isReady);
-  await until("!document.getElementById('living-cover').paused");
+  assert.equal(await evaluate("document.querySelector('#cover-motion').getAttribute('aria-pressed')"),'true');
+  const film=await evaluate("(()=>{const v=document.getElementById('living-cover');return [v.videoWidth,v.videoHeight,v.duration,v.muted,v.loop]})()");
+  assert.deepEqual(film.slice(0,2),[1280,720]);assert.ok(Math.abs(film[2]-5)<.15&&film[3]&&film[4]);
   await evaluate("document.getElementById('living-cover').currentTime=4.8");
-  await until("document.getElementById('living-cover').ended");
-  await until("document.querySelector('#cover-motion').getAttribute('aria-label')==='表紙をもう一度'");
-  await click('cover-motion');await until("document.getElementById('living-cover').currentTime<2&&!document.getElementById('living-cover').paused");
+  await until("(()=>{const v=document.getElementById('living-cover');return v.currentTime<2&&!v.paused&&!v.ended})()");
+  await click('cover-motion');assert.equal(await evaluate("document.getElementById('living-cover').paused"),true);
+  await action('back');
+  await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Page.reload');await until(isReady);
+  assert.equal(await evaluate("document.getElementById('living-cover').paused"),true);
+  await evaluate('localStorage.removeItem('+JSON.stringify(key+'.cover')+')');
+  await rpc('Page.reload');await until(isReady);
+  await until("!document.getElementById('living-cover').paused");
   await snap('inheritance-title');
   await click('books');await click('codex');
   assert.equal(await evaluate("document.querySelectorAll('article.codex-card').length"),8);
   assert.ok(await evaluate("!document.querySelector('#panel a,button.codex-card,.codex-card button')"));
+  assert.equal(await evaluate("document.querySelectorAll('.codex-card img').length"),3);
+  assert.equal(await evaluate("document.querySelectorAll('.locked-job .unknown-role').length"),5);
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('.locked-job')).every(c=>c.textContent==='未解放？？？'&&!c.querySelector('img,b'))"));
   await tap('.codex-card');
   assert.equal(await value('dialog-heading'),'職業図鑑');
   await until("Array.from(document.querySelectorAll('.codex-card img')).every(img=>img.naturalWidth>=170)");
@@ -400,6 +408,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');assert.equal(await stored(),undefined);
+  const firstKeeper=expedition(405,'blade',0,4);
+  await setSave(firstKeeper);
+  assert.ok(await evaluate("document.getElementById('living-cover').paused"));
+  assert.ok(!(await record()).seen?.includes('boss'));
+  await advance(60);
+  assert.ok((await record()).seen.includes('boss'));
+  assert.deepEqual(await stored(),firstKeeper);
+  await click('pause');await action('guide');await tap('[data-foe=boss]');
+  assert.ok(await evaluate("!!document.querySelector('.keeper-memo.sealed svg')&&!document.querySelector('.keeper-memo p')"));
+  assert.match(await value('panel'),/撃破で解放/);
+  await action('back');await action('close');assert.equal(await value('dialog-heading'),'一時停止');
+  await action('home');await rpc('Page.reload');await until(isReady);
+  await click('books');await click('bestiary');
+  assert.ok(await evaluate("!!document.querySelector('[data-foe=boss]:enabled')&&!!document.querySelector('[data-foe=axle]:disabled')"));
+  await action('back');await action('home');
   await setSave(withCompanions('archer'),async()=>{
     const before=await record();
     await sendKey('keyDown','Enter');await sendKey('keyDown','Enter',true);await sendKey('keyUp','Enter');
@@ -472,7 +495,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.deepEqual(await evaluate("clockFrames.clear();advance(6);[...clockFrames]"),['weaver:8']);
   await rpc('Emulation.setEmulatedMedia',{features:[]});await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await click('pause');await action('home');assert.equal((await stored()).role,'weaver');
-  await click('settings');await tap('[data-audible]');await action('back');
+  await click('menu-settings');await tap('[data-audible]');await action('back');
   await setSave(withCompanions(),watchSprites);
   for(const [code,key,windowsVirtualKeyCode] of [['KeyP','p',80],['Escape','Escape',27]]){
     const press=(type,autoRepeat=false)=>rpc('Input.dispatchKeyEvent',{type,code,key,windowsVirtualKeyCode,autoRepeat});
@@ -654,7 +677,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('home');assert.deepEqual(await stored(),pendingLife);
   await click('books');
   assert.match(await value('codex'),/4 \/ 8 職/);
-  assert.match(await value('bestiary'),/番人 1 \/ 5/);
+  assert.ok((await value('bestiary')).includes((await record()).seen.length+' / 19 種'));
   assert.ok(await evaluate("!document.querySelector('#abilities').disabled"));
   await action('home');
   await click('journal');
@@ -1128,37 +1151,30 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('end-film');assert.equal(await value('dialog-heading'),'プレイ記録');
   assert.deepEqual(await stored(),completed);
   await action('home');await click('books');await click('bestiary');
-  assert.equal(await evaluate(`(()=>{
-    const region=document.querySelector('[data-region]');
-    let seen=0;
-    for(const opt of region.options){
-      region.value=opt.value;region.dispatchEvent(new Event('change',{bubbles:true}));
-      const select=document.querySelector('[data-species]');
-      select.value=document.querySelector('[data-guardian]').dataset.guardian;
-      select.dispatchEvent(new Event('change',{bubbles:true}));
-      const sprite=document.querySelector('.specimen-stage .guide-guardian');
-      const rest=getComputedStyle(sprite).backgroundPositionX;
-      if(sprite.classList.contains('silhouette')||!document.querySelector('.specimen-notes dl')||
-        document.querySelector('.specimen-notes h3').textContent==='？？？')throw Error('Still locked');
-      if(select.value==='lord'){
-        document.querySelector('[data-guide-form]').click();
-        const second=document.querySelector('.specimen-stage .guide-guardian');
-        if(document.querySelector('.specimen-notes h3').textContent!=='永劫の囚人'||
-          getComputedStyle(second).backgroundPositionY!=='100%')throw Error('Missing second form');
-      }else{
-        document.querySelector('[data-pose]').click();
-        if(getComputedStyle(sprite).backgroundPositionX===rest)throw Error('Missing boss pose');
-      }
-      if(document.getElementById('company-dialog').scrollWidth>document.getElementById('company-dialog').clientWidth)throw Error('Overflow');
-      seen++;
+  for(const kind of guardians){
+    await tap('[data-foe='+kind+']');
+    await tap('.keeper-memo summary');
+    assert.ok(await evaluate("document.querySelector('.keeper-memo[open] p').textContent.length>10"));
+    assert.doesNotMatch(await value('panel'),/対処|撃破で解放|？？？/);
+    assert.equal(await evaluate("document.querySelectorAll('.specimen-notes dd span').length"),1);
+    const art="getComputedStyle(document.querySelector('.specimen-stage .guide-guardian'))";
+    if(kind==='lord'){
+      await tap('[data-guide-form]');
+      assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'永劫の囚人');
+      assert.equal(await evaluate(art+'.backgroundPositionY'),'100%');
+    }else{
+      const rest=await evaluate(art+'.backgroundPositionX');
+      await tap('[data-pose]');
+      assert.notEqual(await evaluate(art+'.backgroundPositionX'),rest);
     }
-    return seen;
-  })()`),5);
+    assert.ok(await evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth"));
+    if(kind!=='lord')await action('back');
+  }
   await snap('guardian-unlocked-mobile');
   await evaluate("document.querySelector('[data-guide-form]').click()");
-  assert.equal(await value('dialog-heading'),'魔物手帳');
+  assert.equal(await value('dialog-heading'),'魔物図鑑');
   assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'残刻の主');
-  await action('back');await action('home');await depart();
+  await action('back');await action('back');await action('home');await depart();
   assert.equal(await evaluate("document.getElementById('reprise').checked"),false);
   const normalParty=sharedCompanyFor(null,completed),fielded=normalParty.length;
   assert.ok(fielded>0);

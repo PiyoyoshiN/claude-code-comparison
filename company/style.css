@@ -96,14 +96,6 @@
   position:absolute;top:var(--top);left:var(--left);right:var(--right);
   display:flex;align-items:center;justify-content:space-between;pointer-events:none
 }
-.cover-tools nav{margin-left:auto;pointer-events:auto;gap:8px}
-.cover-tools button{
-  color:#ffdb96;width:clamp(40px,5.3dvh,56px);aspect-ratio:1;border-radius:50%;
-  background:#0e100fc2;border:1px solid #e3bd7866;box-shadow:0 1px 6px #0005
-}
-.cover-tools button:hover{background:#171817;border-color:var(--gold)}
-#cover-motion svg{width:45%;height:45%}
-#cover-motion.playing .play,#cover-motion:not(.playing) .pause{display:none}
 #worn-title{font-weight:700;font-size:clamp(13px,1.2vw,21px);letter-spacing:.12em;color:var(--sea)}
 #worn-title::before,#worn-title::after{content:"";display:inline-block;vertical-align:middle;width:.35em;height:.35em;margin:0 .6em;border:1px solid currentColor;transform:rotate(45deg)}
 #storage-note{font-size:12px;color:#ffce98}
@@ -122,7 +114,6 @@
   .wordmark span{margin-top:.12em}
   .home-menu{width:92%}
   .home-menu button{font-size:clamp(15px,4dvh,18px)}
-  .cover-tools nav{gap:5px}
   #worn-title{position:absolute;right:0;top:calc(100dvh - var(--base) - var(--top) - 26px)}
 }
 @media(max-aspect-ratio:6/5){
@@ -136,13 +127,11 @@
     mask-image:linear-gradient(transparent,#000 20%,#000 71%,transparent)
   }
   .cover-art::after{background:linear-gradient(#090d10d9,transparent 41%,transparent 63%,#0b0e0f)}
-  .title-screen{align-self:stretch;justify-content:space-between;gap:12px;width:100%;margin:0;padding-top:40px}
+  .title-screen{align-self:stretch;justify-content:space-between;gap:12px;width:100%;margin:0;padding-top:26px}
   .wordmark{width:min(90%,53dvh,560px)}
   .wordmark span{margin-top:.2em}
   .home-menu{width:min(88%,440px)}
   .home-menu button{font-size:clamp(17px,2.45dvh,25px)}
-  .cover-tools nav{gap:5px}
-  .cover-tools button{width:40px}
 }
 @media(max-aspect-ratio:6/5) and (max-height:650px){
   #landing{--base:max(6px,env(safe-area-inset-bottom));--top:max(6px,env(safe-area-inset-top));--link-height:clamp(38px,7dvh,41px)}

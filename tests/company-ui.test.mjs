@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {guidePages} from '../ui/field-guide.mjs';
+import {guidePages,specimenPage} from '../ui/field-guide.mjs';
 import {GUARDIAN_JOBS} from '../company/roles.mjs';
-import {guideNotes,guideFoes,gearList,gearPreview,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
+import {guideNotes,knownFoes,mergeSightings,species} from '../company/bestiary.mjs';
+import {gearList,gearPreview,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
 import {gear,legacyGear} from '../company/gear.mjs';
 import {memberText,profile} from '../company/party.mjs';
@@ -106,18 +107,53 @@ test('double hides and disables the skill button only for its active bearer',()=
   }
 });
 
-test('each guardian remains anonymous until the corresponding victory on old and new saves',()=>{
-  for(let mastery=0;mastery<=5;mastery++){
-    const notes=guideNotes(mastery);
-    GUARDIAN_JOBS.forEach(({boss,tower},i)=>{
-      const html=guidePages(tower,notes,guideFoes);
-      assert.ok(html.includes('guide-guardian'));
-      assert.equal(html.includes(boss),i<mastery);
-      assert.equal(html.includes('silhouette'),i>=mastery);
-      assert.equal(html.includes('？？？'),i>=mastery);
-      assert.equal(!!notes.lord.second,mastery===5);
-    });
+test('the bestiary starts with nineteen non-interactive silhouettes and no details',()=>{
+  const notes=guideNotes(),grid=guidePages(notes);
+  assert.equal(new Set(species).size,19);
+  assert.equal((grid.match(/ disabled/g)||[]).length,19);
+  assert.equal((grid.match(/foe-art silhouette/g)||[]).length,19);
+  assert.doesNotMatch(grid,/出現地域|攻撃|メモ|第二形態|金鈴鳥|錆虫|残刻の主/);
+  for(const note of Object.values(notes)){
+    assert.equal(specimenPage(note),'');
+    for(const key of ['name','attacks','tell','memo','second','regions'])assert.equal(note[key],undefined);
   }
+});
+
+test('meeting reveals habitats and tells, but guardian notes and forms require their own victory',()=>{
+  const seen=new Set(species);
+  for(let mastery=0;mastery<=5;mastery++){
+    const notes=guideNotes(mastery,seen);
+    assert.equal(notes.goldwing.regions.length,5);
+    assert.equal(notes.guard.regions.length,5);
+    assert.deepEqual(notes.memory.regions.map(t=>t.id),['sky']);
+    assert.equal(Object.values(notes).filter(n=>n.guardian).length,5);
+    for(const note of Object.values(notes)){
+      const page=specimenPage(note);
+      assert.match(page,/出現地域/);assert.match(page,/予兆/);
+      assert.doesNotMatch(page,/対処|undefined|？？？/);
+      if(!note.guardian){assert.doesNotMatch(page,/メモ/);continue;}
+      const i=GUARDIAN_JOBS.findIndex(j=>j.boss===note.name);
+      assert.ok(i>=0);
+      assert.deepEqual(note.regions.map(t=>t.id),[GUARDIAN_JOBS[i].tower]);
+      assert.equal(!!note.memo,i<mastery);
+      assert.equal(page.includes('撃破で解放'),i>=mastery);
+      assert.equal(page.includes('<summary>メモ'),i<mastery);
+      assert.equal(page.includes('data-guide-form'),note.kind==='lord'&&mastery===5);
+    }
+    assert.equal(!!notes.lord.second,mastery===5);
+  }
+});
+
+test('legacy encounters only infer known progress, preserve rare sightings and reject foreign ids',()=>{
+  const run=expedition(11,'blade',0,4);
+  const old=knownFoes(run);
+  assert.ok(old.has('mite')&&!old.has('boss')&&!old.has('goldwing'));
+  run.phase='reward';run.mastery=1;
+  assert.ok(knownFoes(run).has('boss'));
+  assert.ok(knownFoes(run,['bird']).has('goldwing'));
+  assert.deepEqual([...knownFoes(run,[],['mite','mite','bogus'])],['mite','boss']);
+  assert.deepEqual([...mergeSightings(new Set(['guard']),['goldwing','guard','unknown'])],['guard','goldwing']);
+  assert.equal(knownFoes(expedition(12,'blade',5),['bird']).size,19);
 });
 
 test('UR+ identities and effects stay hidden until the normal clear in either book',()=>{

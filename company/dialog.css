@@ -201,6 +201,29 @@
 .inherit-note{color:var(--sea);font-size:14px}
 .codex-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .codex-card{align-items:stretch}
+.codex-card.locked-job{--ink:#859b9c;background:#101b21}
+.unknown-role{
+  flex:0 0 31%;min-width:0;min-height:120px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden;
+  border-right:1px solid var(--line);background:radial-gradient(ellipse at 50% 55%,#536669,#182832 80%)
+}
+.unknown-role .guide-guardian{width:170px;filter:brightness(0) drop-shadow(0 0 2px #c8e6de55)}
+@media(max-width:650px){
+  .unknown-role{min-height:98px;flex-basis:27%}
+  .unknown-role .guide-guardian{width:136px}
+}
+@media(max-height:550px) and (max-width:525px){
+  #company-dialog[data-screen=guide] #panel{padding:12px}
+  #company-dialog[data-screen=guide] #dialog-heading{margin-bottom:4px}
+  #company-dialog[data-screen=guide] .foe-group h3{margin:8px 0 5px}
+}
+@media(max-height:490px) and (min-width:526px){
+  #company-dialog:is([data-screen=guide],[data-screen=specimen]) #panel{padding:9px 14px}
+  :is([data-screen=guide],[data-screen=specimen]) #panel .panel-close{top:5px}
+  :is([data-screen=guide],[data-screen=specimen]) .dialog-kicker{float:right;margin:6px 52px 0 0}
+  :is([data-screen=guide],[data-screen=specimen]) #dialog-heading{font-size:20px;margin-bottom:6px}
+  :is([data-screen=guide],[data-screen=specimen]) #panel .panel-actions{padding-top:5px;margin-top:6px}
+  :is([data-screen=guide],[data-screen=specimen]) #panel .panel-actions button{min-height:36px;padding:6px 12px}
+}
 .codex-card .portrait{width:31%;min-height:120px;aspect-ratio:1;object-position:center 28%;border-right:2px solid var(--ink)}
 .codex-info{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding:10px 14px;gap:3px}
 .codex-info small,.unlock-banner small{font:550 11px/1.5 var(--text);color:#a6bdb9}
@@ -388,6 +411,21 @@
 
 /* Master switch and independent music / effects levels. */
 #company-dialog[data-screen=sounds]{width:min(446px,94vw)}
+.display-controls{display:flex;gap:8px;padding:8px 0 12px}
+.display-controls:not(:has(button:not([hidden]))){display:none}
+.display-controls button{
+  flex:1;min-height:42px;font:600 14px var(--text);color:var(--paper);
+  background:#14232a;border:1px solid #5d7777
+}
+.display-controls button[aria-pressed=true]{color:var(--sea);background:#1c383b;border-color:#5d918b}
+.display-controls button:hover{border-color:var(--gold)}
+@media(max-width:370px){.display-controls button{font-size:12px}}
+@media(max-height:360px){
+  #company-dialog[data-screen=sounds] .dialog-kicker{display:none}
+  #company-dialog[data-screen=sounds] #panel .panel-close{top:3px}
+  .display-controls{padding:4px 0}
+  .display-controls button{min-height:36px}
+}
 .levels .master-row,.level-row{border-top:1px solid var(--line);font:600 15px var(--text)}
 .master-row{display:flex;justify-content:space-between;align-items:center;padding-block:5px}
 .levels [role=switch]{display:flex;align-items:center;gap:10px;min-height:44px;min-width:80px;color:#c1cacb;font-size:14px}

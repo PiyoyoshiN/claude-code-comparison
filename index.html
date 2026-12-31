@@ -9,15 +9,16 @@
   <link rel="icon" href="./assets/hourglass.png" type="image/png">
   <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./company/style.css?v=20261231a">
-  <link rel="stylesheet" href="./company/dialog.css?v=20261231c">
+  <link rel="stylesheet" href="./style.css?v=20261231d">
+  <link rel="stylesheet" href="./company/style.css?v=20261231d">
+  <link rel="stylesheet" href="./company/dialog.css?v=20261231d">
   <link rel="stylesheet" href="./company/field.css">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
       "./audio.mjs":"./audio.mjs?v=20261231b",
-      "./company/journal.mjs":"./company/journal.mjs?v=20261231c",
+      "./ui/field-guide.mjs":"./ui/field-guide.mjs?v=20261231d",
+      "./company/journal.mjs":"./company/journal.mjs?v=20261231d",
       "./company/honours.mjs":"./company/honours.mjs?v=20261231c",
       "./company/party.mjs":"./company/party.mjs?v=20261231c",
       "./company/debug.mjs":"./company/debug.mjs?v=20261230a"
@@ -28,7 +29,7 @@
 <main class="company-shell">
   <section id="landing" aria-label="AFTERBELL タイトル">
     <div class="cover-art" aria-hidden="true">
-      <video id="living-cover" muted playsinline preload="none"></video>
+      <video id="living-cover" loop muted playsinline preload="none"></video>
     </div>
     <div class="title-screen">
       <h1 class="wordmark">
@@ -47,16 +48,6 @@
     </div>
     <div class="cover-tools">
       <span id="worn-title" hidden></span>
-      <nav aria-label="画面と音声">
-        <button id="cover-motion" class="utility" aria-controls="living-cover" aria-label="表紙を再生" title="表紙を再生" hidden>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path class="play" d="M6 3.5 20 12 6 20.5Z"/>
-            <path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/>
-          </svg>
-        </button>
-        <button id="settings" class="utility" aria-label="設定" title="設定"><canvas data-icon="gear" aria-hidden="true"></canvas></button>
-        <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
-      </nav>
     </div>
   </section>
   <section id="field" hidden aria-label="戦場">
@@ -68,6 +59,7 @@
       <div class="room-info"><small id="region"></small><h2 id="room-name"></h2></div>
       <div class="field-tools">
         <button type="button" id="members" aria-label="隊員手帳"><i class="gem book"></i><span>隊員手帳</span></button>
+        <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
         <button type="button" id="pause" aria-label="一時停止" title="一時停止・再開（P / Esc）" aria-keyshortcuts="P Escape">Ⅱ<kbd aria-hidden="true">P</kbd></button>
       </div>
     </div>
@@ -104,6 +96,6 @@
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
 <dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
-<script type="module" src="./company/game.mjs?v=20261231c"></script>
+<script type="module" src="./company/game.mjs?v=20261231d"></script>
 </body>
 </html>
