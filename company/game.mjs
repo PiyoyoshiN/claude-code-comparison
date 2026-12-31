@@ -21,6 +21,7 @@ import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,specimenPage,drawSpecimens,bindSpecimen} from '../ui/field-guide.mjs';
 import {guideNotes,knownFoes,mergeSightings,species} from './bestiary.mjs';
+import {lockedPortrait,hardUnlock} from './unlocks.mjs';
 import {companySets,catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
@@ -402,9 +403,9 @@ function chooseFirst(){
 }
 function codex(){
   const open=availableRoles(saved?.mastery||0);
-  const cards=Object.entries(ROLES).map(([id,r],row)=>{
+  const cards=Object.entries(ROLES).map(([id,r])=>{
     if(!open.includes(id))return '<article class="codex-card locked-job">'+
-      '<div class="unknown-role" aria-hidden="true"><span class="guide-guardian" style="--row:'+row+'"></span></div>'+
+      lockedPortrait(id)+
       '<div class="codex-info"><small>未解放</small><strong>？？？</strong></div></article>';
     return '<article class="codex-card" style="--ink:'+r.color+'">'+portrait(id)+
       '<div class="codex-info"><small>選択可能</small><strong>'+r.name+'</strong>'+
@@ -484,7 +485,7 @@ function endFilm(){
   const replay=film.replay;
   film=null;audio.beginFloor(null);
   if(replay){journal();return;}
-  showResult();announceTitles();
+  showResult({afterEnding:true});announceTitles();
 }
 function advanceFilm(dt){
   if(document.hidden)return;
@@ -516,7 +517,7 @@ async function acceptReward(item,star=null){
   const started=await enter({equippedStar:!!star,transition:true});
   if(started&&!entranceSound(!!star))audio.play('pick');
 }
-function showResult(){
+function showResult({afterEnding=false}={}){
   if(debug){
     const course=debugSettings.course,cleared=battle.phase==='clear';
     const retry=btn('debug-retry',course?'この部屋で再戦':'同じ条件で再戦',cleared&&course?'glass-action':'gold-action');
@@ -560,7 +561,7 @@ function showResult(){
       '<div class="choices relic-choices">'+choices+'</div>'+actions(skip+btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
     show('won','<div class="return-scene">'+heading((run.reprise?'ハード　':'')+'全5地域・30室 踏破','最後の鐘を鳴らした')+'</div>'+
-      notice+(awarded.includes('heart')?'<p class="reprise-unlocked">ハード 解放　／　次の遠征から選択可</p>':'')+
+      hardUnlock(run,afterEnding)+notice+
       copy('鐘楼を抜けたのは、'+lifeName(run.company.length+1)+'の'+roleName(run)+'。'+
         (run.company.length?'帰還した残響は '+run.company.length+'人。仲間の手で '+run.echoKills+'体を倒しました。':'一度も倒れず、ひとりで帰還しました。'))+
       unlockBanner(run)+buildCard(run,titleName(equipped)||'最後の鐘守')+actions(btn('roster','歴代の仲間を見る','gold-action')+btn('home','タイトルへ')));

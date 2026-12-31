@@ -4,6 +4,7 @@ import {CompanyBattle} from '../company/battle.mjs';
 import {expedition,readExpedition,recordLife,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {LORD_HP,SHATTER} from '../company/lord.mjs';
 import {titles,earnedTitles,titleNotice,titleList} from '../company/honours.mjs';
+import {hardUnlock} from '../company/unlocks.mjs';
 import {HZ} from '../content/math.mjs';
 import {TYPES} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
@@ -31,6 +32,26 @@ test('legacy clears unlock the ending and recover titles only once, with the fin
   assert.deepEqual(earnedTitles(ids,second),[...ids,'reprise']);
   assert.match(titleNotice(['reprise'],titles.length),/全称号達成/);
 });
+test('hard unlock appears only on the first normal victory and animates only after the ending',()=>{
+  const first=expedition(42,'blade',4,29);
+  const earlier=expedition(43,'blade',0,4);
+  for(const run of [earlier,first,start(29,false),start(29,true)]){
+    const battle=new CompanyBattle(run);
+    assert.equal(hardUnlock(run,true),'');
+    battle.phase='clear';
+    assert.ok(settleRoom(battle));
+    if(run!==first){
+      assert.equal(hardUnlock(run,true),'');
+      continue;
+    }
+    const before=structuredClone(run);
+    assert.match(hardUnlock(run,true),/reprise-unlocked opening/);
+    assert.match(hardUnlock(run,false),/ハード 解放/);
+    assert.doesNotMatch(hardUnlock(run,false),/opening/);
+    assert.deepEqual(run,before);
+  }
+});
+
 test('reprise is off by default, gated on a clear and retained across a fall',()=>{
   assert.equal(expedition(1,'blade',5).reprise,false);
   assert.equal(reload({...expedition(1),reprise:true}).reprise,false);

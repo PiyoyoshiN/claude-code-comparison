@@ -373,8 +373,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'刻を呑むもの');
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth===document.querySelector('#company-dialog').clientWidth"));
   await snap('field-guide-mobile');
+  await action('back');await action('back');await click('codex');
+  const portraitCrops=()=>evaluate(`(async()=>{
+    const imgs=[...document.querySelectorAll('.codex-card img.portrait')];
+    await Promise.all(imgs.map(img=>img.decode()));await document.fonts.ready;
+    return imgs.map(img=>{
+      const r=img.getBoundingClientRect(),style=getComputedStyle(img);
+      return [img.naturalWidth,img.naturalHeight,r.width,r.height,style.objectFit,style.objectPosition];
+    });
+  })()`);
+  const openMobile=await portraitCrops();
+  assert.equal(openMobile.length,8);
+  assert.equal(await evaluate("document.querySelectorAll('.locked-job').length"),0);
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  await action('back');await action('back');await action('home');
+  const openDesktop=await portraitCrops();
+  await action('back');await action('home');
   assert.deepEqual(await record(),fullData);
   await evaluate('localStorage.removeItem('+JSON.stringify(key)+')');
   await rpc('Page.reload');await until(isReady);
@@ -397,14 +410,30 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('books');await click('codex');
   assert.equal(await evaluate("document.querySelectorAll('article.codex-card').length"),8);
   assert.ok(await evaluate("!document.querySelector('#panel a,button.codex-card,.codex-card button')"));
-  assert.equal(await evaluate("document.querySelectorAll('.codex-card img').length"),3);
-  assert.equal(await evaluate("document.querySelectorAll('.locked-job .unknown-role').length"),5);
-  assert.ok(await evaluate("Array.from(document.querySelectorAll('.locked-job')).every(c=>c.textContent==='未解放？？？'&&!c.querySelector('img,b'))"));
+  assert.equal(await evaluate("document.querySelectorAll('.codex-card:not(.locked-job) img').length"),3);
+  assert.equal(await evaluate("document.querySelectorAll('.locked-job img.unknown-role').length"),5);
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('.locked-job')).every(c=>c.textContent==='未解放？？？'&&!c.querySelector('b,.guide-guardian')&&c.querySelector('img').src.startsWith('data:image/svg+xml,'))"));
+  assert.deepEqual(await portraitCrops(),openDesktop);
+  assert.ok(await evaluate(`(()=>{
+    const canvas=document.createElement('canvas');canvas.width=80;canvas.height=90;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    return [...document.querySelectorAll('.unknown-role')].every(img=>{
+      ctx.clearRect(0,0,80,90);ctx.drawImage(img,0,0,80,90);
+      const pixels=ctx.getImageData(0,0,80,90).data;
+      let ink=0;
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]===255){
+        if(pixels[i]||pixels[i+1]||pixels[i+2])return false;
+        ink++;
+      }
+      return ink>1500&&ink<6500;
+    });
+  })()`));
   await tap('.codex-card');
   assert.equal(await value('dialog-heading'),'職業図鑑');
   await until("Array.from(document.querySelectorAll('.codex-card img')).every(img=>img.naturalWidth>=170)");
   await snap('inheritance-codex');
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.deepEqual(await portraitCrops(),openMobile);
   assert.equal(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),true);
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');assert.equal(await stored(),undefined);
@@ -1100,10 +1129,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await value('dialog-heading'),'最後の鐘を鳴らした');assert.equal((await stored()).mastery,5);
   if(!interfaceOnly)await until("[.695,.84].every(d=>audioStarts.some(a=>Math.abs(a.duration-d)<.001))");
   assert.match(await value('panel'),/ハード 解放/);
+  assert.ok(await evaluate("!!document.querySelector('.reprise-unlocked.opening .dial-hinge')"));
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.dial-hinge')).animationName"),'turn-key');
   assert.deepEqual((await stored()).company,finale.save.company);
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/assets/sfx/'))"),false);
   await until("document.querySelector('.return-scene')&&getComputedStyle(document.querySelector('.return-scene')).backgroundImage.includes('ending.webp')");
-  await snap('inheritance-return');await action('home');
+  await snap('inheritance-return');
+  const firstReturn=await record();
+  await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.dial-hinge')).animationName"),'none');
+  await rpc('Emulation.setEmulatedMedia',{features:[]});
+  await action('roster');await action('back');
+  assert.ok(await evaluate("!!document.querySelector('.reprise-unlocked:not(.opening) .dial-hinge')"));
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.dial-hinge')).animationName"),'none');
+  assert.deepEqual(await record(),firstReturn);
+  await action('home');
   const {run:completed,titles:collected}=await record();
   for(const id of ['echo','reply','tower','forge','sky','tide','heart'])assert.ok(collected.includes(id),id);
   assert.ok(!collected.includes('reprise'));
@@ -1149,6 +1189,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.ok(await evaluate("document.querySelector('#night-sky').height>document.querySelector('#night-sky').width&&document.querySelector('.skip-film').offsetHeight>=44"));
   assert.match(await value('panel'),/次へ/);await snap('observer-mobile');
   await action('end-film');assert.equal(await value('dialog-heading'),'プレイ記録');
+  assert.ok(await evaluate("!document.querySelector('.reprise-unlocked')"));
   assert.deepEqual(await stored(),completed);
   await action('home');await click('books');await click('bestiary');
   for(const kind of guardians){

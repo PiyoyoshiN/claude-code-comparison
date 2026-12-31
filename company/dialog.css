@@ -199,18 +199,10 @@
 .debug-gear input[data-stat]{width:54px}
 #debug-form input[data-stat]{box-sizing:border-box;min-width:0;font:inherit;font-size:16px;padding:6px;border:1px solid var(--line);color:inherit;background:#0d1c22}
 .inherit-note{color:var(--sea);font-size:14px}
-.codex-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.codex-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
 .codex-card{align-items:stretch}
 .codex-card.locked-job{--ink:#859b9c;background:#101b21}
-.unknown-role{
-  flex:0 0 31%;min-width:0;min-height:120px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden;
-  border-right:1px solid var(--line);background:radial-gradient(ellipse at 50% 55%,#536669,#182832 80%)
-}
-.unknown-role .guide-guardian{width:170px;filter:brightness(0) drop-shadow(0 0 2px #c8e6de55)}
-@media(max-width:650px){
-  .unknown-role{min-height:98px;flex-basis:27%}
-  .unknown-role .guide-guardian{width:136px}
-}
+.codex-card .unknown-role{background:radial-gradient(ellipse at 50% 48%,#819391,#41565e 75%,#2e4048)}
 @media(max-height:550px) and (max-width:525px){
   #company-dialog[data-screen=guide] #panel{padding:12px}
   #company-dialog[data-screen=guide] #dialog-heading{margin-bottom:4px}
@@ -224,7 +216,7 @@
   :is([data-screen=guide],[data-screen=specimen]) #panel .panel-actions{padding-top:5px;margin-top:6px}
   :is([data-screen=guide],[data-screen=specimen]) #panel .panel-actions button{min-height:36px;padding:6px 12px}
 }
-.codex-card .portrait{width:31%;min-height:120px;aspect-ratio:1;object-position:center 28%;border-right:2px solid var(--ink)}
+.codex-card .portrait{width:31%;min-height:136px;aspect-ratio:1;object-position:center 28%;border-right:2px solid var(--ink)}
 .codex-info{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding:10px 14px;gap:3px}
 .codex-info small,.unlock-banner small{font:550 11px/1.5 var(--text);color:#a6bdb9}
 .codex-info b{font-size:13px;color:#f5d89e}
@@ -270,6 +262,7 @@
   .role-grid[style*="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
   .role-choice .portrait{height:140px}
   .role-body{padding:12px}
+  .codex-card .portrait{min-height:131px}
   .codex-info{padding:9px}
   .codex-info span{font-size:12px}
 }
@@ -285,7 +278,7 @@
   .role-body strong{font-size:19px}.role-body b{border:none;padding:0;font-size:13px}
   .role-numbers{font-size:11px;margin:3px 0 5px}.role-body small:first-of-type{margin-bottom:6px}
   .role-body small,.roster-row small{font-size:12px}
-  .codex-card .portrait{width:27%;min-height:98px}.codex-info{padding:9px 12px}
+  .codex-card .portrait{width:27%}.codex-info{padding:9px 12px}
   .codex-info span{font-size:12px}
   .roster-row{padding:7px;gap:9px}.roster-row strong{font-size:15px}.roster-row .portrait{width:45px;height:57px}
   #panel .relic-choices .choice-btn{flex-direction:row;padding:11px 12px;gap:12px;align-items:center}
@@ -311,6 +304,14 @@
   .atlas-banner{min-height:108px}.atlas-banner h3{font-size:18px}
   .record-grid{gap:6px}.record-grid dd{font-size:17px}.record-grid dt{font-size:11px}
   .debug-switches{font-size:13px}
+}
+
+/* Keep the crop unchanged even when the longest ability needs a third line. */
+@media(max-width:400px),(min-width:716px) and (max-width:880px){
+  .codex-info{display:grid;grid-template-columns:1fr auto;align-content:center;align-items:center;flex:1}
+  .codex-info small{grid-column:2;grid-row:1}
+  .codex-info strong{grid-column:1;grid-row:1}
+  .codex-info :is(b,span){grid-column:1/-1}
 }
 
 /* The film has its own letterbox. Never crop the falling rings on a phone. */
@@ -379,7 +380,7 @@
   content:"✓";position:absolute;bottom:-4px;right:-4px;padding:0 4px;border:2px solid #0e2527;
   font:bold 13px/18px var(--text);color:#07211b;background:var(--sea);border-radius:50%
 }
-.title-notice,.reprise-unlocked{display:flex;align-items:center;gap:10px;padding:9px 13px;margin:10px 0;border-left:2px solid #efc374;background:linear-gradient(90deg,#a17c342e,transparent);color:#ffe2a9}
+.title-notice{display:flex;align-items:center;gap:10px;padding:9px 13px;margin:10px 0;border-left:2px solid #efc374;background:linear-gradient(90deg,#a17c342e,transparent);color:#ffe2a9}
 .title-notice strong{display:flex;flex-wrap:wrap;gap:3px 15px;font:700 17px var(--serif)}
 .title-notice small{flex:none;font-size:12px}
 @media(max-width:680px){
@@ -397,16 +398,64 @@
   .company-page .open-honours{padding:9px 10px;gap:6px}
   .open-honours span{font-size:12px}
 }
-.replay-ending,.reprise-option,.reprise-unlocked{color:#e7d7fc;background:linear-gradient(115deg,#372a48,#15232d);border:1px solid #796491}
+.replay-ending,.reprise-option{color:#e7d7fc;background:linear-gradient(115deg,#372a48,#15232d);border:1px solid #796491}
 #panel .replay-ending{min-height:44px;width:100%;margin-top:15px;padding:11px;font:14px var(--text)}
 .reprise-option{display:flex;align-items:center;gap:12px;margin:0 0 15px;padding:12px 14px;cursor:pointer}
 .reprise-option input{margin:0;width:20px;height:20px;flex:none;accent-color:#d7b3fb}
 .reprise-option strong{font:700 18px var(--serif);white-space:nowrap}
-.reprise-option span,.reprise-unlocked{font-size:13px;line-height:1.65}
+.reprise-option span{font-size:13px;line-height:1.65}
 .reprise-option:has(:checked),.replay-ending:hover{background:#493456;border-color:#cfabed}
 @media(max-width:520px){
   .reprise-option{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
   .reprise-option span{grid-column:1/-1}
+}
+
+/* One short reveal on the first return from the final battle. */
+.reprise-unlocked{
+  position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:16px;
+  margin:12px 0;padding:6px 18px;color:#f6d794;border-block:1px solid #c69e66;
+  background:radial-gradient(ellipse at 10% 50%,#754f8759,transparent 70%),linear-gradient(110deg,#372a49,#201c31 65%,#302440)
+}
+.reprise-unlocked::before{
+  content:"";position:absolute;inset:4px 0;z-index:-1;border-block:1px solid #d6b78054
+}
+.reprise-unlocked::after{
+  content:"";position:absolute;inset:0;z-index:-1;opacity:0;
+  background:linear-gradient(110deg,transparent 32%,#f4d9ff33 47%,#ffe7b568 51%,transparent 62%)
+}
+.reprise-unlocked strong{display:block;font:700 23px/1.4 var(--serif);letter-spacing:.12em;color:#ffdf9e}
+.reprise-unlocked span{font-size:13px;color:#e7ddf2}
+.reprise-unlocked~.panel-copy{text-wrap:balance}
+.hard-dial{width:72px;flex:none;filter:drop-shadow(0 0 8px #deaaff4a)}
+.dial-hinge{transform-origin:37px 51px;transform:rotate(-39deg)}
+.dial-marks{transform-origin:center}
+@media(prefers-reduced-motion:no-preference){
+  .opening .dial-hinge{animation:turn-key .72s ease-out}
+  .opening .dial-marks{animation:turn-dial 1.3s cubic-bezier(.16,.68,.22,1)}
+  .reprise-unlocked.opening::after{animation:unlock-glint 1.15s .18s ease-out}
+  .reprise-unlocked.opening strong{animation:unlock-gold 1.25s ease-out}
+}
+@keyframes turn-key{0%,28%{transform:rotate(0)}68%{transform:rotate(-47deg)}100%{transform:rotate(-39deg)}}
+@keyframes turn-dial{from{transform:rotate(-96deg)}to{transform:rotate(0)}}
+@keyframes unlock-glint{0%{transform:translateX(-70%);opacity:0}35%{opacity:1}100%{transform:translateX(70%);opacity:0}}
+@keyframes unlock-gold{0%,10%{opacity:.65}45%{color:#fff6db;text-shadow:0 0 14px #ffd47d}100%{opacity:1}}
+@media(max-height:860px){
+  [data-screen=won] #panel:has(.reprise-unlocked){padding-block:16px}
+  .return-scene:has(+.reprise-unlocked){min-height:clamp(116px,32dvh - 110px,166px);margin-bottom:10px}
+  .reprise-unlocked~.unlock-banner{margin-block:10px}
+  .reprise-unlocked~.unlock-banner .portrait{min-height:96px;max-width:clamp(88px,12.5dvh,110px)}
+  .reprise-unlocked~.panel-actions{margin-top:12px;padding-top:10px}
+}
+@media(max-width:440px),(max-height:480px){
+  .reprise-unlocked{padding:6px 10px;gap:10px}
+  .hard-dial{width:56px}
+  .reprise-unlocked strong{font-size:19px}
+  .reprise-unlocked span{font-size:12px}
+}
+@media(max-height:480px){
+  #company-dialog[data-screen=won] #panel{padding:12px}
+  .return-scene:has(+.reprise-unlocked){margin-bottom:8px;padding:12px}
+  .reprise-unlocked{margin:8px 0}
 }
 
 /* Master switch and independent music / effects levels. */

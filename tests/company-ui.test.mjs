@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guidePages,specimenPage} from '../ui/field-guide.mjs';
 import {GUARDIAN_JOBS} from '../company/roles.mjs';
+import {lockedPortrait} from '../company/unlocks.mjs';
 import {guideNotes,knownFoes,mergeSightings,species} from '../company/bestiary.mjs';
 import {gearList,gearPreview,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
@@ -105,6 +106,20 @@ test('double hides and disables the skill button only for its active bearer',()=
     if(prior===undefined)delete globalThis.document;
     else globalThis.document=prior;
   }
+});
+
+test('each locked job has a distinct anonymous silhouette at portrait resolution',()=>{
+  const shapes=new Set();
+  for(const {role} of GUARDIAN_JOBS){
+    const card=lockedPortrait(role);
+    assert.match(card,/class="portrait unknown-role" alt=""/);
+    const svg=decodeURIComponent(card.match(/data:image\/svg\+xml,([^"]+)/)[1]);
+    assert.match(svg,/viewBox="0 0 320 359"/);
+    assert.match(svg,/<path d="M/);
+    assert.doesNotMatch(svg,/undefined|<image|\.webp/);
+    shapes.add(svg);
+  }
+  assert.equal(shapes.size,GUARDIAN_JOBS.length);
 });
 
 test('the bestiary starts with nineteen non-interactive silhouettes and no details',()=>{
