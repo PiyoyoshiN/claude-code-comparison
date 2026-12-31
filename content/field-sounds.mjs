@@ -27,7 +27,7 @@ export const fieldClips={
 export const companyClips={
   smith:'mp3',archer:'mp3',tide:'mp3',conductor:'mp3',
   'tell-tower':'mp3','tell-forge':'mp3','tell-sky':'mp3','tell-tide':'mp3',
-  answer:'mp3',footsteps:'mp3',pause:'wav',title:'wav',complete:'wav',unlock:'wav'
+  arrival:'mp3',answer:'mp3',footsteps:'mp3',pause:'wav',title:'wav',complete:'wav',unlock:'wav'
 };
 export function visitSounds(battle){
   const {room,encounter,perks}=battle;

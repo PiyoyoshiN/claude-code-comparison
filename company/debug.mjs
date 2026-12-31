@@ -7,7 +7,8 @@ import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {expedition,lifeStats,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 import {awakenLord} from './lord.mjs';
-import {roomView} from './camera.mjs';
+import {FieldRenderer,roomView} from './camera.mjs';
+import {H} from '../content/math.mjs';
 
 export const views=[100,80,65];
 const viewPercent=value=>views.includes(Number(value))?Number(value):100;
@@ -31,8 +32,9 @@ export function settingsFor(search){
   const course=!finale&&Number.isInteger(id)&&courses[id-1]?id:0;
   const position=finale?ROOMS.length-1:course?courses[course-1][0]:ROOMS[room]?room:4;
   const equipped=finale||course===courses.length;
-  const compare=!!course||(!finale&&!!ROOMS[room]&&params.has('view'));
+  const compare=!!course||params.get('scene')==='ending'||(!finale&&!!ROOMS[room]&&params.has('view'));
   return {position,course,view:viewPercent(params.get('view')??(course?80:100)),role:'blade',
+    defeated:params.get('defeated')==='1',cut:params.get('cut')==='1'&&form!=='2'&&!!(course||ROOMS[position].guardian),
     allies:equipped?Object.keys(ROLES).filter(role=>role!=='conductor'):compare?['ward','chime','archer']:[],
     power:equipped?75:0,secondForm:form==='2',secondHalf:finale&&params.get('half')==='1',showFloor:false};
 }
@@ -125,6 +127,7 @@ export function formMarkup(inBattle){
   ).join('')+'</optgroup>').join('');
   const roles=Object.entries(ROLES);
   return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+trialOptions()+
+    '<div class="debug-switches"><label><input type="checkbox" name="cut">登場カットとカメラを試す（視野65%）</label><label><input type="checkbox" name="defeated">01を討伐済みとして再生</label></div>'+
     '<div class="debug-audio"><label class="debug-select">操作する職<select name="role">'+
       roles.map(([id,r])=>'<option value="'+id+'">'+r.name+'</option>').join('')+'</select></label>'+
     '<label class="debug-select" title="全員の遺物と生命力">全員の初期装備・生命力<select name="power">'+
@@ -149,7 +152,9 @@ export function formMarkup(inBattle){
 }
 
 export function bindForm(form,settings,start){
-  const {position,role,power,secondForm,secondHalf,showFloor,course,view}=form.elements;
+  const {position,role,power,secondForm,secondHalf,showFloor,course,view,cut,defeated}=form.elements;
+  defeated.checked=!!settings.defeated;
+  cut.checked=!!settings.cut;
   course.value=String(settings.course||0);view.value=String(viewPercent(settings.view));
   let single=settings.position;
   position.value=String(single);role.value=settings.role;
@@ -186,11 +191,16 @@ export function bindForm(form,settings,start){
       option.parentElement.hidden=option.disabled;
     }
     if(secondForm.disabled)secondForm.checked=false;
+    cut.disabled=(!rooms&&!selected.guardian)||secondForm.checked;
+    cut.parentElement.hidden=cut.disabled;
+    defeated.disabled=cut.disabled||!cut.checked||!(rooms?rooms.includes(4):selected.index===4);
+    defeated.parentElement.hidden=defeated.disabled;
     if(power.disabled)power.value='0';
     secondHalf.disabled=!rooms&&!selected.guardian;
     if(secondHalf.disabled)secondHalf.checked=false;
   }
   updatePhase();
+  cut.onchange=secondForm.onchange=updatePhase;
   const preset=statGear=>playerGear(Number(power.value),statGear).relics;
   setStats(preset(settings.statGear));
   let chosenView=!!settings.course||settings.view!==100;
@@ -212,7 +222,7 @@ export function bindForm(form,settings,start){
   form.onsubmit=event=>{
     event.preventDefault();
     start({course:Number(course.value),view:viewPercent(view.value),statGear:statCounts(),gear:new FormData(form).getAll('gear'),position:Number(position.value),role:role.value,allies:new FormData(form).getAll('ally'),
-      power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,
+      power:Number(power.value),secondForm:!secondForm.disabled&&secondForm.checked,cut:!cut.disabled&&cut.checked,defeated:!defeated.disabled&&defeated.checked,
       secondHalf:!secondHalf.disabled&&secondHalf.checked,showFloor:showFloor.checked});
   };
 }
@@ -244,4 +254,30 @@ export function setupTrialTools(root,pickView,moveTo){
     route.innerHTML=rooms.map((i,n)=>'<button type="button" data-leg="'+n+'" aria-label="第'+(i+1)+'室 '+ROOMS[i].name+
       '"'+(n===step?' aria-current="step" disabled':'')+'>'+roomNumber(i)+(ROOMS[i].guardian?' ボス':'室')+'</button>').join('');
   };
+}
+
+export {dialogue,observerLast,previewFilm,screenings} from './screenings.mjs';
+
+// Only the test page constructs this renderer. Animate the view on the
+// portrait clock while the world stays on the guardian's first visible tick.
+export class TrialRenderer extends FieldRenderer {
+  arrivalFocus(battle,enemy){
+    let last=0,width=this.canvas.width;
+    return (time,duration)=>{
+      const k=this.reduced?0:Math.min(1,time/.48,(duration-time)/.46);
+      if(k===last&&width===this.canvas.width)return;
+      last=k;width=this.canvas.width;
+      const zoom=k*k*(3-2*k);
+      this.focus=zoom?{
+        x:battle.player.x+(enemy.x-battle.player.x)*zoom,
+        y:H/2+10+(enemy.y+23-H/2)*zoom
+      }:null;
+      this.cameraRoom=null;
+      this.setView(100-35*zoom,battle.age,false);
+      this.draw(battle);
+    };
+  }
+  positionCamera(b,player){
+    super.positionCamera(b,this.focus||player);
+  }
 }

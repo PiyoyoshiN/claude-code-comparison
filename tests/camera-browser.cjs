@@ -107,13 +107,55 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   await size(1280,820);await motion('no-preference');
   console.log('PASS camera: 10 -> 11 -> 12, zoom, locked HUD, replay, reduced motion, touch, rotation and save isolation.');
 
+  // Only the opt-in battle test can pan to the guardian. Use the real canvas
+  // transform to catch both a stuck camera and a cut that never fired.
+  await rpc('Page.navigate',{url:new URL('?debug=1&room=17&cut=1',url).href});
+  await until("document.querySelector('#debug-form [name=cut]')?.checked");
+  await tap('#debug-form [type=submit]');await ready();await advance(36);
+  assert.ok(await evaluate("document.querySelector('#arrival').open"));
+  await advance(30);
+  assert.equal(await fov(),65);
+  assert.equal(await value('arrival-name'),'天球儀の観測者');
+  await snap('observer-test-focus');
+  assert.ok(await evaluate("document.querySelector('#arrival button').hidden"));
+  await tap('#arrival');await advance(3);
+  assert.equal(await fov(),65);
+  await advance(168);assert.equal(await fov(),100);
+  await click('debug-retry');await ready();await advance(70);
+  assert.equal(await fov(),65);
+  assert.ok(await evaluate("!document.querySelector('#arrival button').hidden"));
+  await tap('#arrival button');assert.equal(await fov(),100);
+  await motion('reduce');await click('debug-retry');await ready();await advance(70);
+  assert.ok(await evaluate("document.querySelector('#arrival').open"));
+  assert.equal(await fov(),100);await advance(170);
+  assert.equal(await evaluate("document.querySelector('#arrival').open"),false);
+  // Finish the actual test room. A hidden setup form must not swallow the
+  // result when the eye closes, even if the last three hits share a tick.
+  await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs'),tick=CompanyBattle.prototype.tick;
+    CompanyBattle.prototype.tick=function(input){
+      CompanyBattle.prototype.tick=tick;
+      const [boss,...rest]=this.enemies;
+      for(const e of [...rest,boss]){
+        e.mode='recover';this.strike(e,e.hp,false,0);
+      }
+      return tick.call(this,input);
+    };
+    advance(3);
+  })()`);
+  assert.equal(await value('dialog-heading'),'演出テスト');
+  await advance(170);assert.equal(await value('dialog-heading'),'部屋をクリア');
+  assert.equal(await save(),before);
+  await motion('no-preference');
+  console.log('PASS guardian preview: focus, skip, reduced motion, automatic return and save isolation.');
+
   // Enter through a real saved reward. Keep the production controls, gear and
   // checkpoint flow on both sides of the guardian, even with a trial URL flag.
   const {expedition,lifeStats,SAVE_KEY}=await import('../company/campaign.mjs');
   const restore=async run=>{
     const data=JSON.stringify({version:1,run});
     await evaluate('localStorage.setItem('+JSON.stringify(SAVE_KEY)+','+JSON.stringify(data)+')');
-    await rpc('Page.navigate',{url:new URL('?view=65',url).href});
+    await rpc('Page.navigate',{url:new URL('?view=65&cut=1&intro=3',url).href});
     await until("!!document.querySelector('#landing:not([hidden]) #fresh:enabled')&&!document.querySelector('dialog').open");
     await click('depart');await action('resume');
     await until("document.querySelector('dialog[open] [data-item]')!==null");

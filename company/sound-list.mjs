@@ -9,7 +9,7 @@ export const soundLabels={
   'ally-down':'残響の離脱','ally-return':'魂灯からの復帰',relic:'遺物の装備',
   ...Object.fromEntries(Object.entries(ROLES).map(([id,r])=>[id,r.skill])),
   'tell-tower':'零時の番鐘','tell-forge':'大歯車の番人','tell-sky':'天球儀の観測者','tell-tide':'満ち潮の巫女',
-  pause:'一時停止',answer:'残響の応答',footsteps:'仲間と出発',title:'称号獲得',complete:'称号コンプリート',unlock:'解放',
+  arrival:'番人の登場',pause:'一時停止',answer:'残響の応答',footsteps:'仲間と出発',title:'称号獲得',complete:'称号コンプリート',unlock:'解放',
   'phase-tower':'零時の番鐘・後半','phase-forge':'大歯車の番人・後半',
   'phase-sky':'天球儀の観測者・後半','phase-tide':'満ち潮の巫女・後半','guardian-fall':'番人の撃破',
   ...Object.fromEntries(Object.entries(fieldClips).map(([id,clip])=>[id,clip.label]))

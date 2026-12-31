@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./style.css?v=20261231d">
   <link rel="stylesheet" href="./company/style.css?v=20261231d">
   <link rel="stylesheet" href="./company/dialog.css?v=20261231f">
+  <link rel="stylesheet" href="./company/arrival.css?v=20261231g">
   <link rel="stylesheet" href="./company/field.css">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
@@ -26,7 +27,11 @@
       "./company/journal.mjs":"./company/journal.mjs?v=20261231f",
       "./company/honours.mjs":"./company/honours.mjs?v=20261231f",
       "./company/party.mjs":"./company/party.mjs?v=20261231f",
-      "./company/debug.mjs":"./company/debug.mjs?v=20261231f"
+      "./content/field-sounds.mjs":"./content/field-sounds.mjs?v=20261231g",
+      "./company/sound-list.mjs":"./company/sound-list.mjs?v=20261231g",
+      "./company/lord-art.mjs":"./company/lord-art.mjs?v=20261231g",
+      "./company/epilogue.mjs":"./company/epilogue.mjs?v=20261231g",
+      "./company/debug.mjs":"./company/debug.mjs?v=20261231g"
     }}
   </script>
 </head>
@@ -101,6 +106,17 @@
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
 <dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
-<script type="module" src="./company/game.mjs?v=20261231f"></script>
+<dialog id="arrival" aria-labelledby="arrival-name" aria-describedby="arrival-line">
+  <div class="arrival-strip">
+    <canvas aria-hidden="true"></canvas>
+    <div class="arrival-writing">
+      <div class="arrival-heading"><span class="arrival-index"></span><i></i><span class="arrival-place"></span></div>
+      <h2 id="arrival-name"></h2>
+      <p id="arrival-line" aria-live="polite"></p>
+    </div>
+    <button type="button" autofocus>スキップ<span aria-hidden="true"></span></button>
+  </div>
+</dialog>
+<script type="module" src="./company/game.mjs?v=20261231g"></script>
 </body>
 </html>

@@ -150,7 +150,7 @@ function terrace(rng,top,bottom){
 // Each band is a tilted circle. Draw its rear arc behind the eye and its
 // near arc over it. The clasps let go in sequence, then gravity takes over.
 const brass=['#532a36','#864337','#ae6341','#d29150','#e8b769','#ffe39b','#fff7cc'];
-function band(c,x,y,r,tilt,angle,turn,front,thick){
+export function band(c,x,y,r,tilt,angle,turn,front,thick){
   const ct=cos(angle),st=sin(angle),steps=Math.ceil(r*4);
   // Lay the edge, face and engraving separately so adjacent pixels of
   // the outline cannot paint over gold at oblique angles.
@@ -172,7 +172,7 @@ function band(c,x,y,r,tilt,angle,turn,front,thick){
     }
   }
 }
-function eye(c,x,y,r,t){
+export function eye(c,x,y,r,t,lid=0){
   const look=fade(2.9,5.7,t),wide=1-fade(1.5,2.1,t)+fade(2.66,3.58,t);
   const dx=round(r*look*.36),dy=round(-r*look*.27),opening=wide*r*.52;
   const size=round(r*.41),ink='#190e35';
@@ -190,7 +190,7 @@ function eye(c,x,y,r,t){
   }
   for(let i=-r+2;i<=r-2;i++){
     const f=i/(r-2),arc=1-f*f;
-    const h=round(opening*arc),middle=round(y+dy*arc*.86+1.5*arc);
+    const h=round(opening*arc),middle=round(y+dy*arc*.86+(1.5+lid)*arc);
     rect(c,x+i,middle-h-3,1,2*h+6,ink);
     rect(c,x+i,middle+h+2,1,1,'#c687f4');
     rect(c,x+i,middle-h-4,1,1,'#aa65d6');
@@ -206,15 +206,6 @@ function eye(c,x,y,r,t){
     glow(c,x+dx+size*.37,y+dy-size*.4,7,'#ffffff88');
     star(c,x+dx+size*.37,y+dy-size*.4,r>25?2:1);
     rect(c,x+dx-size*.46,y+dy+size*.3,2,2,'#eadfff');
-  }
-}
-// A single glint of the still-bound observer before the last duel.
-export function drawOrrery(c,x,y,turn){
-  for(const front of [false,true]){
-    if(front)eye(c,x,y,11,1);
-    band(c,x,y,24,.95,0,turn,front,2);
-    band(c,x,y,21,.56,-.68,turn,front,1);
-    band(c,x,y,20,.51,.69,-turn,front,1);
   }
 }
 function observer(c,t,pan){
@@ -251,7 +242,7 @@ function meteor(c,t,x,y,length){
   star(c,x-t*length,y+t*length*.47,2);
   c.restore();
 }
-export function createEpilogue(canvas,portrait=false){
+export function createEpilogue(canvas,portrait=false,subject=observer){
   const top=portrait?150:0,bottom=portrait?68:0;
   canvas.width=portrait?352:W;canvas.height=H+top+bottom;
   canvas.style.setProperty('--film-width',(100*canvas.width/canvas.height)+'dvh');
@@ -271,7 +262,7 @@ export function createEpilogue(canvas,portrait=false){
     glow(c,279,63,26,'#c7deff77');star(c,279,63,4+sin(t*3));
     if(portrait)meteor(c,t-5.9,335,-130,131);
     meteor(c,t-6.35,402,3,147);meteor(c,t-7.25,337,-6,121);meteor(c,t-8.55,278,6,71);
-    observer(c,t,pan);
+    subject(c,t,pan);
     for(let i=0;i<20;i++){
       const k=(t*.12+i*.17)%1;
       const x=106+27*sin(i*2+t*.5),y=204-80*k;

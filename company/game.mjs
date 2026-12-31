@@ -1,3 +1,4 @@
+import {arrivalPlayer,firstArrival,introductions} from './arrival.mjs';
 import {canReplaceSignal} from '../ui/signal.mjs';
 import {visitSounds} from '../content/field-sounds.mjs';
 import {soundSettings,bindSoundSettings} from './listening.mjs';
@@ -33,7 +34,8 @@ const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-const renderer=new FieldRenderer(canvas);
+const renderer=debug?new debug.TrialRenderer(canvas):new FieldRenderer(canvas);
+const trialSeen=new Set();
 const soundKey=SAVE_KEY+'.sound';
 let debugSettings=debug?.initialSettings,debugStep=0,trialTools;
 let sightings=new Set(),pendingFoes=[];
@@ -98,7 +100,8 @@ const copy=text=>'<p class="panel-copy">'+text+'</p>';
 const actions=html=>'<div class="panel-actions">'+html+'</div>';
 const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
-const active=()=>battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
+const arrival=arrivalPlayer(el('arrival'),audio,reducedMotion,resetInput);
+const active=()=>!arrival.open&&battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
 function persist(equipOnly=false){
   if(debug||(!saved&&!equipOnly))return;
   try{
@@ -129,6 +132,19 @@ function persist(equipOnly=false){
 // Persist only new sightings, without moving the checkpoint or consuming rewards.
 function recordArrivals(){
   if(!pendingFoes.some(e=>e.mode!=='portal'))return;
+  const first=firstArrival(pendingFoes);
+  if(debug){
+    if(first){
+      const guardian=pendingFoes.find(e=>e.kind===first);
+      const lines=debug.dialogue(first,battle.echoes.length,debugSettings.defeated);
+      arrival.play(first,{lines,first:!trialSeen.has(first)&&!(first==='boss'&&debugSettings.defeated),
+        onFrame:renderer.arrivalFocus(battle,guardian)});
+      trialSeen.add(first);
+      pendingFoes=[];
+    }
+    return;
+  }
+  if(first)arrival.play(first);
   for(const e of pendingFoes)if(e.mode!=='portal')sightings.add(e.kind);
   pendingFoes=pendingFoes.filter(e=>!sightings.has(e.kind));
   try{
@@ -340,13 +356,17 @@ function inspectFoe(kind){
   const note=guideNotes(saved?.mastery||0,sightings)[kind];
   if(!note||note.locked)return;
   selectedFoe=kind;
-  show('specimen',heading(note.guardian?'番人':'魔物','魔物図鑑')+specimenPage(note)+actions(btn('back','一覧へ')));
+  if(note.guardian)arrival.prepare(kind);
+  show('specimen',heading(note.guardian?'番人':'魔物','魔物図鑑')+specimenPage(note)+
+    actions((note.guardian?btn('replay-intro','登場演出を再生'):'')+btn('back','一覧へ')));
   bindSpecimen(panel,note);
 }
 function openDebug(){
   const inBattle=battle?.phase==='active';
   show('debug',heading('開発用デバッグ','戦闘テスト')+copy('視野の変更は戦場だけに反映されます。遠征の記録は変わりません。')+
-    debug.formMarkup(inBattle));
+    '<div class="debug-intros">登場演出'+introductions.map(g=>
+      '<button type="button" data-intro="'+g.kind+'" aria-label="'+g.boss+'の登場演出">'+g.number+'</button>').join('')+'</div>'+
+    debug.screenings+debug.formMarkup(inBattle));
   debug.bindForm(el('debug-form'),debugSettings,startDebug);
   const listen=el('debug-listen');
   if(!sound)listen.textContent='音声オンで試聴';
@@ -468,30 +488,55 @@ async function beginLife(carried=0){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
 }
-function playEnding(replay=false){
-  show('epilogue','<h2 id="dialog-heading" hidden>星を眺める</h2>'+
-    '<canvas id="night-sky" role="img" aria-label="真鍮の輪がほどけ、天球儀の観測者が流れ星を見上げる。"></canvas>'+
+function screenTest(scene,after){
+  if(!debug)return;
+  const form=screen==='debug'?el('debug-form'):null,role=form?.elements.role.value||run?.role;
+  const allies=form?new FormData(form).getAll('ally'):battle?.echoes.map(g=>g.actor.role);
+  const preview=debug.previewFilm(scene,role,allies);
+  if(!preview)return;
+  if(form){
+    const controls=[...panel.childNodes],scroll=dialog.scrollTop,focus=document.activeElement;
+    after=()=>{
+      show('debug','');
+      panel.replaceChildren(...controls);dialog.scrollTop=scroll;
+      focus?.focus({preventScroll:true});
+    };
+  }
+  playEnding(false,{...preview,after,music:scene==='ending'});
+}
+function playEnding(replay=false,preview=null){
+  const label=preview?.label||'真鍮の輪がほどけ、天球儀の観測者が流れ星を見上げる。';
+  show('epilogue','<h2 id="dialog-heading" hidden>'+(preview?'演出テスト':'星を眺める')+'</h2>'+
+    '<canvas id="night-sky" role="img" aria-label="'+label+'"></canvas>'+
     btn('end-film',reducedMotion.matches?'次へ':'スキップ','skip-film'));
-  film={replay,elapsed:0,frame:-1,still:reducedMotion.matches};
-  frameEnding();audio.beginFloor('credits');
+  film={replay,elapsed:0,frame:-1,still:reducedMotion.matches,preview};
+  frameEnding();
+  if(preview?.music&&film.still){
+    const activeFilm=film;
+    prepareCompanySprites().decode().then(()=>{if(film===activeFilm)frameEnding();}).catch(()=>{});
+  }
+  if(!preview||preview.music)audio.beginFloor('credits');
 }
 function frameEnding(){
   if(!film)return;
-  film.draw=createEpilogue(el('night-sky'),portraitScreen.matches);
-  film.draw(film.still?7.1:film.elapsed);
+  const create=film.preview?.create||createEpilogue;
+  film.draw=create(el('night-sky'),portraitScreen.matches);
+  film.draw(film.still?(film.preview?.stillAt??7.1):film.elapsed);
 }
 portraitScreen.addEventListener('change',frameEnding);
 function endFilm(){
   if(!film)return;
-  const replay=film.replay;
+  const {replay,preview}=film;
   film=null;audio.beginFloor(null);
+  if(preview){preview.after();return;}
   if(replay){journal();return;}
   showResult({afterEnding:true});announceTitles();
 }
 function advanceFilm(dt){
   if(document.hidden)return;
   film.elapsed+=dt;
-  if(film.elapsed>=(film.still?4:END_SECONDS)){endFilm();return;}
+  const duration=film.preview?.seconds??END_SECONDS;
+  if(film.elapsed>=(film.still?Math.min(4,duration):duration)){endFilm();return;}
   if(!film.still&&film.frame!==Math.floor(film.elapsed*24)){
     film.frame=Math.floor(film.elapsed*24);film.draw(film.elapsed);
   }
@@ -584,6 +629,8 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   const joined=battle.echoes.find(g=>g.build===joinedBuild);
   if(joined)battle.markReturn(joined.actor);
   const room=currentRoom(run),role=ROLES[run.role];
+  const preview=debug&&debugSettings.cut&&room.guardian&&!debugSettings.secondForm;
+  if(room.guardian&&run.phase==='battle'&&(debug?preview:!sightings.has(room.foes[0])))arrival.prepare(room.foes[0]);
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
   const images=[prepareCompanySprites()];
   if(battle.lord)images.push(prepareLordArt(battle));
@@ -603,8 +650,7 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
     return false;
   }
   dismiss();landing.hidden=true;field.hidden=false;document.body.classList.add('in-field');
-  pendingFoes=debug||run.phase!=='battle'?[]:battle.enemies.filter(e=>!sightings.has(e.kind));
-  recordArrivals();
+  pendingFoes=run.phase!=='battle'?[]:battle.enemies.filter(e=>debug?preview&&e.major:!sightings.has(e.kind));
   if(room.guardian&&!battle.lord)el('boss-face').src=roleArt('guardian-'+room.tower);
   el('region').textContent=(debug?'戦闘テスト':(run.reprise?'ハード・':'')+towerById[room.tower].name)+'　／　'+two(run.position+1)+' / 30';
   el('room-name').textContent=room.name;el('skill-name').textContent=role.skill;
@@ -628,6 +674,7 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   audio.beginFloor(sceneCue(),room);prepareAudio();
   canvas.focus({preventScroll:true});
   if(pauseOnEntry){openPause();return false;}
+  recordArrivals();
   if(battle.lord){
     if(battle.lord.form===2)onEvent({type:'lord',form:2,cue:'awaken'});
     return true;
@@ -778,7 +825,12 @@ function onEvent(e){
     else if(e.type==='fallen'&&!debug&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
     // Load the next room after the final frame and its events have finished.
-    if(debug&&e.type==='clear'&&debugStep+1<debug.trialRooms(debugSettings).length)return;
+    const nextTrial=debug&&e.type==='clear'&&debugStep+1<debug.trialRooms(debugSettings).length;
+    if(debug&&debugSettings.cut&&debug.observerLast(battle)){
+      screenTest('last',()=>nextTrial?moveTrial(debugStep+1):showResult());
+      return;
+    }
+    if(nextTrial)return;
     showResult();return;
   }
   if(e.type==='goldwing')return;
@@ -836,7 +888,10 @@ function input(){
 function frame(time){
   if(screen==='ended'){frameStopped=true;return;}
   if(film)advanceFilm(Math.min(.1,Math.max(0,time-previous)/1000));
-  if(active()){
+  if(arrival.open){
+    arrival.advance(Math.min(.1,Math.max(0,time-previous)/1000));
+    debt=0;
+  }else if(active()){
     debt+=Math.min(100,Math.max(0,time-previous));
     while(debt>=1000/HZ&&active()){
       debt-=1000/HZ;battle.tick(input());
@@ -859,6 +914,14 @@ panel.addEventListener('click',event=>{
   const target=event.target.closest('button');if(!target)return;
   if(target.closest('.levels'))return;
   audio.wake();const {role,item,action}=target.dataset;
+  if(debug&&screen==='debug'&&target.dataset.intro){
+    const kind=target.dataset.intro;
+    arrival.play(kind,{lines:debug.dialogue(kind,Number(target.hasAttribute('data-echo')))});return;
+  }
+  if(debug&&screen==='debug'&&target.dataset.scene){screenTest(target.dataset.scene);return;}
+  if(screen==='specimen'&&action==='replay-intro'&&sightings.has(selectedFoe)){
+    arrival.play(selectedFoe);return;
+  }
   if(screen==='resume'&&action==='resume'){run=readExpedition({version:1,run:saved});enter();return;}
   if(screen==='exit'&&action==='quit'){quit();return;}
   if(screen==='guide'&&target.dataset.foe){inspectFoe(target.dataset.foe);return;}
@@ -979,7 +1042,7 @@ function guardRelicChoice(e){
 panel.addEventListener('keydown',guardRelicChoice);
 panel.addEventListener('keyup',guardRelicChoice);
 window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert)return;
+  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert||arrival.open)return;
   if((e.code==='KeyP'||e.code==='Escape')&&(screen==='pause'||active())){
     e.preventDefault();
     if(!e.repeat){
@@ -1021,6 +1084,7 @@ window.addEventListener('keydown',e=>{
   }
   if(!gameKeys.has(e.code)||e.target.closest?.('button,a'))return;
   e.preventDefault();
+  if(e.repeat&&!keys.has(e.code))return;
   if(!e.repeat&&!keys.has(e.code)){
     if(e.code==='KeyJ'||e.code==='KeyZ')attackEdge=true;
     if(e.code==='Space'||e.code==='KeyK')dashEdge=true;
@@ -1030,7 +1094,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 function leavePage(){
-  cover.pause();
+  cover.pause();arrival.finish();
   if(active()){openPause();return;}
   if(shell.inert)pauseOnEntry=true;
   resetInput();
@@ -1044,7 +1108,7 @@ window.addEventListener('blur',()=>{
     keys.clear();mouseId=null;mousePoint=null;
     return;
   }
-  if(document.hidden||active()||shell.inert)leavePage();
+  if(document.hidden||active()||shell.inert||arrival.open)leavePage();
 });
 window.addEventListener('pagehide',leavePage);
 function returnToPage(){
@@ -1090,4 +1154,10 @@ for(const kind of ['attack','dash','skill']){
     if(pointers.delete(e.pointerId)&&!pointers.size)b.classList.remove('held');
   };
 }
-paint();home();requestAnimationFrame(frame);
+paint();home();
+if(debug){
+  const params=new URLSearchParams(location.search),preview=introductions[Number(params.get('intro'))-1];
+  if(preview)arrival.play(preview.kind,{lines:debug.dialogue(preview.kind,Number(params.get('echo')),debugSettings.defeated)});
+  else if(params.has('scene'))screenTest(params.get('scene'));
+}
+requestAnimationFrame(frame);

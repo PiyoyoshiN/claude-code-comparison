@@ -86,8 +86,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       await snap('home-'+(saved?'retry':'first')+'-'+width+'x'+height);
     }
   };
-  const setSave=async(run,beforeStart)=>{
-    await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run}))+')');
+  const setSave=async(run,beforeStart,seen)=>{
+    await evaluate('localStorage.setItem('+JSON.stringify(key)+','+JSON.stringify(JSON.stringify({version:1,run,seen}))+')');
     await rpc('Page.reload');await until(isReady);
     if(beforeStart)await beforeStart();
     await depart();
@@ -449,20 +449,47 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');assert.equal(await stored(),undefined);
   const firstKeeper=expedition(405,'blade',0,4);
+  const introOpen=()=>evaluate("document.querySelector('#arrival').open");
   await setSave(firstKeeper);
   assert.ok(await evaluate("document.getElementById('living-cover').paused"));
   assert.ok(!(await record()).seen?.includes('boss'));
+  assert.equal(await introOpen(),false);
   await advance(60);
   assert.ok((await record()).seen.includes('boss'));
   assert.deepEqual(await stored(),firstKeeper);
+  assert.ok(await introOpen());
+  assert.equal(await value('arrival-name'),'零時の番鐘');
+  assert.equal(await value('arrival-line'),'');
+  const bossVisible=()=>evaluate("getComputedStyle(document.querySelector('#boss')).visibility==='visible'");
+  assert.equal(await bossVisible(),false);
+  await evaluate("window.frozenArena=document.querySelector('#arena').toDataURL()");
+  await advance(28);
+  assert.ok(await evaluate("frozenArena===document.querySelector('#arena').toDataURL()"));
+  await sendKey('keyDown','Space');await sendKey('keyUp','Space');
+  assert.equal(await introOpen(),false);
+  assert.ok(await bossVisible());
   await click('pause');await action('guide');await tap('[data-foe=boss]');
   assert.ok(await evaluate("!!document.querySelector('.keeper-memo.sealed svg')&&!document.querySelector('.keeper-memo p')"));
   assert.match(await value('panel'),/撃破で解放/);
+  const beforeReplay=await record();
+  await action('replay-intro');assert.ok(await introOpen());
+  await advance(140);assert.equal(await introOpen(),false);
+  assert.deepEqual(await record(),beforeReplay);
+  assert.ok(await evaluate("!!document.querySelector('#company-dialog[open] .keeper-memo.sealed')"));
   await action('back');await action('close');assert.equal(await value('dialog-heading'),'一時停止');
   await action('home');await rpc('Page.reload');await until(isReady);
   await click('books');await click('bestiary');
   assert.ok(await evaluate("!!document.querySelector('[data-foe=boss]:enabled')&&!!document.querySelector('[data-foe=axle]:disabled')"));
   await action('back');await action('home');
+  await depart();await advance(60);
+  assert.equal(await introOpen(),false,'Previously seen guardians never block a rematch');
+  await setSave(expedition(1212,'blade',4,29));
+  assert.ok(await introOpen());
+  assert.equal(await value('arrival-name'),'残刻の主');
+  await advance(28);await snap('intro-05');
+  await evaluate("window.dispatchEvent(new Event('blur'))");
+  assert.equal(await introOpen(),false);
+  assert.equal(await value('dialog-heading'),'一時停止');
   await setSave(withCompanions('archer'),async()=>{
     const before=await record();
     await sendKey('keyDown','Enter');await sendKey('keyDown','Enter',true);await sendKey('keyUp','Enter');
@@ -982,13 +1009,21 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(position===17)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await setSave({...expedition(412),position});
     await until('(()=>{advance(1);return window.paintedRoom==='+JSON.stringify(image+'.jpg')+'})()');
-    await advance(50);await snap('room-'+image);
+    await advance(50);
+    const keeper=[4,10,16,22].indexOf(position);
+    assert.equal(await introOpen(),keeper!==-1,image);
+    if(keeper!==-1){
+      assert.equal(await value('arrival-name'),['零時の番鐘','大歯車の番人','天球儀の観測者','満ち潮の巫女'][keeper]);
+      await advance(24);await snap('intro-'+image);await pressAt('#arrival button',position===22);
+      assert.equal(await introOpen(),false);
+    }
+    await snap('room-'+image);
   }
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
   const guardian=expedition(4447,'ward');guardian.position=4;guardian.relics={reach:2,hasteR:1,heart:1};guardian.hp=lifeStats(guardian).hp;
   guardian.company=[{role:'ward',relics:{heart:1}},{role:'chime',relics:{reach:1,edge:1}},{role:'blade',relics:{edge:2,hasteR:1}}]
     .map(build=>recordLife({...guardian,...build}));
-  await setSave(guardian);
+  await setSave(guardian,undefined,['boss']);
   await watchSprites();
   assert.equal(await evaluate("document.querySelector('.field-tools [data-audible],#sound,.field-tools #settings')===null"),true);
   await click('pause');await action('sounds');await action('help');await action('back');
@@ -1282,6 +1317,25 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await waitForGame('?debug=1');
   await until("document.querySelector('#debug-form select')?.options.length===30");
   assert.ok(await evaluate("location.pathname.endsWith('/index.html')&&location.search==='?debug=1'"));
+  for(const kind of ['boss','axle','observer','priestess','lord']){
+    await tap('[data-intro='+kind+']');await advance(30);
+    assert.ok(await introOpen());
+    assert.equal(await evaluate("document.querySelector('#arrival').dataset.kind"),kind);
+    assert.match(await value('arrival-line'),/^「.+」$/);
+    if(kind==='observer')assert.equal(await value('arrival-line'),'「星ハドコニアルノ」');
+    await advance(340);assert.equal(await introOpen(),false);
+  }
+  await tap('[data-echo]');await advance(35);assert.match(await value('arrival-line'),/増えてんじゃ/);
+  await tap('#arrival button');
+  for(const scene of ['last','ending']){
+    await tap('[data-scene='+scene+']');await advance(40);
+    assert.equal(await value('dialog-heading'),'演出テスト');
+    await snap('trial-'+scene);
+    if(scene==='last')await advance(135);
+    else await action('end-film');
+    assert.ok(await evaluate("!!document.querySelector('#debug-form')"));
+  }
+  assert.deepEqual(await record(),snapshot);
   await watchEffects();
   if(!interfaceOnly){
     const stats=await evaluate(`(async()=>{
@@ -1294,7 +1348,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
         return [name,buffer.duration,buffer.getChannelData(0).some(v=>Math.abs(v)>.02)];
       }));
     })()`);
-    assert.equal(new Set(stats.map(([name])=>name)).size,65);
+    assert.equal(new Set(stats.map(([name])=>name)).size,66);
+    assert.ok(stats.some(([name,seconds])=>name==='arrival'&&Math.abs(seconds-2.4)<.1));
     assert.ok(stats.every(([,seconds,audible])=>seconds>.16&&seconds<10&&audible));
     await click('debug-listen');await until("playedEffects.includes('hit')");
   }
