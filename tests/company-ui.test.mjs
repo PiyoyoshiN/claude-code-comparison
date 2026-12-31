@@ -17,13 +17,23 @@ test('health keeps a slot for every heart, including fractional health and empty
   assert.deepEqual(values(3,2),[100,100]);
 });
 
-test('the party journal shows only obtainable relics and possible family bonuses',()=>{
+test('the party journal orders relics by rarity without retired family bonuses',()=>{
   const list=gearList({heart:1,edge:2,hasteR:1,reach:1},gear,false,true);
   assert.equal(list.match(/class="gear-entry"/g).length,gearIds.length);
   assert.equal(list.match(/装備中/g).length,4);
   assert.deepEqual([...list.matchAll(/data-book-tier="([^"]+)"/g)].map(x=>x[1]),['N','R','SR','SSR','UR','UR+']);
   assert.doesNotMatch(list,/<h3>刃|<h3>鐘/);
   assert.doesNotMatch(list,/揃い|3種で発動/);
+});
+
+test('the book reports the equipped copies of each rarity and the party profile keeps the combined effect',()=>{
+  const run=expedition(20,'blade',5);
+  run.relics={hasteR:2,hasteSR:1};
+  const page=gearList(run.relics);
+  assert.match(page,/装備中 ＋30%　2枚/);
+  assert.match(page,/装備中 ＋30%　1枚/);
+  assert.doesNotMatch(page,/装備中 ＋60%|3枚/);
+  assert.match(profile(run,0),/攻撃速度＋60%/);
 });
 
 test('the home ability book opens the same filtered catalogue as the journal for both save formats',()=>{
@@ -170,12 +180,14 @@ test('legacy encounters only infer known progress, preserve rare sightings and r
   assert.equal(knownFoes(expedition(12,'blade',5),['bird']).size,19);
 });
 
-test('UR+ identities and effects stay hidden until the normal clear in either book',()=>{
-  for(const standalone of [false,true]){
-    const locked=gearList({},gear,standalone,false),open=gearList({},gear,standalone,true);
-    assert.equal((locked.match(/class="gear-entry locked-relic"/g)||[]).length,2);
-    assert.doesNotMatch(locked,/無慈悲の刃|満ちる月|data-filter="UR[+]"/);
+test('hard relics have no placeholder before the clear and open in their own filter afterwards',()=>{
+  for(const book of [gear,legacyGear])for(const standalone of [false,true]){
+    const locked=gearList({},book,standalone,false),open=gearList({bounty:1},book,standalone,true);
+    assert.doesNotMatch(locked,/UR[+＋]|無慈悲の刃|満ちる月|ruthless|bounty|locked-relic/);
+    assert.equal((locked.match(/class="gear-entry"/g)||[]).length,Object.keys(book).length-2);
+    assert.match(open,/data-filter="UR[+]"/);
+    assert.match(open,/data-book-tier="UR[+]" hidden/);
     assert.match(open,/無慈悲の刃/);assert.match(open,/満ちる月/);
-    assert.doesNotMatch(open,/locked-relic/);
+    assert.match(open,/data-tier="UR[+]" data-equipped="true" hidden/);
   }
 });

@@ -17,7 +17,7 @@ const training=member=>'回避 '+(dodgeLevel(member)===5?'MAX':'Lv.'+dodgeLevel(
 export function buildCard(build,caption){
   const role=ROLES[build.role],gear=catalog(build);
   const items=groupItems(ranked(Object.keys(build.relics),gear),gear).map(ids=>ids[0]);
-  const icons=items.slice(0,4).map(id=>relicIcon(gear[id].icon)).join('');
+  const icons=items.slice(0,4).map(id=>relicIcon(gear[id].icon,gear[id].tier)).join('');
   return '<div class="roster-row keeper" style="--ink:'+role.color+'">'+face(build.role)+
     '<div><strong>'+caption+'　'+role.name+' <b>Lv.'+lifeLevel(build)+'</b></strong>'+
     '<small>'+baseStats(build.stats||lifeStats(build))+'</small></div>'+
@@ -26,7 +26,7 @@ export function buildCard(build,caption){
 
 function itemLine(id,gear,rank=1){
   const item=gear[id];
-  return relicIcon(item.icon)+'<span class="item-info">'+badge(item.tier)+'<strong>'+label(id,gear)+'</strong>'+
+  return relicIcon(item.icon,item.tier)+'<span class="item-info">'+badge(item.tier)+'<strong>'+label(id,gear)+'</strong>'+
     (rank>1?'<b> ×'+rank+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'')+'</span>';
 }
 export function carryChoices(offer){
@@ -72,7 +72,7 @@ export function profile(run,index){
     (bonuses.length?'<div class="member-bonus">'+bonuses.join('<br>')+'</div>':'')+
     (groups.map(ids=>{
       const id=ids[0],item=gear[id],key=item.series;
-      const line=!key||stack(owned,key).count===1?itemLine(id,gear,owned[id]):relicIcon(item.icon)+
+      const line=!key||stack(owned,key).count===1?itemLine(id,gear,owned[id]):relicIcon(item.icon,item.tier)+
         '<span class="item-info"><strong>'+series[key].title+amount(key,stack(owned,key).total)+'</strong>'+
         '<small>'+ids.map(k=>badge(gear[k].tier)+'×'+owned[k]).join('　')+'</small></span>';
       return '<div class="member-item" data-tier="'+item.tier+'">'+line+'</div>';

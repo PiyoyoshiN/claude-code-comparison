@@ -2,7 +2,7 @@ import {newRun} from '../engine.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {gearIds,regularIds,starIds,originalIds,companySets,drawGear,catalog,legacyGear,
   legacyRegular,legacyIds,groupOf,groupItems,stack,upgrade,equip} from './gear.mjs';
-import {statsFor,setsFor} from '../content/relics.mjs';
+import {statsFor} from '../content/relics.mjs';
 import {clamp,random,shuffled,HZ} from '../content/math.mjs';
 import {ROLES,GUARDIAN_JOBS,availableRoles} from './roles.mjs';
 import {contactReach} from './attacks.mjs';
@@ -175,8 +175,11 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false,
   equipLife(run,role);locate(run);
   return run;
 }
+// Keep setRules for older clients. The first no-set migration could leave
+// bonuses on legacy items or round a cooldown twice.
+const snapshotRules={setRules:0,statsVersion:2};
 export function recordLife(run,stats=lifeStats(run)) {
-  const member={setRules:0,gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
+  const member={...snapshotRules,gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
     relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
   if(run.lifeStart!==undefined)member.lifeStart=run.lifeStart;
   if(run.gearVersion===2&&run.relics.drain)member.drainCount=0;
@@ -327,32 +330,26 @@ function readCompanion(raw,gearVersion) {
   if(!build)return null;
   if(entrances.includes(raw.lifeStart)&&raw.lifeStart<=raw.origin)build.lifeStart=raw.lifeStart;
   const stats=lifeStats(build);
-  // Old snapshots may contain the retired family bonus. Rebuild those once.
   if(gearVersion===2&&build.relics.drain)build.drainCount=whole(raw.drainCount,9);
-  const counts=gearVersion===1?setsFor(build.relics):Object.fromEntries(
-    Object.entries(companySets(build.relics,catalog(build))).map(([key,n])=>[key,n>=3]));
   // Retired gear can leave stale range, cooldown or set bonuses in old snapshots.
   if(Object.keys(raw.relics||{}).some(id=>!Object.hasOwn(catalog(build),id)||
     (gearVersion===2&&raw.relics[id]!==build.relics[id]))||
-    (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,setRules:0,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
+    (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,...snapshotRules,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
+  // Both catalogues counted distinct company effects. Recover just the two
+  // affected stats from equipment, since a rounded dash delay cannot be inverted.
+  const current=raw.setRules===0&&raw.statsVersion===snapshotRules.statsVersion;
+  const retired=current?null:companySets(build.relics,catalog(build));
   // Keep the actual numbers from that life, including across balance updates.
   for(const [key,fallback] of Object.entries(stats)){
     // Older shields and hammers stored projectile range. Rebase only that stat.
     if(key==='reach'&&contactReach(build.role))continue;
+    if(key==='power'&&retired?.blade>=3)continue;
+    if(key==='dashCd'&&retired?.gear>=3)continue;
     const saved=raw.stats?.[key];
     if(typeof fallback==='boolean'&&typeof saved==='boolean')stats[key]=saved;
     if(typeof fallback==='number'&&Number.isFinite(saved)&&saved>=0&&saved<=2000&&(fallback===0||saved>0))stats[key]=saved;
   }
-  // Remove only the retired bonus from saved numbers, preserving the rest of
-  // the historical build and avoiding a second subtraction on the next load.
-  if(raw.setRules!==0){
-    const factor=1+.12*(build.skips||0),saved=raw.stats||{};
-    if(counts.blade&&Number.isFinite(saved.power))stats.power=Math.max(0,stats.power-factor);
-    if(counts.bell&&Number.isFinite(saved.hp))stats.hp=Math.max(1,stats.hp-factor*(build.relics.blood?.5:1));
-    if(counts.echo&&Number.isFinite(saved.echoPower))stats.echoPower=Math.max(0,stats.echoPower-1);
-    if(counts.gear&&Number.isFinite(saved.dashCd))stats.dashCd=Math.max(1,Math.round(stats.dashCd/.85));
-  }
-  return {...build,setRules:0,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
+  return {...build,...snapshotRules,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
 }
 export function readExpedition(raw) {
   const r=raw?.run;

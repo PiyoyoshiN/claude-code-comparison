@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {angleTo,dist,HZ} from '../content/math.mjs';
+import {availableRoles} from '../company/roles.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {expedition,recordLife,inheritanceFor,chooseRestart,advanceRoom,loot,starLoot,readExpedition,settleRoom,succeedLife} from '../company/campaign.mjs';
 import {inDanger,suspended} from '../company/lord.mjs';
@@ -15,7 +16,7 @@ function command(b){
     const turn=e.erasureUsed&&!b.run.reprise?-.68:.68;
     goal=gap>60?e:{x:e.x+45*Math.cos(a+turn),y:e.y+45*Math.sin(a+turn)};
   }
-  if(b.run.reprise&&b.guardian?.kind==='priestess'){
+  if(b.guardian?.kind==='priestess'){
     const wave=b.guardian.technique?.rows?.some(row=>row.y+18>=p.y&&row.y<p.y&&!row.hit.has(p));
     if(wave||b.guardian.clockTell===3)return {x:p.x<224?1:-1,attack:true,skill:true,dash:true};
   }
@@ -64,7 +65,10 @@ export function rehearseCompany({reprise=false}={}){
     run=readExpedition(JSON.parse(JSON.stringify({version:1,run})));
     if(run.phase==='inherit'){
       const index=run.company.length-1;
-      const role=roles[reprise?index%roles.length:Math.min(index,roles.length-1)];
+      // A fall before the tide guardian is defeated cannot unlock the lancer.
+      const unlocked=availableRoles(run.mastery);
+      const role=reprise?roles[index%roles.length]:
+        roles.find(id=>unlocked.includes(id)&&!run.company.some(g=>g.role===id))||'blade';
       const offer=reprise&&inheritanceFor(run,role);
       if(reprise&&lord)assert.ok(chooseRestart(run,11));
       assert.ok(succeedLife(run,role,offer?offer.items.slice(0,offer.limit):[]));

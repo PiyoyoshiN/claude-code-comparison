@@ -126,8 +126,8 @@
 .roster-row small{margin:3px 0}.roster-row em{font:500 12px var(--text);color:#e5c895}
 #panel .roster-row+ .panel-copy{margin-top:14px}
 [data-tier="N"]{--tier:#c5d5dc}
-[data-tier="R"]{--tier:#88d7ff}
-[data-tier="SR"]{--tier:#d6b3ff}
+[data-tier="R"],[data-aura="R"]{--tier:#88d7ff}
+[data-tier="SR"],[data-aura="SR"]{--tier:#d6b3ff}
 [data-tier="SSR"]{--tier:#ffd482}
 [data-tier="UR"]{--tier:#ffab94}
 [data-tier="UR+"]{--tier:#ff98ce}
@@ -137,12 +137,16 @@
 #panel .relic-choices .choice-btn:is(:hover,:focus-visible){border-color:var(--tier);background-color:#19333c}
 .reward-art{display:grid;place-items:center;padding:5px 0 12px}
 .relic-choices .relic-sprite{--size:64px;filter:drop-shadow(0 5px 7px #040a0bba)}
+/* Follow the transparent outline of the relic, including in mixed-rank packs. */
+.relic-sprite[data-aura]{
+  filter:drop-shadow(0 0 1px var(--tier))
+    drop-shadow(0 0 calc(var(--size,40px) * .09) color-mix(in srgb,var(--tier) 84%,transparent));
+}
 .reward-body{display:flex;flex:1;flex-direction:column;gap:8px}
 .reward-meta{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
 .reward-meta em{font:600 12px var(--text);color:#a4e4d5}
 .relic-choices strong{font-size:18px;line-height:1.5;color:var(--tier)}
 .relic-choices strong.plain{font:600 16px/1.55 var(--text);color:var(--paper)}
-.relic-choices .set-info{margin-top:auto;padding:10px 0 0;color:#ade3d8;border-top:1px solid #34474a;font-size:12px}
 /* A pack remains one button. Every relic gets one equal row, including on touch screens. */
 #panel .relic-choices .choice-btn.reward-pack{
   display:flex;flex-direction:column;align-items:stretch;padding:5px;gap:0;
@@ -542,8 +546,3 @@
   .trial-tools>div{flex:1;max-width:210px}
   #debug-tools .trial-tools button{flex:1;padding:4px 3px}
 }
-
-.locked-relic-art{display:grid;place-items:center;width:34px;height:34px;background:#18292e;color:#789092;border:1px solid #34464b;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
-.locked-relic{color:#8ca2a3}
-.locked-relic-art{background:transparent;border:0;clip-path:none}
-.locked-relic-art .relic-sprite{filter:brightness(0) drop-shadow(0 0 2px #789092);opacity:.8}

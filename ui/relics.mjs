@@ -26,11 +26,12 @@ chorus alone mirror archive
 // They use their original cells in the 8 × 4 PixelLab sheet.
 const retired={tempo:1,spine:9,ribbon:10,arc:11,heel:12,crystal:30};
 
-export function relicIcon(id){
+export function relicIcon(id,tier){
   const slot=relicArt.indexOf(id);
   const modern=slot!==-1,cols=modern?4:8;
   if(!modern&&!Object.hasOwn(retired,id))throw Error('Missing relic art for '+id);
   const index=modern?slot:retired[id];
-  return '<i aria-hidden="true" class="relic-sprite"'+(modern?' data-relic="'+id+'"':'')+
+  const aura=tier==='R'||tier==='SR'?' data-aura="'+tier+'"':'';
+  return '<i aria-hidden="true" class="relic-sprite"'+aura+(modern?' data-relic="'+id+'"':'')+
     ' style="--col:'+index%cols+';--row:'+Math.floor(index/cols)+'"></i>';
 }

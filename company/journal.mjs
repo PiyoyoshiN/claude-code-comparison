@@ -2,7 +2,7 @@ import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,availableRoles} from './roles.mjs';
 import {fieldCompany,retryPosition} from './campaign.mjs';
-import {gear,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
+import {gear,label,weights,starIds,amount,series,upgrade} from './gear.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
 
@@ -35,7 +35,7 @@ export function bonusLabel(owned,id,book=gear){
 }
 function rewardItem(owned,id,book,guaranteed){
   const {tier,name,desc,icon}=book[id];
-  return '<span class="reward-art">'+relicIcon(icon)+'</span><span class="reward-body">'+
+  return '<span class="reward-art">'+relicIcon(icon,tier)+'</span><span class="reward-body">'+
     '<span class="reward-meta">'+badge(tier)+'<em>'+progressFor(owned,id,book)+'</em></span>'+
     '<strong class="'+(name?'named':'plain')+'">'+label(id,book)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
@@ -55,43 +55,33 @@ export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
     (fallback?cell(fallback,true):'')+'</span></button>';
 }
 
-function entry(ids,owned,book){
-  const id=ids[0],item=book[id],key=item.series,star=starIds.includes(id);
-  const count=key?stack(owned,key).count:owned[id];
-  const present=ids.some(k=>!!owned[k]);
-  const ranks=ids.map(k=>book[k].tier).join(' ');
+function entry(id,owned,book){
+  const item=book[id],key=item.series,star=starIds.includes(id),count=owned[id];
   let info;
   if(key){
-    const equipped=present?'<b>装備中 '+amount(key,stack(owned,key).total)+'　'+count+'枚</b>':'';
-    info='<strong>'+series[key].title+'</strong>'+equipped+'<div class="gear-ranks">'+ids.map(k=>
-      '<span data-rank="'+book[k].tier+'" data-owned="'+!!owned[k]+'">'+badge(book[k].tier)+
-      amount(key,book[k].value)+(owned[k]?' ×'+owned[k]:'')+'</span>').join('')+'</div>';
+    // One row per rarity. The party profile shows the total across ranks.
+    const equipped=count?'<b>装備中 '+amount(key,item.value*count)+'　'+count+'枚</b>':'';
+    info='<strong>'+series[key].title+'</strong>'+equipped+'<div class="gear-ranks">'+
+      '<span data-owned="'+!!count+'">'+badge(item.tier)+amount(key,item.value)+(count?' ×'+count:'')+'</span></div>';
   }else{
     info=badge(item.tier)+'<strong>'+label(id,book)+'</strong>'+(star?'<b>星降り</b>':item.tier==='UR+'?'<b>ハード限定</b>':'')+
       (count?'<b>装備中 Lv.'+count+'</b>':'')+(item.name?'<small>'+item.desc+'</small>':'');
   }
-  return '<div class="gear-entry" data-star="'+star+'" data-tier="'+ranks+'" data-equipped="'+present+'">'+
-    relicIcon(item.icon)+'<div>'+info+'</div></div>';
+  return '<div class="gear-entry" data-star="'+star+'" data-tier="'+item.tier+'" data-equipped="'+!!count+'"'+(item.tier==='UR+'?' hidden':'')+'>'+
+    relicIcon(item.icon,item.tier)+'<div>'+info+'</div></div>';
 }
-// The book is ordered by rarity, not the old material families. Keep the
-// underlying family/set rules intact for existing builds and saves.
+// "All" runs from N to UR. After the clear, hard exclusives have their own
+// filter and can also appear among the keeper's equipped relics.
 export function gearList(owned={},book=gear,standalone=false,cleared=false){
-  const tiers=Object.keys(weights);
-  const visible=Object.keys(book).filter(id=>cleared||book[id].tier!=='UR+');
+  const tiers=Object.keys(weights).filter(t=>cleared||t!=='UR+');
+  const ids=Object.keys(book);
   const groups=tiers.map(tier=>{
-    if(tier==='UR+'&&!cleared){
-      return '<section data-book-tier="UR+"><h3>UR＋</h3>'+
-        Object.values(book).filter(x=>x.tier==='UR+').map(item=>
-        '<div class="gear-entry locked-relic" data-tier="UR+" data-star="false" data-equipped="false">'+
-        '<span class="locked-relic-art" aria-hidden="true">'+relicIcon(item.icon)+'</span><div><strong>？？？</strong><small>ノーマルクリア後に解放</small></div></div>').join('')+'</section>';
-    }
-    const ids=visible.filter(id=>book[id].tier===tier);
-    const items=groupItems(ids,book);
+    const items=ids.filter(id=>book[id].tier===tier);
     if(!items.length)return '';
-    return '<section data-book-tier="'+tier+'"><h3>'+tier+'</h3>'+
-      items.map(group=>entry(group,owned,book)).join('')+'</section>';
+    return '<section data-book-tier="'+tier+'"'+(tier==='UR+'?' hidden':'')+'><h3>'+tier+'</h3>'+
+      items.map(id=>entry(id,owned,book)).join('')+'</section>';
   }).join('');
-  const filters=['全て',...tiers.filter(t=>cleared||t!=='UR+'),'星降り','所持'];
+  const filters=['全て',...tiers,'星降り','所持'];
   const content='<div class="gear-filters">'+filters.map((key,i)=>
       '<button data-filter="'+key+'" aria-pressed="'+!i+'">'+key+'</button>').join('')+'</div>'+
     groups+'<p class="empty-gear" hidden>該当する遺物はありません。</p>';
@@ -104,10 +94,7 @@ export function filterGear(button){
   for(const option of list.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(option===button));
   for(const row of list.querySelectorAll('.gear-entry')){
     row.hidden=filter==='所持'?row.dataset.equipped!=='true':filter==='星降り'?row.dataset.star!=='true':
-      filter!=='全て'&&!row.dataset.tier.split(' ').includes(filter);
-    for(const card of row.querySelectorAll('[data-rank]')){
-      card.hidden=filter==='所持'?card.dataset.owned!=='true':filter!=='全て'&&card.dataset.rank!==filter;
-    }
+      filter==='全て'?row.dataset.tier==='UR+':row.dataset.tier!==filter;
   }
   for(const group of list.querySelectorAll('section'))group.hidden=!group.querySelector('.gear-entry:not([hidden])');
   list.querySelector('.empty-gear').hidden=!!list.querySelector('section:not([hidden])');

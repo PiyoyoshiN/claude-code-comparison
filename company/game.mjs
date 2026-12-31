@@ -398,7 +398,7 @@ function chooseFirst(){
   const unlocked=availableRoles(saved?.mastery||0);
   const allies=rosterRecord.filter(g=>unlocked.includes(g.role)).length;
   const option=saved?.mastery===GUARDIAN_JOBS.length?
-    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
+    '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍（番人04のみ'+HARD.priestessHp+'倍）。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
   show('start',heading('初めから','最初の職を選ぶ')+copy(allies?'残響'+allies+'人が同行。新しい鐘守は初期装備で出発します。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
     option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
@@ -671,17 +671,18 @@ function roster(){
     partyList(run)+actions(btn('back',backLabel,'gold-action')));
 }
 function help(){
+  const cleared=saved?.mastery===GUARDIAN_JOBS.length;
   show('help',heading('操作と継承','遊び方')+copy('5地域30室。敵を倒して遺物を選び、最後の部屋の番人を目指します。')+
     '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Z長押しで自動照準。左クリック長押しで狙い撃ち。</dd>'+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
     '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
-    copy('遺物は通常N〜UR、ハードはR〜UR＋。能力値を上げる遺物は何枚でも重ねられます。会心は通常の2倍。仲間全体に働く同じ遺物は、出撃した中で最も高いランクが有効です。')+
+    copy('遺物は通常N〜UR'+(cleared?'、ハードはR〜UR＋':'')+'。能力値を上げる遺物は何枚でも重ねられます。会心は通常の2倍。仲間全体に働く同じ遺物は、出撃した中で最も高いランクが有効です。')+
     copy('通常戦ではカメラが鐘守を追います。画面の端の赤い矢印は敵、青緑の矢印は救出できる魂灯の方向です。番人戦では視野が広がります。')+
     copy('倒れると装備と能力はその残響に残り、次の鐘守は同じ地域の入口に戻ります。第30室で倒れたときは、各地域の入口から再出発できます。各職で最高レベルの一人が出撃し、同レベルなら新しい世代が引き継ぎます。')+
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
-    copy('星降りの間では星の遺物も選べます。第24〜29室は星を含めて基本2個。金鈴鳥の撃破とハード限定の「満ちる月」で各＋1個。')+
+    copy('星降りの間では星の遺物も選べます。第24〜29室は星を含めて基本2個。金鈴鳥の撃破で＋1個。'+(cleared?'ハード限定の「満ちる月」でさらに＋1個。':''))+
     copy('残響は戦闘終了時に生き残った部屋が2室増えるごとに回避が上達します。隊員手帳で確認できます。')+
     copy('番人を倒すと次の命から新しい職を選べます。解放した職は次の遠征にも残ります。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));

@@ -54,17 +54,32 @@ test('each relic family has its own illustration across rewards, journal and tes
   for(const id of gearIds){
     const key=gear[id].series??id;
     assert.equal(gear[id].icon,key);
-    assert.ok(rewardCard({},id,[]).includes(relicIcon(key)));
+    const illustration=relicIcon(key,gear[id].tier);
+    assert.ok(rewardCard({},id,[]).includes(illustration));
+    assert.ok(journal.includes(illustration));
   }
   for(const [slot,key] of relicArt.entries()){
     const icon=relicIcon(key);
     assert.ok(icon.includes('--col:'+slot%4+';--row:'+Math.floor(slot/4)+'"'));
-    assert.ok(journal.includes(icon));
-    assert.equal(debug.split(icon).length,2);
+    const preview=relicIcon(key,series[key]?undefined:gear[key].tier);
+    assert.equal(debug.split(preview).length,2);
   }
   const previous=Object.values(legacyGear).map(item=>relicIcon(item.icon));
   assert.equal(new Set(previous).size,82);
   assert.equal(previous.filter(icon=>!icon.includes('data-relic=')).length,6);
+});
+
+test('every shared icon keeps N plain and lights each R or SR separately, including fallback rewards',()=>{
+  for(const [key,{ids}] of Object.entries(series)){
+    const pack=rewardCard({},ids[0],[ids[1]],ids[2]);
+    const icons=[...pack.matchAll(/<i aria-hidden="true" class="relic-sprite"[^>]+>/g)].map(m=>m[0]);
+    assert.equal(icons.length,3);
+    assert.ok(icons.every(icon=>icon.includes('data-relic="'+key+'"')));
+    assert.doesNotMatch(icons[0],/data-aura/);
+    assert.match(icons[1],/data-aura="R"/);
+    assert.match(icons[2],/data-aura="SR"/);
+  }
+  for(const tier of ['N','SSR','UR','UR+'])assert.equal(relicIcon('haste',tier),relicIcon('haste'));
 });
 
 test('mode and hourglass define the per-slot distribution; UR+ is hard only',()=>{

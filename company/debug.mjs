@@ -135,7 +135,7 @@ export function formMarkup(inBattle){
     '<details class="gear-list"><summary>ほかの遺物を調整</summary><div class="debug-gear">'+
       gearIds.filter(id=>!gear[id].series).map(id=>'<label>'+
         (gear[id].max===Infinity?countInput(id,label(id)):'<input type="checkbox" name="gear" value="'+id+'">')+
-        relicIcon(gear[id].icon)+'<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
+        relicIcon(gear[id].icon,gear[id].tier)+'<i class="rarity" data-tier="'+gear[id].tier+'">'+gear[id].tier+'</i><span>'+label(id)+
         (gear[id].name?'　'+gear[id].desc:'')+'</span></label>').join('')+'</div></details>'+
     '<div class="debug-switches"><label><input type="checkbox" name="secondForm">残刻の主を第二形態から開始</label>'+
     '<label><input type="checkbox" name="secondHalf">番人の体力を半分にして開始</label>'+

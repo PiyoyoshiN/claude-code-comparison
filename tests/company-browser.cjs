@@ -244,7 +244,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await until("audioStarts.some("+menuTrack+")",20000);
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-level]'),e=>e.valueAsNumber)"),[85,38]);
   await changeVolume('music',100);await changeVolume('effects',100);
-  await action('help');assert.match(await value('panel'),/青緑の矢印/);await action('back');
+  await action('help');assert.match(await value('panel'),/青緑の矢印/);
+  assert.doesNotMatch(await value('panel'),/UR[+＋]|満ちる月|無慈悲の刃/);await action('back');
   assert.equal(await value('dialog-heading'),'設定');await action('back');
 
   assert.ok(await evaluate("!document.querySelector('#route,.keeper-book,.home-pages,#landing [data-area]')"));
@@ -373,7 +374,17 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelector('.specimen-notes h3').textContent"),'刻を呑むもの');
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth===document.querySelector('#company-dialog').clientWidth"));
   await snap('field-guide-mobile');
-  await action('back');await action('back');await click('codex');
+  await action('back');await action('back');await click('abilities');
+  const visibleTiers=()=>evaluate("[...document.querySelectorAll('.gear-list section:not([hidden])')].map(el=>el.dataset.bookTier)");
+  assert.deepEqual(await visibleTiers(),['N','R','SR','SSR','UR']);
+  await tap('[data-filter="UR+"]');
+  assert.deepEqual(await visibleTiers(),['UR+']);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),2);
+  assert.match(await evaluate("document.querySelector('.gear-list').innerText"),/満ちる月/);
+  await tap('[data-filter=全て]');
+  assert.deepEqual(await visibleTiers(),['N','R','SR','SSR','UR']);
+  assert.doesNotMatch(await evaluate("document.querySelector('.gear-list').innerText"),/満ちる月|無慈悲の刃/);
+  await action('back');await click('codex');
   const portraitCrops=()=>evaluate(`(async()=>{
     const imgs=[...document.querySelectorAll('.codex-card img.portrait')];
     await Promise.all(imgs.map(img=>img.decode()));await document.fonts.ready;
@@ -722,7 +733,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await action('home');assert.ok((await value('worn-title')).includes(echoName));
   assert.deepEqual(await stored(),pendingLife);
   await click('books');await click('abilities');assert.equal(await value('dialog-heading'),'能力図鑑');
-  assert.equal(await evaluate("document.querySelectorAll('.gear-entry').length"),92);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-entry').length"),90);
+  assert.doesNotMatch(await evaluate("document.querySelector('.gear-list').outerHTML"),/UR[+＋]|満ちる月|無慈悲の刃/);
   await tap('[data-filter=星降り]');
   assert.equal(await evaluate("document.querySelectorAll('.gear-entry:not([hidden])').length"),8);
   await tap('[data-filter=所持]');
@@ -755,7 +767,12 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await click('journal');assert.ok((await value('panel')).includes('06　蒸気弁の踊場'));
   await action('home');
   await click('books');await click('abilities');
-  assert.equal(await evaluate("document.querySelectorAll('.gear-list .gear-entry').length"),92);
+  assert.equal(await evaluate("document.querySelectorAll('.gear-list .gear-entry').length"),90);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.gear-entry [data-relic=haste]')].map(icon=>{
+    const style=getComputedStyle(icon);
+    return [icon.dataset.aura||'N',style.filter];
+  }).map(([tier,filter])=>[tier,filter==='none'?'none':filter.match(/rgb[(][^)]+[)]/)?.[0]])`),
+    [['N','none'],['R','rgb(136, 215, 255)'],['SR','rgb(214, 179, 255)']]);
   assert.ok(await evaluate(`(async()=>{
     const icons=['survive','spring'].map(key=>getComputedStyle(document.querySelector('.gear-entry [data-relic="'+key+'"]')));
     const img=new Image();img.src='./assets/company/resolve-step.png';await img.decode();
@@ -838,7 +855,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   // before the second one hits and read values from the actual HUD.
   for(const hard of [false,true]){
     await setSave(expedition(35,'ward',5,22,hard));await advance(175);
-    assert.equal(await evaluate("Number(document.querySelector('#boss .meter').getAttribute('aria-valuemax'))"),hard?4800:480);
+    assert.equal(await evaluate("Number(document.querySelector('#boss .meter').getAttribute('aria-valuemax'))"),hard?24000:4000);
     assert.equal(await evaluate("Number(document.querySelector('#hp').getAttribute('aria-valuenow'))"),hard?1:5);
     await snap(hard?'hard-surf':'normal-surf');
   }
@@ -1220,7 +1237,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const normalParty=sharedCompanyFor(null,completed),fielded=normalParty.length;
   assert.ok(fielded>0);
   assert.ok((await value('panel')).includes('残響'+fielded+'人が同行'));
-  assert.match(await value('panel'),/敵の攻撃力3倍、HP10倍/);
+  assert.match(await value('panel'),/敵の攻撃力3倍、HP10倍（番人04のみ6倍）/);
   await click('reprise');await snap('company-reprise');
   assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"));
   await action('close');assert.deepEqual(await stored(),completed);

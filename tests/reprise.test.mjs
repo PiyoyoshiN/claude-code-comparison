@@ -71,7 +71,7 @@ test('reprise boosts enemies while preserving spawns and saved companion stats a
     plain.enemies.forEach((e,i)=>{
       const h=hard.enemies[i];
       assert.deepEqual([h.kind,h.x,h.y],[e.kind,e.x,e.y]);
-      assert.equal(h.hp,10*e.hp);
+      assert.equal(h.hp,e.kind==='priestess'?24000:10*e.hp);
       assert.equal(h.maxHp,h.hp);
       seen.add(h.kind);
       for(const [battle,foe] of [[plain,e],[hard,h]]){
