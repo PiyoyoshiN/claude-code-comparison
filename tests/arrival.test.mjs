@@ -8,8 +8,10 @@ import {roleArt} from '../company/roles.mjs';
 import {ROOMS} from '../content/rooms.mjs';
 import {firstArrival,introductions} from '../company/arrival.mjs';
 import {layers} from '../company/arrival-fx.mjs';
-import {dialogue,observerLast} from '../company/guardian-scenes.mjs';
-import {settingsFor,TrialRenderer} from '../company/debug.mjs';
+import {dialogue} from '../company/guardian-scenes.mjs';
+import {FieldRenderer} from '../company/camera.mjs';
+import {battleTitles} from '../company/honours.mjs';
+import {settingsFor} from '../company/debug.mjs';
 
 test('each guardian is introduced on materialization, not during the portal or a regular wave',()=>{
   const kinds=['boss','axle','observer','priestess','lord'];
@@ -32,7 +34,7 @@ test('each guardian is introduced on materialization, not during the portal or a
   }
 });
 
-test('a saved sighting or a past victory suppresses the cut, including in hard mode',()=>{
+test('a saved sighting or past victory suppresses the intro on reload, including in hard mode',()=>{
   for(const [n,g] of introductions.entries()){
     const position=ROOMS.find(r=>r.guardian&&r.tower===g.tower).index;
     const fresh=expedition(15,'blade',n,position);
@@ -43,7 +45,7 @@ test('a saved sighting or a past victory suppresses the cut, including in hard m
   }
 });
 
-test('portrait and ParticleFX data cover the full cast without a second-form spoiler',()=>{
+test('guardian HUD portraits, attack sheets and first-form art for the final guardian are available',()=>{
   for(const {tower} of introductions){
     const path=tower==='heart'?'lord-1':'guardian-'+tower;
     assert.ok(existsSync(new URL(roleArt(path))),path);
@@ -59,22 +61,24 @@ test('portrait and ParticleFX data cover the full cast without a second-form spo
   }
 });
 
-test('the optional arrival camera releases on skip and respects reduced motion',()=>{
+test('the field camera moves to the guardian, restores on skip and keeps the battle frozen',()=>{
   assert.equal(settingsFor('?debug=1&room=17&cut=1').cut,true);
   for(const query of ['?debug=1','?debug=1&room=1&cut=1','?debug=1&lord=2&cut=1']){
     assert.equal(settingsFor(query).cut,false);
   }
-  const renderer=Object.create(TrialRenderer.prototype);
+  const renderer=Object.create(FieldRenderer.prototype);
   const frames=[];
   Object.assign(renderer,{canvas:{width:896},draw(){},setView(v){frames.push(v);}});
   const battle={age:36,player:{x:150,y:210}},enemy={x:224,y:115};
   const frame=renderer.arrivalFocus(battle,enemy);
-  frame(0,3);frame(.6,3);
+  frame(0);frame(.5);
+  assert.equal(renderer.focus.x,187);
+  frame(1);frame(1);
   assert.equal(renderer.focus.x,enemy.x);
-  frame(3,3);
+  assert.equal(renderer.focus.y-10,enemy.y-16);
+  frame(0);
   assert.equal(renderer.focus,null);
-  renderer.reduced=true;frame(1,3);
-  assert.deepEqual(frames,[65,100]);
+  assert.deepEqual(frames,[82.5,65,100]);
   assert.deepEqual(battle,{age:36,player:{x:150,y:210}});
 });
 
@@ -89,7 +93,7 @@ test('the bell reacts to companions only until the first victory in the campaign
   assert.deepEqual(dialogue('lord'),[]);
 });
 
-test('the short film requires the Observer to fall last, even within one tick',()=>{
+test('the Observer kill order still awards the original title without a film',()=>{
   for(const index of [0,1,2]){
     const battle=new CompanyBattle(expedition(111,'blade',2,16));
     const [observer,...order]=battle.enemies;
@@ -97,9 +101,10 @@ test('the short film requires the Observer to fall last, even within one tick',(
     for(const enemy of order){
       enemy.mode='recover';
       battle.strike(enemy,enemy.hp,false,0);
-      assert.equal(observerLast(battle),false);
+      assert.ok(!battleTitles(battle).includes('memory'));
     }
     battle.tick();
-    assert.equal(observerLast(battle),index===2);
+    assert.equal(battle.phase,'clear');
+    assert.equal(battleTitles(battle).includes('memory'),index===2);
   }
 });

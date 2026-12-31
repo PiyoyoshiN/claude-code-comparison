@@ -1,18 +1,21 @@
 // Only the battle test offers this alternate ending and opening line for 05.
-import {FRAME} from '../content/math.mjs';
+import {FRAME,clamp} from '../content/math.mjs';
 import {createEpilogue,END_SECONDS} from './epilogue.mjs';
 import {drawCrewSprite} from './sprites.mjs';
 import {halo} from './arrival-art.mjs';
-import {dialogue as approved,fade,farewell} from './guardian-scenes.mjs';
+import {dialogue as approved} from './guardian-scenes.mjs';
 
 export function dialogue(kind,echoes,defeated){
   return kind==='lord'?['一秒だって　渡さない']:approved(kind,echoes,defeated);
 }
 export const screenings='<div class="debug-screenings">'+
   '<button type="button" data-intro="boss" data-echo>01 残響あり</button>'+
-  '<button type="button" data-scene="last">03 撃破</button>'+
   '<button type="button" data-scene="ending">終幕案</button></div>';
 
+function fade(a,b,t){
+  const u=clamp((t-a)/(b-a),0,1);
+  return u*u*(3-2*u);
+}
 function keeperEnding(canvas,portrait,role,allies){
   // The test party takes the foreground. Keep the terrace and the real sky.
   const y=portrait?270:220;
@@ -47,7 +50,6 @@ function keeperEnding(canvas,portrait,role,allies){
 }
 
 export function previewFilm(scene,role='blade',allies=[]){
-  if(scene==='last')return farewell;
   if(scene==='ending')return {label:'鐘守が仲間の光とともに星空を見上げる。',seconds:END_SECONDS,stillAt:7.1,
     create:(canvas,portrait)=>keeperEnding(canvas,portrait,role,allies)};
 }

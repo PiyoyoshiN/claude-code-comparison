@@ -1,21 +1,13 @@
-import {TAU,random,clamp} from '../content/math.mjs';
+import {TAU,random} from '../content/math.mjs';
 import {roleArt} from './roles.mjs';
 import {layers,seed} from './arrival-fx.mjs';
 
-// Positions in the existing guardian portraits, measured at the clock or eyes.
-// The final guardian uses the first-form art from the combat HUD.
-const portraits={
-  tower:[.51,.37],forge:[.53,.23],sky:[.48,.48],tide:[.505,.245],heart:[.52,.44]
-};
-function image(file){
-  const bitmap=new Image();
-  bitmap.src=new URL('../assets/company/'+file,import.meta.url);
-  return bitmap;
-}
-export function loadPortrait(tower){
-  const face=new Image();
-  face.src=roleArt(tower==='heart'?'lord-1':'guardian-'+tower);
-  return {face,impact:tower==='tower'?null:image('impact-'+tower+'.png')};
+// Only the final guardian uses a portrait, from the first-form combat HUD.
+export function loadPortrait(){
+  const face=new Image(),impact=new Image();
+  face.src=roleArt('lord-1');
+  impact.src=new URL('../assets/company/impact-heart.png',import.meta.url);
+  return {face,impact};
 }
 
 function sample(curve,t){
@@ -80,13 +72,6 @@ function dial(c,t,color){
   }
   c.restore();
 }
-function flare(c,ink,opacity){
-  c.save();c.globalAlpha*=opacity;
-  const glow=c.createRadialGradient(0,0,0,0,0,62);
-  glow.addColorStop(0,'#fffbef');glow.addColorStop(.15,ink+'cc');glow.addColorStop(1,ink+'00');
-  c.fillStyle=glow;c.fillRect(-62,-62,124,124);
-  c.scale(3,.11);c.fillRect(-62,-62,124,124);c.restore();
-}
 function burst(c,img,t,tile,x,y,span,alpha){
   if(!img?.naturalWidth||t<0||t>=1)return;
   const cols=img.naturalWidth/tile,i=Math.floor(t*cols*img.naturalHeight/tile);
@@ -94,7 +79,7 @@ function burst(c,img,t,tile,x,y,span,alpha){
   c.drawImage(img,i%cols*tile,Math.floor(i/cols)*tile,tile,tile,x-span/2,y-span/2,span,span);
   c.restore();
 }
-export function paintArrival(canvas,{face,impact},tower,accent,t){
+export function paintArrival(canvas,{face,impact},accent,t){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const scale=Math.min(2,devicePixelRatio||1,1440/w);
@@ -103,37 +88,19 @@ export function paintArrival(canvas,{face,impact},tower,accent,t){
   }
   const c=canvas.getContext('2d');
   c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
-  const [fx,fy]=portraits[tower],lord=tower==='heart';
-  const cx=w*.49,cy=h*(tower==='sky'?.49:.405);
-  // Keep the subject still. The rings, glints and afterimages each move on
-  // their own track around it. Avoid stretching the face on phone rotation.
+  const cx=w*.49,cy=h*.405;
   if(face.naturalWidth){
-    const s=lord?Math.min(w*.95,h*1.37)/face.naturalWidth:
-      Math.max(1.08*w/face.naturalWidth,1.08*h/face.naturalHeight);
+    const s=Math.min(w*.95,h*1.37)/face.naturalWidth;
     const iw=face.naturalWidth*s,ih=face.naturalHeight*s;
-    const y=lord?cy-ih*fy:clamp(cy-ih*fy,h-ih*.973,-ih*.027);
-    if(!lord)c.drawImage(face,cx-iw*fx,y,iw,ih);
-    c.translate(cx,y+ih*fy);
+    c.translate(cx,cy);
     const unit=Math.min(w*.85,h*1.32)/512;c.scale(unit,unit);
     c.globalCompositeOperation='lighter';dial(c,t,accent);
-    if(lord){
-      burst(c,impact,(t-.16)/.9,70,0,0,498,.76);
-      c.globalCompositeOperation='source-over';c.drawImage(face,-iw*fx/unit,-ih*fy/unit,iw/unit,ih/unit);
-    }
+    burst(c,impact,(t-.16)/.9,70,0,0,498,.76);
+    c.globalCompositeOperation='source-over';c.drawImage(face,-iw*.52/unit,-ih*.44/unit,iw/unit,ih/unit);
   }else{
     c.translate(cx,cy);c.scale(h/420,h/420);dial(c,t,accent);
   }
   c.globalCompositeOperation='lighter';
   halo(c,t,accent);
-  if(tower==='sky'){
-    burst(c,impact,(t-.12)/2.16,96,0,0,451,.86);
-    flare(c,accent,.12+.82*Math.exp(-(((t-.82)*4)**2)));
-  }else if(tower==='tide'){
-    burst(c,impact,(t-.18)/1.52,96,-119,118,290,.72);
-    burst(c,impact,(t-.37)/1.52,96,121,118,290,.72);
-  }else if(tower==='forge'){
-    burst(c,impact,(t-.21)/.73,96,-96,94,237,.93);
-    burst(c,impact,(t-.41)/.75,96,107,76,248,.86);
-  }else if(tower==='tower')flare(c,accent,.5*Math.exp(-(((t-.38)*6)**2)));
   c.globalCompositeOperation='source-over';
 }

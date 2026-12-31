@@ -6,6 +6,8 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const stored=async()=>(await record())?.run;
   const tap=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
   const pressAt=async(sel,touch=false)=>{
+    // Coarse pointers change the size of the arena, so measure after the switch.
+    if(touch)await rpc('Emulation.setTouchEmulationEnabled',{enabled:true});
     const point=await evaluate(`(()=>{
       const el=document.querySelector(${JSON.stringify(sel)});
       el.scrollIntoView({block:'center',behavior:'instant'});
@@ -13,7 +15,6 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`);
     if(touch){
-      await rpc('Emulation.setTouchEmulationEnabled',{enabled:true});
       try{
         await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
         await rpc('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -449,35 +450,46 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await snap('inheritance-codex-mobile');await rpc('Emulation.setDeviceMetricsOverride',desktop);
   await action('back');assert.equal(await value('dialog-heading'),'図鑑');await action('home');assert.equal(await stored(),undefined);
   const firstKeeper=expedition(405,'blade',0,4);
-  const introOpen=()=>evaluate("document.querySelector('#arrival').open");
+  const introOpen=()=>evaluate("!!document.querySelector('#arrival[open],#guardian-speech:not([hidden])')");
+  const speechReady="!!document.querySelector('#guardian-speech:not([hidden])')";
+  const arenaView=()=>evaluate("Math.round(200/document.querySelector('#arena').getContext('2d').getTransform().a)");
   await setSave(firstKeeper);
   assert.ok(await evaluate("document.getElementById('living-cover').paused"));
   assert.ok(!(await record()).seen?.includes('boss'));
   assert.equal(await introOpen(),false);
-  await advance(60);
+  await advance(47);
+  assert.ok(await introOpen());
+  assert.ok(await evaluate("!document.querySelector('dialog[open]')&&document.querySelector('#guardian-line').hidden"));
+  const moving=await arenaView();assert.ok(moving>65&&moving<100);
+  await advance(18);assert.equal(await arenaView(),65);
   assert.ok((await record()).seen.includes('boss'));
   assert.deepEqual(await stored(),firstKeeper);
   assert.ok(await introOpen());
-  assert.equal(await value('arrival-name'),'零時の番鐘');
-  assert.match(await value('arrival-line'),/なんだなんだ/);
-  assert.ok(await evaluate("document.querySelector('#arrival button').hidden"));
+  assert.equal(await value('boss-name'),'零時の番鐘');
+  assert.match(await value('guardian-line'),/なんだなんだ/);
+  assert.ok(await evaluate("document.querySelector('#guardian-speech button').hidden"));
   const bossVisible=()=>evaluate("getComputedStyle(document.querySelector('#boss')).visibility==='visible'");
-  assert.equal(await bossVisible(),false);
+  assert.ok(await bossVisible());
   await evaluate("window.frozenArena=document.querySelector('#arena').toDataURL()");
   await advance(28);
   assert.ok(await evaluate("frozenArena===document.querySelector('#arena').toDataURL()"));
   await sendKey('keyDown','Space');await sendKey('keyUp','Space');
-  await tap('#arrival');assert.ok(await introOpen());
-  await advance(77);assert.match(await value('arrival-line'),/挑みに/);
-  await advance(100);assert.match(await value('arrival-line'),/やっつけて/);
-  await advance(91);assert.equal(await introOpen(),false);
+  await tap('#guardian-speech');assert.ok(await introOpen());
+  await advance(90);assert.match(await value('guardian-line'),/挑みに/);
+  await advance(100);assert.match(await value('guardian-line'),/やっつけて/);
+  await evaluate("for(let i=0;i<200&&!document.querySelector('#guardian-line').hidden;i++)advance(1)");
+  assert.ok(await evaluate("document.querySelector('#guardian-line').hidden&&!document.querySelector('#guardian-speech').hidden"));
+  await advance(10);
+  const returning=await arenaView();assert.ok(returning>65&&returning<100);
+  await advance(18);assert.equal(await introOpen(),false);assert.equal(await arenaView(),100);
   assert.ok(await bossVisible());
   await click('pause');await action('guide');await tap('[data-foe=boss]');
   assert.ok(await evaluate("!!document.querySelector('.keeper-memo.sealed svg')&&!document.querySelector('.keeper-memo p')"));
   assert.match(await value('panel'),/撃破で解放/);
   const beforeReplay=await record();
-  await action('replay-intro');assert.ok(await introOpen());
-  assert.ok(await evaluate("!document.querySelector('#arrival button').hidden"));
+  await action('replay-intro');await until(speechReady);await advance(29);
+  assert.ok(await evaluate("!!document.querySelector('#field-replay #guardian-line:not([hidden])')&&!document.querySelector('#arrival').open"));
+  assert.ok(await evaluate("!document.querySelector('#guardian-speech button').hidden"));
   await sendKey('keyDown','Space');await sendKey('keyUp','Space');
   assert.equal(await introOpen(),false);
   assert.deepEqual(await record(),beforeReplay);
@@ -492,10 +504,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   for(const mastery of [0,1]){
     const retry=expedition(408,'blade',mastery,3);
     retry.company=[recordLife({...retry,role:'chime'})];retry.phase='reward';
-    await setSave(retry,undefined,['boss']);await chooseItem();await advance(50);
+    await setSave(retry,undefined,['boss']);await chooseItem();await advance(70);
     assert.ok(await introOpen());
-    assert.match(await value('arrival-line'),mastery?/なんだなんだ/:/増えてんじゃ/);
-    await pressAt('#arrival button',mastery===0);
+    assert.match(await value('guardian-line'),mastery?/なんだなんだ/:/増えてんじゃ/);
+    await pressAt('#guardian-speech button',mastery===0);
     assert.equal(await introOpen(),false);
   }
   await setSave(expedition(1212,'blade',4,29));
@@ -1024,21 +1036,37 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(position===17)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await setSave({...expedition(412),position});
     await until('(()=>{advance(1);return window.paintedRoom==='+JSON.stringify(image+'.jpg')+'})()');
-    await advance(50);
+    await advance(68);
     const keeper=[4,10,16,22].indexOf(position);
     assert.equal(await introOpen(),keeper!==-1,image);
     if(keeper!==-1){
-      assert.equal(await value('arrival-name'),['零時の番鐘','大歯車の番人','天球儀の観測者','満ち潮の巫女'][keeper]);
-      assert.match(await value('arrival-line'),[/なんだなんだ/,/邪魔するんか/,/星ハドコニアルノ/,/痛むのですね/][keeper]);
-      await advance(24);await snap('intro-'+image);await pressAt('#arrival',position===22);
+      assert.equal(await value('boss-name'),['零時の番鐘','大歯車の番人','天球儀の観測者','満ち潮の巫女'][keeper]);
+      assert.match(await value('guardian-line'),[/なんだなんだ/,/邪魔するんか/,/星ハドコニアルノ/,/痛むのですね/][keeper]);
+      assert.equal(await arenaView(),65);
+      assert.ok(await evaluate("!document.querySelector('dialog[open]')&&!!document.querySelector('#field .company-stage #guardian-line:not([hidden])')"));
+      await advance(24);await snap('intro-'+image);
+      if(position===22){
+        await rpc('Emulation.setDeviceMetricsOverride',{width:672,height:360,deviceScaleFactor:1,mobile:true});
+        await rpc('Emulation.setTouchEmulationEnabled',{enabled:true});
+        await until("document.querySelector('#arena').width===896");
+        assert.equal(await arenaView(),65);
+        assert.ok(await evaluate(`(()=>{
+          const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+          const stage=rect('#arena'),bar=rect('#boss'),line=rect('#guardian-line');
+          return bar.right<stage.left+stage.width*.42&&line.top>stage.top+stage.height*.65&&
+            getComputedStyle(document.querySelector('.touch-buttons')).visibility==='hidden';
+        })()`));
+        await snap('intro-landscape');
+      }
+      await pressAt('#guardian-speech',position===22);
       assert.ok(await introOpen());
-      await until("(()=>{advance(10);return !document.querySelector('#arrival').open})()");
-      assert.equal(await introOpen(),false);
+      await until("(()=>{advance(10);return document.querySelector('#guardian-speech').hidden})()");
+      assert.equal(await introOpen(),false);assert.equal(await arenaView(),100);
     }
     await snap('room-'+image);
   }
   await rpc('Emulation.setDeviceMetricsOverride',desktop);
-  // The first last-enemy cut is unskippable. Save the reward before showing it.
+  // The last enemy can be the Observer. Go straight to the normal checkpoint and reward.
   const skyRun=expedition(888,'blade',2,16);
   await setSave(skyRun,undefined,['observer','memory']);
   await evaluate(`(async()=>{
@@ -1051,10 +1079,10 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     };
     advance(2);
   })()`);
-  assert.equal(await value('dialog-heading'),'天球儀の観測者');
-  assert.ok(await evaluate("!!document.querySelector('#night-sky')&&!document.querySelector('.skip-film')"));
+  assert.equal(await value('dialog-heading'),'番人を越えた');
+  assert.ok(await evaluate("!document.querySelector('#night-sky,.skip-film,#arrival[open]')"));
   const afterSky=await record();
-  assert.equal(afterSky.run.phase,'reward');assert.equal(afterSky.sawFarewell,true);
+  assert.equal(afterSky.run.phase,'reward');assert.ok(afterSky.titles.includes('memory'));
   await rpc('Page.reload');await until(isReady);await depart();
   assert.equal(await value('dialog-heading'),'番人を越えた');
   assert.deepEqual(await record(),afterSky);
@@ -1356,23 +1384,25 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await until("document.querySelector('#debug-form select')?.options.length===30");
   assert.ok(await evaluate("location.pathname.endsWith('/index.html')&&location.search==='?debug=1'"));
   for(const kind of ['boss','axle','observer','priestess','lord']){
-    await tap('[data-intro='+kind+']');await advance(30);
+    await tap('[data-intro='+kind+']');
+    if(kind!=='lord')await until(speechReady);
+    await advance(30);
     assert.ok(await introOpen());
-    assert.equal(await evaluate("document.querySelector('#arrival').dataset.kind"),kind);
-    assert.match(await value('arrival-line'),/^「.+」$/);
-    if(kind==='observer')assert.equal(await value('arrival-line'),'「星ハドコニアルノ」');
-    await advance(340);assert.equal(await introOpen(),false);
+    const surface=kind==='lord'?'#arrival':'#field-replay #guardian-speech';
+    assert.equal(await evaluate("document.querySelector('"+surface+"').dataset.kind"),kind);
+    assert.match(await value(kind==='lord'?'arrival-line':'guardian-line'),/^「.+」$/);
+    if(kind==='observer')assert.equal(await value('guardian-line'),'「星ハドコニアルノ」');
+    await advance(380);assert.equal(await introOpen(),false);
   }
-  await tap('[data-echo]');await advance(35);assert.match(await value('arrival-line'),/増えてんじゃ/);
-  await tap('#arrival button');
-  for(const scene of ['last','ending']){
-    await tap('[data-scene='+scene+']');await advance(40);
-    assert.equal(await value('dialog-heading'),'演出テスト');
-    await snap('trial-'+scene);
-    if(scene==='last')await advance(135);
-    else await action('end-film');
-    assert.ok(await evaluate("!!document.querySelector('#debug-form')"));
-  }
+  await tap('[data-echo]');await until(speechReady);await advance(35);
+  assert.match(await value('guardian-line'),/増えてんじゃ/);
+  await tap('#guardian-speech button');
+  assert.ok(await evaluate("!document.querySelector('[data-scene=last]')"));
+  await tap('[data-scene=ending]');await advance(40);
+  assert.equal(await value('dialog-heading'),'演出テスト');
+  await snap('trial-ending');
+  await action('end-film');
+  assert.ok(await evaluate("!!document.querySelector('#debug-form')"));
   assert.deepEqual(await record(),snapshot);
   await watchEffects();
   if(!interfaceOnly){

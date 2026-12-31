@@ -69,7 +69,25 @@ export class FieldRenderer extends CompanyRenderer {
   setView(percent,tick,animate){
     this.camera.change(percent,tick,animate&&!this.reduced);
   }
+  // Move the existing field camera on the dialogue clock. Combat stays on
+  // the first visible tick, so the usual tick-based follow cannot ease here.
+  arrivalFocus(battle,enemy){
+    let last=0;
+    return progress=>{
+      if(progress===last)return;
+      last=progress;
+      const zoom=progress*progress*(3-2*progress);
+      this.focus=zoom?{
+        x:battle.player.x+(enemy.x-battle.player.x)*zoom,
+        y:H/2+10+(enemy.y+(battle.lord?23:-16)-H/2)*zoom
+      }:null;
+      this.cameraRoom=null;
+      this.setView(100-35*zoom,battle.age,false);
+      this.draw(battle);
+    };
+  }
   positionCamera(b,player){
+    if(this.focus)player=this.focus;
     if(suspended(b.lord)&&this.camera.fraction!==1)this.camera.change(100,b.age,false);
     const frame=this.camera.follow(player,b.age,this.canvas.width/2,this.reduced,this.cameraRoom!==b);
     if(this.camera.fraction===1){

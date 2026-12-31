@@ -7,8 +7,7 @@ import {floorOutline,PLAYER_RADIUS} from '../content/arenas.mjs';
 import {expedition,lifeStats,recordLife} from './campaign.mjs';
 import {ROLES,GUARDIAN_JOBS} from './roles.mjs';
 import {awakenLord} from './lord.mjs';
-import {FieldRenderer,roomView} from './camera.mjs';
-import {H} from '../content/math.mjs';
+import {roomView} from './camera.mjs';
 
 export const views=[100,80,65];
 const viewPercent=value=>views.includes(Number(value))?Number(value):100;
@@ -127,7 +126,7 @@ export function formMarkup(inBattle){
   ).join('')+'</optgroup>').join('');
   const roles=Object.entries(ROLES);
   return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+trialOptions()+
-    '<div class="debug-switches"><label><input type="checkbox" name="cut">登場カットとカメラを試す（視野65%）</label><label><input type="checkbox" name="defeated">01を討伐済みとして再生</label></div>'+
+    '<div class="debug-switches"><label><input type="checkbox" name="cut">番人の登場演出を再生</label><label><input type="checkbox" name="defeated">01を討伐済みとして再生</label></div>'+
     '<div class="debug-audio"><label class="debug-select">操作する職<select name="role">'+
       roles.map(([id,r])=>'<option value="'+id+'">'+r.name+'</option>').join('')+'</select></label>'+
     '<label class="debug-select" title="全員の遺物と生命力">全員の初期装備・生命力<select name="power">'+
@@ -257,27 +256,3 @@ export function setupTrialTools(root,pickView,moveTo){
 }
 
 export {dialogue,previewFilm,screenings} from './screenings.mjs';
-
-// Only the test page constructs this renderer. Animate the view on the
-// portrait clock while the world stays on the guardian's first visible tick.
-export class TrialRenderer extends FieldRenderer {
-  arrivalFocus(battle,enemy){
-    let last=0,width=this.canvas.width;
-    return (time,duration,still=this.reduced)=>{
-      const k=still?0:Math.min(1,time/.48,(duration-time)/.46);
-      if(k===last&&width===this.canvas.width)return;
-      last=k;width=this.canvas.width;
-      const zoom=k*k*(3-2*k);
-      this.focus=zoom?{
-        x:battle.player.x+(enemy.x-battle.player.x)*zoom,
-        y:H/2+10+(enemy.y+23-H/2)*zoom
-      }:null;
-      this.cameraRoom=null;
-      this.setView(100-35*zoom,battle.age,false);
-      this.draw(battle);
-    };
-  }
-  positionCamera(b,player){
-    super.positionCamera(b,this.focus||player);
-  }
-}

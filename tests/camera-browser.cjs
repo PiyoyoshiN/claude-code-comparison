@@ -107,33 +107,37 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   await size(1280,820);await motion('no-preference');
   console.log('PASS camera: 10 -> 11 -> 12, zoom, locked HUD, replay, reduced motion, touch, rotation and save isolation.');
 
-  // Only the opt-in battle test can pan to the guardian. Use the real canvas
+  // Exercise the shared field camera in the opt-in test. Use the real canvas
   // transform to catch both a stuck camera and a cut that never fired.
   await rpc('Page.navigate',{url:new URL('?debug=1&room=17&cut=1',url).href});
   await until("document.querySelector('#debug-form [name=cut]')?.checked");
   await tap('#debug-form [type=submit]');await ready();await advance(36);
-  assert.ok(await evaluate("document.querySelector('#arrival').open"));
+  assert.ok(await evaluate("!document.querySelector('#guardian-speech').hidden"));
   await advance(30);
   assert.equal(await fov(),65);
-  assert.equal(await value('arrival-name'),'天球儀の観測者');
+  assert.equal(await value('boss-name'),'天球儀の観測者');
   await snap('observer-test-focus');
-  assert.ok(await evaluate("document.querySelector('#arrival button').hidden"));
-  await tap('#arrival');await advance(3);
+  assert.ok(await evaluate("document.querySelector('#guardian-speech button').hidden"));
+  await tap('#guardian-speech');await advance(3);
   assert.equal(await fov(),65);
-  await advance(168);assert.equal(await fov(),100);
+  // The subtitle clears before the retreat, then control returns at 100%.
+  await evaluate("for(let i=0;i<200&&!document.querySelector('#guardian-line').hidden;i++)advance(1)");
+  assert.ok(await evaluate("document.querySelector('#guardian-line').hidden&&!document.querySelector('#guardian-speech').hidden"));
+  await advance(10);
+  const retreat=await fov();assert.ok(retreat>65&&retreat<100);
+  await advance(15);assert.equal(await fov(),100);
   await click('debug-retry');await ready();await advance(70);
   assert.equal(await fov(),65);
-  assert.ok(await evaluate("!document.querySelector('#arrival button').hidden"));
-  await tap('#arrival button');assert.equal(await fov(),100);
+  assert.ok(await evaluate("!document.querySelector('#guardian-speech button').hidden"));
+  await tap('#guardian-speech button');assert.equal(await fov(),100);
   await evaluate(`matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change',
     e=>window.reduced=e.matches,{once:true})`);
   await motion('reduce');await until('window.reduced');
   await click('debug-retry');await ready();await advance(70);
-  assert.ok(await evaluate("document.querySelector('#arrival').open"));
+  assert.ok(await evaluate("!document.querySelector('#guardian-speech').hidden"));
   assert.equal(await fov(),100);await advance(170);
-  assert.equal(await evaluate("document.querySelector('#arrival').open"),false);
-  // Finish the actual test room. A hidden setup form must not swallow the
-  // result when the eye closes, even if the last three hits share a tick.
+  assert.equal(await evaluate("!document.querySelector('#guardian-speech').hidden"),false);
+  // Even if the Observer is last, the test result must appear on the same tick.
   await evaluate(`(async()=>{
     const {CompanyBattle}=await import('./company/battle.mjs'),tick=CompanyBattle.prototype.tick;
     CompanyBattle.prototype.tick=function(input){
@@ -146,8 +150,8 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
     };
     advance(3);
   })()`);
-  assert.equal(await value('dialog-heading'),'演出テスト');
-  await advance(170);assert.equal(await value('dialog-heading'),'部屋をクリア');
+  assert.equal(await value('dialog-heading'),'部屋をクリア');
+  assert.ok(await evaluate("!document.querySelector('#night-sky')"));
   assert.equal(await save(),before);
   await motion('no-preference');
   console.log('PASS guardian preview: focus, skip, reduced motion, automatic return and save isolation.');
@@ -180,9 +184,11 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   await action('back');await advance(11);assert.equal(await fov(),100);
   assert.deepEqual(await hud(),bossHud);
   await advance(22);
-  assert.equal(await fov(),100);
-  assert.ok(await evaluate("document.querySelector('#arrival').open&&!document.querySelector('#arrival button').hidden"));
-  await tap('#arrival button');
+  const moving=await fov();assert.ok(moving>65&&moving<100);
+  await advance(20);assert.equal(await fov(),65);
+  assert.deepEqual(await hud(),bossHud);
+  assert.ok(await evaluate("!document.querySelector('dialog[open]')&&!document.querySelector('#guardian-speech').hidden&&!document.querySelector('#guardian-speech button').hidden"));
+  await tap('#guardian-speech button');assert.equal(await fov(),100);
   await press('keyDown','KeyJ');
   await evaluate("for(let t=0;t<300&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
   await press('keyUp','KeyJ');

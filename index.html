@@ -12,8 +12,8 @@
   <link rel="stylesheet" href="./style.css?v=20261231d">
   <link rel="stylesheet" href="./company/style.css?v=20261231d">
   <link rel="stylesheet" href="./company/dialog.css?v=20261231f">
-  <link rel="stylesheet" href="./company/arrival.css?v=20261231g">
-  <link rel="stylesheet" href="./company/field.css">
+  <link rel="stylesheet" href="./company/arrival.css?v=20270101a">
+  <link rel="stylesheet" href="./company/field.css?v=20270101a">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
@@ -31,9 +31,12 @@
       "./company/sound-list.mjs":"./company/sound-list.mjs?v=20261231g",
       "./company/lord-art.mjs":"./company/lord-art.mjs?v=20261231g",
       "./company/epilogue.mjs":"./company/epilogue.mjs?v=20261231g",
-      "./company/arrival.mjs":"./company/arrival.mjs?v=20261231h",
-      "./company/screenings.mjs":"./company/screenings.mjs?v=20261231h",
-      "./company/debug.mjs":"./company/debug.mjs?v=20261231h"
+      "./company/camera.mjs":"./company/camera.mjs?v=20270101a",
+      "./company/guardian-scenes.mjs":"./company/guardian-scenes.mjs?v=20270101a",
+      "./company/arrival-art.mjs":"./company/arrival-art.mjs?v=20270101a",
+      "./company/arrival.mjs":"./company/arrival.mjs?v=20270101a",
+      "./company/screenings.mjs":"./company/screenings.mjs?v=20270101a",
+      "./company/debug.mjs":"./company/debug.mjs?v=20270101a"
     }}
   </script>
 </head>
@@ -87,6 +90,10 @@
         <p id="signal" class="signal" role="status" hidden></p>
       </div>
       <p id="lord-words" role="status" hidden></p>
+      <div id="guardian-speech" hidden>
+        <p id="guardian-line" role="status" hidden></p>
+        <button type="button" hidden>スキップ<span aria-hidden="true"></span></button>
+      </div>
     </div>
     <div class="company-rail">
       <div class="squad-label"><i class="gem echo"></i><span>残響</span><b id="allies"></b><div id="companions"></div><button id="sacrifice" hidden>犠牲 <kbd>F</kbd></button></div>
@@ -107,7 +114,9 @@
   <p id="storage-note" role="status" hidden>ブラウザに保存できません。現在の遠征はこの画面で続けられます。</p>
   <noscript>プレイにはJavaScriptを有効にしてください。</noscript>
 </main>
-<dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div></dialog>
+<dialog id="company-dialog" aria-labelledby="dialog-heading"><div id="panel"></div>
+  <div id="field-replay" class="stage" hidden><canvas aria-hidden="true"></canvas></div>
+</dialog>
 <dialog id="arrival" aria-labelledby="arrival-name" aria-describedby="arrival-line">
   <div class="arrival-strip">
     <canvas aria-hidden="true"></canvas>
@@ -119,6 +128,6 @@
     <button type="button" autofocus>スキップ<span aria-hidden="true"></span></button>
   </div>
 </dialog>
-<script type="module" src="./company/game.mjs?v=20261231h"></script>
+<script type="module" src="./company/game.mjs?v=20270101a"></script>
 </body>
 </html>

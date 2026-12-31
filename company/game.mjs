@@ -1,4 +1,4 @@
-import {dialogue,observerLast,farewell} from './guardian-scenes.mjs';
+import {dialogue} from './guardian-scenes.mjs';
 import {arrivalPlayer,firstArrival,introductions} from './arrival.mjs';
 import {canReplaceSignal} from '../ui/signal.mjs';
 import {visitSounds} from '../content/field-sounds.mjs';
@@ -35,11 +35,11 @@ const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-const renderer=debug?new debug.TrialRenderer(canvas):new FieldRenderer(canvas);
+const renderer=new FieldRenderer(canvas);
 const trialSeen=new Set();
 const soundKey=SAVE_KEY+'.sound';
 let debugSettings=debug?.initialSettings,debugStep=0,trialTools;
-let sightings=new Set(),pendingFoes=[],sawFarewell=false;
+let sightings=new Set(),pendingFoes=[];
 let saved=null,rosterRecord=[],sound=true,earned=[],awarded=[],equipped='',film=null;
 try{
   if(!debug){
@@ -49,7 +49,6 @@ try{
     if(data?.version===1){
       earned=earnedTitles(data.titles,saved);
       sightings=knownFoes(saved,earned,data.seen);
-      sawFarewell=data.sawFarewell===true;
       if(earned.includes(data.equipped))equipped=data.equipped;
       if(saved?.phase==='battle'&&Array.isArray(data.pending))awarded=earned.filter(id=>data.pending.includes(id));
     }
@@ -102,7 +101,7 @@ const copy=text=>'<p class="panel-copy">'+text+'</p>';
 const actions=html=>'<div class="panel-actions">'+html+'</div>';
 const roleName=build=>ROLES[build.role].name;
 const portrait=id=>'<img class="portrait" src="'+roleArt(id)+'" alt="" decoding="async">';
-const arrival=arrivalPlayer(el('arrival'),audio,reducedMotion,resetInput);
+const arrival=arrivalPlayer(el('arrival'),el('guardian-speech'),audio,reducedMotion,resetInput);
 const active=()=>!arrival.open&&battle&&run.phase==='battle'&&!shell.inert&&!dialog.open&&!field.hidden;
 function persist(equipOnly=false){
   if(debug||(!saved&&!equipOnly))return;
@@ -117,7 +116,6 @@ function persist(equipOnly=false){
       if(!equipOnly&&Object.hasOwn(latest,'equipped'))equipped=earned.includes(latest.equipped)?latest.equipped:'';
     }
     data.seen=[...mergeSightings(sightings,latest?.seen)];
-    if(sawFarewell||latest?.sawFarewell===true)data.sawFarewell=sawFarewell=true;
     data.titles=earned;
     data.equipped=equipped;
     if(!equipOnly){
@@ -136,20 +134,16 @@ function persist(equipOnly=false){
 function recordArrivals(){
   if(!pendingFoes.some(e=>e.mode!=='portal'))return;
   const first=firstArrival(pendingFoes);
-  if(debug){
-    if(first){
-      const guardian=pendingFoes.find(e=>e.kind===first);
-      const lines=debug.dialogue(first,battle.echoes.length,debugSettings.defeated);
-      arrival.play(first,{lines,first:!trialSeen.has(first)&&!(first==='boss'&&debugSettings.defeated),
-        onFrame:renderer.arrivalFocus(battle,guardian)});
-      trialSeen.add(first);
-      pendingFoes=[];
-    }
-    return;
+  if(first){
+    const guardian=pendingFoes.find(e=>e.kind===first&&e.mode!=='portal');
+    const defeated=debug?debugSettings.defeated:run.mastery>0;
+    const seen=debug?trialSeen.has(first)||(first==='boss'&&defeated):sightings.has(first);
+    arrival.play(first,{
+      lines:(debug?debug.dialogue:dialogue)(first,battle.echoes.length,defeated),first:!seen,
+      focus:first==='lord'&&!debug?null:renderer.arrivalFocus(battle,guardian)
+    });
+    if(debug){trialSeen.add(first);pendingFoes=[];return;}
   }
-  if(first)arrival.play(first,{
-    lines:dialogue(first,battle.echoes.length,run.mastery>0),first:!sightings.has(first)
-  });
   const count=sightings.size;
   for(const e of pendingFoes)if(e.mode!=='portal')sightings.add(e.kind);
   pendingFoes=pendingFoes.filter(e=>e.mode==='portal');
@@ -368,6 +362,31 @@ function inspectFoe(kind){
     actions((note.guardian?btn('replay-intro','登場演出を再生'):'')+btn('back','一覧へ')));
   bindSpecimen(panel,note);
 }
+// From the book or the test menu, render a throwaway encounter inside
+// that menu. Never move the paused campaign camera or write a sighting.
+let replayRenderer;
+async function replayIntro(kind,lines){
+  if(arrival.open||panel.inert)return;
+  if(kind==='lord'){arrival.play(kind,{lines});return;}
+  const room=ROOMS.find(r=>r.guardian&&r.foes[0]===kind);
+  if(!room)return;
+  const replay=el('field-replay'),speech=el('guardian-speech'),stage=speech.parentElement;
+  const focus=document.activeElement,scroll=dialog.scrollTop;
+  const sample=new CompanyBattle(expedition(412,'blade',0,room.index));
+  replayRenderer??=new FieldRenderer(replay.querySelector('canvas'));
+  panel.inert=true;
+  const ready=await replayRenderer.prepareBattle(sample,[prepareCompanySprites()]);
+  panel.inert=false;
+  if(!ready||document.hidden){focus?.focus({preventScroll:true});return;}
+  while(!firstArrival(sample.enemies)&&sample.age<2*HZ)sample.tick();
+  const guardian=sample.enemies.find(e=>e.kind===kind);
+  panel.hidden=true;replay.hidden=false;replay.append(speech);
+  replayRenderer.enterRoom(room,false);replayRenderer.resize();replayRenderer.draw(sample);
+  arrival.play(kind,{lines,focus:replayRenderer.arrivalFocus(sample,guardian),after:()=>{
+    stage.append(speech);replay.hidden=true;panel.hidden=false;
+    dialog.scrollTop=scroll;focus?.focus({preventScroll:true});
+  }});
+}
 function openDebug(){
   const inBattle=battle?.phase==='active';
   show('debug',heading('開発用デバッグ','戦闘テスト')+copy('視野の変更は戦場だけに反映されます。遠征の記録は変わりません。')+
@@ -495,7 +514,8 @@ async function beginLife(carried=0){
     if(run.company.length)audio.cue('footsteps','joined');else audio.play('bell');
   }
 }
-function screenTest(scene,after){
+function screenTest(scene){
+  let after;
   if(!debug)return;
   const form=screen==='debug'?el('debug-form'):null,role=form?.elements.role.value||run?.role;
   const allies=form?new FormData(form).getAll('ally'):battle?.echoes.map(g=>g.actor.role);
@@ -639,7 +659,7 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   if(joined)battle.markReturn(joined.actor);
   const room=currentRoom(run),role=ROLES[run.role];
   const preview=debug&&debugSettings.cut&&room.guardian&&!debugSettings.secondForm;
-  // Repeat a cut on a new approach, never on a mid-room reload of a known guardian.
+  // Replay on a new approach, never on a mid-room reload of a known guardian.
   const arriving=room.guardian&&(debug?preview:transition||!sightings.has(room.foes[0]));
   if(arriving&&run.phase==='battle')arrival.prepare(room.foes[0]);
   if(room.guardian||run.role==='weaver'||battle.echoes.some(g=>g.build.role==='weaver'))prepareClockArt();
@@ -828,31 +848,15 @@ function onEvent(e){
     audio.playEvent(e);return;
   }
   if(e.type==='clear'||e.type==='fallen'){
-    const farewellCut=e.type==='clear'&&observerLast(battle);
-    const firstFarewell=!sawFarewell;
     if(!debug&&settleRoom(battle)){
-      // Commit the reward before showing the last light. A reload must never
-      // require another kill or grant a second reward.
-      if(farewellCut)sawFarewell=true;
       writeCheckpoint(battleTitles(battle));
       if(run.phase==='won'){playEnding();return;}
-      if(farewellCut){
-        playFilm({...farewell,title:'天球儀の観測者',first:firstFarewell,after:()=>{
-          showResult();
-          if(awarded.length)announceTitles();else audio.play('bell');
-        }});
-        return;
-      }
     }
     if(awarded.length)announceTitles();
     else if(e.type==='fallen'&&!debug&&fieldCompany(run).includes(run.company.at(-1)))audio.cue('answer','rewind');
     else audio.play(e.type==='clear'?'bell':'rewind');
     // Load the next room after the final frame and its events have finished.
     const nextTrial=debug&&e.type==='clear'&&debugStep+1<debug.trialRooms(debugSettings).length;
-    if(debug&&debugSettings.cut&&farewellCut){
-      screenTest('last',()=>nextTrial?moveTrial(debugStep+1):showResult());
-      return;
-    }
     if(nextTrial)return;
     showResult();return;
   }
@@ -939,11 +943,11 @@ panel.addEventListener('click',event=>{
   audio.wake();const {role,item,action}=target.dataset;
   if(debug&&screen==='debug'&&target.dataset.intro){
     const kind=target.dataset.intro;
-    arrival.play(kind,{lines:debug.dialogue(kind,Number(target.hasAttribute('data-echo')))});return;
+    replayIntro(kind,debug.dialogue(kind,Number(target.hasAttribute('data-echo'))));return;
   }
   if(debug&&screen==='debug'&&target.dataset.scene){screenTest(target.dataset.scene);return;}
   if(screen==='specimen'&&action==='replay-intro'&&sightings.has(selectedFoe)){
-    arrival.play(selectedFoe,{lines:dialogue(selectedFoe,saved?fieldCompany(saved).length:0,saved?.mastery>0)});return;
+    replayIntro(selectedFoe,dialogue(selectedFoe,saved?fieldCompany(saved).length:0,saved?.mastery>0));return;
   }
   if(screen==='resume'&&action==='resume'){run=readExpedition({version:1,run:saved});enter();return;}
   if(screen==='exit'&&action==='quit'){quit();return;}
@@ -1005,7 +1009,7 @@ panel.addEventListener('click',event=>{
   if(action==='roster')roster();
 });
 dialog.addEventListener('cancel',event=>{
-  if(shell.inert){event.preventDefault();return;}
+  if(panel.inert||shell.inert||arrival.open){event.preventDefault();return;}
   if(screen==='epilogue'){event.preventDefault();endFilm();return;}
   if(screen==='debug'){event.preventDefault();if(battle)back();return;}
   event.preventDefault();if(closable.has(screen)||['stars','sacrifice','ended'].includes(screen))back();
@@ -1065,7 +1069,7 @@ function guardRelicChoice(e){
 panel.addEventListener('keydown',guardRelicChoice);
 panel.addEventListener('keyup',guardRelicChoice);
 window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert||arrival.open)return;
+  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert||panel.inert||arrival.open)return;
   if((e.code==='KeyP'||e.code==='Escape')&&(screen==='pause'||active())){
     e.preventDefault();
     if(!e.repeat){
@@ -1180,7 +1184,7 @@ for(const kind of ['attack','dash','skill']){
 paint();home();
 if(debug){
   const params=new URLSearchParams(location.search),preview=introductions[Number(params.get('intro'))-1];
-  if(preview)arrival.play(preview.kind,{lines:debug.dialogue(preview.kind,Number(params.get('echo')),debugSettings.defeated)});
+  if(preview)replayIntro(preview.kind,debug.dialogue(preview.kind,Number(params.get('echo')),debugSettings.defeated));
   else if(params.has('scene'))screenTest(params.get('scene'));
 }
 requestAnimationFrame(frame);
