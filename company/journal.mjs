@@ -2,8 +2,7 @@ import {ROOMS} from '../content/rooms.mjs';
 import {TOWERS} from '../content/towers.mjs';
 import {ROLES,availableRoles} from './roles.mjs';
 import {fieldCompany,retryPosition} from './campaign.mjs';
-import {gear,companySets,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
-import {SET_EFFECTS} from '../content/relics.mjs';
+import {gear,label,weights,starIds,amount,series,stack,upgrade,groupItems} from './gear.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {clock} from '../ui/layout.mjs';
 
@@ -15,16 +14,6 @@ export const checkpointStatus=save=>({inherit:'次の職を選択',reward:'遺�
 const areaIndex=id=>regions.findIndex(t=>t.id===id);
 export const scene=id=>'--district:'+areaIndex(id);
 
-export function gearPreview(owned,id,book=gear,extra=[]){
-  const {family}=book[id],count=companySets(owned,book)[family];
-  if(count===undefined)return '';
-  if(count>=3)return '揃い発動中　'+SET_EFFECTS[family];
-  const projected={...owned,[id]:1};
-  for(const key of extra)projected[key]=1;
-  const after=companySets(projected,book)[family];
-  if(after>=3)return '3種で発動　'+SET_EFFECTS[family];
-  return '揃い　'+after+' / 3種　'+SET_EFFECTS[family];
-}
 export const badge=tier=>'<i class="rarity" data-tier="'+tier+'">'+tier+'</i>';
 function progressFor(owned,id,book){
   const {series:key,max}=book[id],change=upgrade(owned,id,book);
@@ -50,7 +39,7 @@ function rewardItem(owned,id,book,guaranteed){
     '<span class="reward-meta">'+badge(tier)+'<em>'+progressFor(owned,id,book)+'</em></span>'+
     '<strong class="'+(name?'named':'plain')+'">'+label(id,book)+'</strong>'+
     (name?'<small>'+desc+'</small>':'')+
-    '<small class="set-info">'+gearPreview(owned,id,book,guaranteed)+'</small></span>';
+    '</span>';
 }
 export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
   const group=[id,...extra],multi=extra.length||fallback;

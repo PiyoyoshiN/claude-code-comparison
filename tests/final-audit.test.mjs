@@ -5,7 +5,7 @@ import {expedition,recordLife,readExpedition,lifeStats,loot,starLoot,bonusLoot,r
 import {gear,gearIds,starIds,groupOf} from '../company/gear.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {SHATTER,ERASE,RELEASE,advanceLord,awakenLord} from '../company/lord.mjs';
-import {gearPreview,rewardCard} from '../company/journal.mjs';
+import {rewardCard} from '../company/journal.mjs';
 import {battleTitles} from '../company/honours.mjs';
 
 const restore=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
@@ -111,15 +111,13 @@ test('pre-expansion pending rolls survive two restores without giving new saves 
   assert.ok(!restore(r).stars&&!restore(r).bird);
 });
 
-test('the set preview includes guaranteed bonuses without equipping them early',()=>{
+test('rewards no longer show family bonuses or mutate the build',()=>{
   const r={...expedition(18,'blade',5,23,true),phase:'reward',relics:{edge:1,bounty:1}};
   const item='critR',{fixed,fallback}=rewardExtras(r,item);
   assert.deepEqual(fixed,['theft','fang']);
-  assert.match(gearPreview(r.relics,item,gear,fixed),/3種で発動　攻撃の威力＋1/);
-  assert.match(rewardCard(r.relics,item,fixed,fallback),/3種で発動　攻撃の威力＋1/);
+  assert.doesNotMatch(rewardCard(r.relics,item,fixed,fallback),/揃い|3種で発動/);
   assert.deepEqual(r.relics,{edge:1,bounty:1});
   assert.ok(advanceRoom(r,item));
-  assert.match(gearPreview(r.relics,item),/揃い発動中　攻撃の威力＋1/);
 });
 
 function verifyOffers(run){

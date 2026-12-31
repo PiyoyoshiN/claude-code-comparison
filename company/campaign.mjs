@@ -57,14 +57,12 @@ export function fieldCompany(run) {
 }
 export function lifeStats(build) {
   const r=build.relics;
-  const old=build.gearVersion===1,counts=companySets(r,catalog(build));
+  const old=build.gearVersion===1;
   // Only unscaled legacy passives go through statsFor on a new run. Apply
   // percentage cards after role adjustments, including the two contact classes.
   const baseIds=old?originalIds:['edge','split','fang','brake','coil'];
   const original=Object.fromEntries(baseIds.filter(id=>r[id]).map(id=>[id,r[id]]));
-  const s=statsFor({relics:original,marks:{}}),sets=setsFor(original);
-  if(!sets.blade&&counts.blade>=3)s.power++;
-  if(old&&!sets.gear&&counts.gear>=3)s.dashCd=Math.round(s.dashCd*.85);
+  const s=statsFor({relics:original,marks:{}});
   const reach=contactReach(build.role);
   if(reach)s.reach=s.reach/79*reach;
   s.hp+=build.vigor;
@@ -93,7 +91,7 @@ export function lifeStats(build) {
     s.speed*=(1+(points('stride')+mobility)/100)*factor;
     s.cooldown=Math.max(1,s.cooldown/((1+points('haste')/100)*factor));
     const reduction=(points('spring')+mobility)/100;
-    s.dashCd=Math.max(1,Math.round(s.dashCd*(1-reduction)*(counts.gear>=3 ? .85 : 1)/factor));
+    s.dashCd=Math.max(1,Math.round(s.dashCd*(1-reduction)/factor));
     s.crit=Math.min(1,points('crit')/100*factor);
     s.normalBonus=points('normal')/100;
     s.barrierRate=points('barrier')/100;
@@ -178,7 +176,7 @@ export function expedition(seed,role='blade',mastery=0,position=0,reprise=false,
   return run;
 }
 export function recordLife(run,stats=lifeStats(run)) {
-  const member={gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
+  const member={setRules:0,gearVersion:run.gearVersion,role:run.role,vigor:run.vigor,skips:run.skips||0,
     relics:{...run.relics},stats:{...stats},origin:run.position,training:0};
   if(run.lifeStart!==undefined)member.lifeStart=run.lifeStart;
   if(run.gearVersion===2&&run.relics.drain)member.drainCount=0;
@@ -329,11 +327,14 @@ function readCompanion(raw,gearVersion) {
   if(!build)return null;
   if(entrances.includes(raw.lifeStart)&&raw.lifeStart<=raw.origin)build.lifeStart=raw.lifeStart;
   const stats=lifeStats(build);
+  // Old snapshots may contain the retired family bonus. Rebuild those once.
   if(gearVersion===2&&build.relics.drain)build.drainCount=whole(raw.drainCount,9);
+  const counts=gearVersion===1?setsFor(build.relics):Object.fromEntries(
+    Object.entries(companySets(build.relics,catalog(build))).map(([key,n])=>[key,n>=3]));
   // Retired gear can leave stale range, cooldown or set bonuses in old snapshots.
   if(Object.keys(raw.relics||{}).some(id=>!Object.hasOwn(catalog(build),id)||
     (gearVersion===2&&raw.relics[id]!==build.relics[id]))||
-    (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
+    (build.relics.chorus&&raw.stats?.hp<stats.hp))return {...build,setRules:0,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
   // Keep the actual numbers from that life, including across balance updates.
   for(const [key,fallback] of Object.entries(stats)){
     // Older shields and hammers stored projectile range. Rebase only that stat.
@@ -342,7 +343,16 @@ function readCompanion(raw,gearVersion) {
     if(typeof fallback==='boolean'&&typeof saved==='boolean')stats[key]=saved;
     if(typeof fallback==='number'&&Number.isFinite(saved)&&saved>=0&&saved<=2000&&(fallback===0||saved>0))stats[key]=saved;
   }
-  return {...build,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
+  // Remove only the retired bonus from saved numbers, preserving the rest of
+  // the historical build and avoiding a second subtraction on the next load.
+  if(raw.setRules!==0){
+    const factor=1+.12*(build.skips||0),saved=raw.stats||{};
+    if(counts.blade&&Number.isFinite(saved.power))stats.power=Math.max(0,stats.power-factor);
+    if(counts.bell&&Number.isFinite(saved.hp))stats.hp=Math.max(1,stats.hp-factor*(build.relics.blood?.5:1));
+    if(counts.echo&&Number.isFinite(saved.echoPower))stats.echoPower=Math.max(0,stats.echoPower-1);
+    if(counts.gear&&Number.isFinite(saved.dashCd))stats.dashCd=Math.max(1,Math.round(stats.dashCd/.85));
+  }
+  return {...build,setRules:0,stats,origin:whole(raw.origin,ROOMS.length-1),training:whole(raw.training,8)};
 }
 export function readExpedition(raw) {
   const r=raw?.run;

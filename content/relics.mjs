@@ -34,7 +34,6 @@ const additions={
 };
 for(const [family,rows] of Object.entries(additions))for(const [id,name,desc] of rows)
   RELICS[id]={name,desc,family,mark:({blade:'edge',gear:'gear',echo:'ghost',bell:'bell'})[family],max:1};
-export const SET_EFFECTS={blade:'攻撃の威力＋1',gear:'回避待ち時間−15%',echo:'残響の威力＋1',bell:'最大体力＋1'};
 export function familyCounts(r){
   const counts={blade:0,gear:0,echo:0,bell:0};
   for(const [id,n] of Object.entries(r))if(n&&RELICS[id])counts[RELICS[id].family]++;
@@ -46,12 +45,11 @@ export function setsFor(r){
 
 export function statsFor(run) {
   const r = run.relics, m = run.marks;
-  const sets=setsFor(r);
   return {
-    hp: 4 + (r.heart||0)+(m.heart||0)+(r.cup||0)+Number(sets.bell), power:3+(r.edge||0)+(m.edge||0)+(r.spine||0)+(r.glass||0)+Number(sets.blade),
+    hp: 4 + (r.heart||0)+(m.heart||0)+(r.cup||0), power:3+(r.edge||0)+(m.edge||0)+(r.spine||0)+(r.glass||0),
     cooldown: Math.round(21*.85**(r.tempo||0)*(r.ribbon?.92:1)),reach:79*(1+.25*(r.reach||0)+.18*(r.arc||0)),
-    speed:83*(1+.12*(r.glide||0)+.09*(r.heel||0)+.06*(m.step||0)),dashCd:Math.round(54*.88**(r.glide||0)*.9**(m.dash||0)*(r.spring?.85:1)*(sets.gear?.85:1)),
-    heavy:2+2*(r.fang||0),echoPower:(m.echo||0)+(r.shade||0)+Number(sets.echo),echoHeavy:3*(r.twin||0),echoReach:r.trail?1.25:1,
+    speed:83*(1+.12*(r.glide||0)+.09*(r.heel||0)+.06*(m.step||0)),dashCd:Math.round(54*.88**(r.glide||0)*.9**(m.dash||0)*(r.spring?.85:1)),
+    heavy:2+2*(r.fang||0),echoPower:(m.echo||0)+(r.shade||0),echoHeavy:3*(r.twin||0),echoReach:r.trail?1.25:1,
     grace:47+10*(m.grace||0)+15*(r.brake||0),dashTime:10+3*(r.coil||0),window:10*(m.tone||0)+20*(r.clapper||0)+5*(r.glass||0)+(run.assist?40:0),
     split: !!r.split, spark: !!r.spark, siphon: !!r.siphon
   };

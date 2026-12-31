@@ -71,7 +71,7 @@ test('a minute of consecutive attacks tracks the exact fractional cooldown, with
   }
 });
 
-test('mixed ranks add to level and power, but each stat still counts once towards sets',()=>{
+test('mixed ranks add to level and power without family bonuses',()=>{
   const r=expedition(126);
   r.relics={haste:2,hasteR:1};r.phase='reward';
   assert.ok(loot(r).includes('hasteSR'));
@@ -94,7 +94,7 @@ test('mixed ranks add to level and power, but each stat still counts once toward
   assert.equal(stack(saved.relics,'haste').total,265);
   saved.relics.reach=1;saved.relics.normal=1;
   assert.equal(companySets(saved.relics).blade,3);
-  assert.equal(lifeStats(saved).power,5);
+  assert.equal(lifeStats(saved).power,4);
 });
 
 test('flat stats scale beyond the old limits, while special effects stay unique',()=>{
@@ -110,7 +110,7 @@ test('flat stats scale beyond the old limits, while special effects stay unique'
   const s=lifeStats(r);
   assert.equal(s.crit,1);assert.equal(s.dashCd,1);
   assert.equal(s.hp,14);assert.equal(s.barrierRate,1);
-  assert.equal(s.power,10);assert.equal(s.heavy,12);
+  assert.equal(s.power,9);assert.equal(s.heavy,12);
   assert.equal(s.grace,122);assert.equal(s.dashTime,25);
   assert.equal(s.critMultiplier,3.5);assert.equal(s.area,2);
   const echo=recordLife({...r,role:'ward',relics:{}});

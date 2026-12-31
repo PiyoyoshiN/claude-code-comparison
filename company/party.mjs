@@ -1,10 +1,9 @@
 import {HZ} from '../content/math.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {SET_EFFECTS} from '../content/relics.mjs';
 import {relicIcon} from '../ui/relics.mjs';
 import {fieldCompany,lifeLevel,lifeStats,dodgeLevel} from './campaign.mjs';
 import {ROLES,roleArt} from './roles.mjs';
-import {catalog,label,weights,companySets,groupItems,series,stack,amount} from './gear.mjs';
+import {catalog,label,weights,groupItems,series,stack,amount} from './gear.mjs';
 import {scene,badge} from './journal.mjs';
 
 export const lifeName=n=>n===1?'初代':'第'+n+'代';
@@ -12,8 +11,6 @@ const tiers=Object.keys(weights).reverse();
 const ranked=(ids,gear)=>ids.slice().sort((a,b)=>tiers.indexOf(gear[a].tier)-tiers.indexOf(gear[b].tier));
 const number=n=>Number(n.toFixed(2));
 const face=role=>'<img class="portrait" alt="" src="'+roleArt(role)+'">';
-const sets=(owned,gear)=>Object.entries(companySets(owned,gear)).filter(([,n])=>n>=3)
-  .map(([family])=>'揃い発動　'+SET_EFFECTS[family]);
 const baseStats=s=>'体力 '+number(s.hp)+'　攻撃 '+number(s.power);
 const training=member=>'回避 '+(dodgeLevel(member)===5?'MAX':'Lv.'+dodgeLevel(member)+'　'+(member.training||0)%2+' / 2室');
 
@@ -62,7 +59,7 @@ export function profile(run,index){
   const member=run.company[index]||run,r=ROLES[member.role],s=member.stats||lifeStats(member);
   const gear=catalog(member),owned=member.relics,groups=groupItems(ranked(Object.keys(owned),gear),gear);
   const origin=ROOMS[member.origin??run.position];
-  const bonuses=sets(owned,gear);
+  const bonuses=[];
   if(member.vigor)bonuses.push('生命力 ＋'+member.vigor);
   if(member.skips)bonuses.push('見送り '+member.skips+'回　全能力 ＋'+12*member.skips+'%');
   return '<div class="member-banner landscape" style="'+scene(origin.tower)+';--ink:'+r.color+'">'+face(member.role)+
@@ -87,7 +84,7 @@ export function memberText(run,index){
   const member=run.company[index]||run,s=member.stats||lifeStats(member),r=ROLES[member.role];
   const gear=catalog(member);
   const lines=[lifeName(index+1)+' '+r.name+' Lv.'+lifeLevel(member),baseStats(s)+'　射程 '+number(s.reach)+'　攻撃間隔 '+number(s.cooldown/HZ)+'秒',
-    r.skill+'　'+r.ability,...sets(member.relics,gear)];
+    r.skill+'　'+r.ability];
   if(member!==run)lines.push(training(member));
   if(member.skips)lines.push('見送り '+member.skips+'回　全能力 ＋'+12*member.skips+'%');
   if(member.vigor)lines.push('生命力 ＋'+member.vigor);

@@ -15,14 +15,13 @@ import {arenaFor} from '../content/arenas.mjs';
 import {HZ} from '../content/math.mjs';
 import {HARD} from '../content/enemies.mjs';
 import {ROOMS} from '../content/rooms.mjs';
-import {SET_EFFECTS} from '../content/relics.mjs';
 import {scene,checkpointStatus,mapDetails,report,gearList,rewardCard,filterGear,bonusLabel} from './journal.mjs';
 import {lifeName,buildCard,partyList,handleParty,carryChoices} from './party.mjs';
 import {prepareHud,renderHud} from './hud.mjs';
 import {guidePages,specimenPage,drawSpecimens,bindSpecimen} from '../ui/field-guide.mjs';
 import {guideNotes,knownFoes,mergeSightings,species} from './bestiary.mjs';
 import {lockedPortrait,hardUnlock} from './unlocks.mjs';
-import {companySets,catalog} from './gear.mjs';
+import {catalog} from './gear.mjs';
 import {TOWERS,towerById} from '../content/towers.mjs';
 import {CompanyBattle} from './battle.mjs';
 import {SAVE_KEY,expedition,sharedCompanyFor,currentRoom,fieldCompany,lifeStats,lifeLevel,settleRoom,succeedLife,inheritanceFor,
@@ -699,10 +698,8 @@ function openPause(){
       btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
     return;
   }
-  const sets=Object.entries(companySets(run.relics,catalog(run))).filter(([,count])=>count>=3)
-    .map(([id])=>'揃い発動　'+SET_EFFECTS[id]);
   show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
-    tip+buildCard(run,titleName(equipped)||'操作中')+(sets.length?copy(sets.join(' ／ ')):'')+(saved?.mastery?gearList(run.relics,catalog(run),false,run.mastery>=GUARDIAN_JOBS.length):'')+
+    tip+buildCard(run,titleName(equipped)||'操作中')+(saved?.mastery?gearList(run.relics,catalog(run),false,run.mastery>=GUARDIAN_JOBS.length):'')+
     actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物図鑑')+btn('help','遊び方')+btn('sounds','設定')+btn('home','中断してタイトルへ','plain-action')));
 }
 function settings(){

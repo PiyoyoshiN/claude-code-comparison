@@ -4,7 +4,7 @@ import {guidePages,specimenPage} from '../ui/field-guide.mjs';
 import {GUARDIAN_JOBS} from '../company/roles.mjs';
 import {lockedPortrait} from '../company/unlocks.mjs';
 import {guideNotes,knownFoes,mergeSightings,species} from '../company/bestiary.mjs';
-import {gearList,gearPreview,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
+import {gearList,checkpointStatus,mapDetails,report} from '../company/journal.mjs';
 import {expedition,gearIds,recordLife} from '../company/campaign.mjs';
 import {gear,legacyGear} from '../company/gear.mjs';
 import {memberText,profile} from '../company/party.mjs';
@@ -23,8 +23,7 @@ test('the party journal shows only obtainable relics and possible family bonuses
   assert.equal(list.match(/装備中/g).length,4);
   assert.deepEqual([...list.matchAll(/data-book-tier="([^"]+)"/g)].map(x=>x[1]),['N','R','SR','SSR','UR','UR+']);
   assert.doesNotMatch(list,/<h3>刃|<h3>鐘/);
-  assert.doesNotMatch(gearPreview({},'heart'),/揃い/);
-  assert.match(gearPreview({edge:2,reach:1},'hasteR'),/3種で発動/);
+  assert.doesNotMatch(list,/揃い|3種で発動/);
 });
 
 test('the home ability book opens the same filtered catalogue as the journal for both save formats',()=>{
