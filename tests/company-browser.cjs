@@ -99,8 +99,12 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   const {withCompanions,rehearseCompany}=await import('./company-inputs.mjs');
   const watchEffects=()=>evaluate(`(async()=>{
     const {CombatSounds}=await import('./combat-sound.mjs');
-    const play=CombatSounds.prototype.start;
+    const play=CombatSounds.prototype.start,prepare=CombatSounds.prototype.prepare;
     window.playedEffects=[];
+    CombatSounds.prototype.prepare=function(names){
+      window.effectBuffers=this.buffers;
+      return prepare.call(this,names);
+    };
     CombatSounds.prototype.start=function(buffer,clip,level,rate,info){
       const [name]=[...this.buffers].find(([,audio])=>audio===buffer)||['company'];
       play.call(this,buffer,clip,level,rate,info);
@@ -1487,6 +1491,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     if(!interfaceOnly){
       const names=sky?['memory-aim','memory-ray','observer-ray']:['star-room','bird-in','bird-out','star-pick'];
       await until(`${JSON.stringify(names)}.every(n=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/'+n+'.wav')))`);
+      // Resource timing ends at download. Wait for Web Audio decoding before
+      // advancing 92 ticks at once, past the bird's 180 ms playback window.
+      await until(`${JSON.stringify(names)}.every(n=>window.effectBuffers?.has(n))`);
       if(!sky)await until("playedEffects.includes('star-room')");
     }
     await advance(92);
