@@ -149,3 +149,22 @@ test('attack cues are distinct from skills and the third shot has a lower pitch'
     if(role!=='blade')assert.equal(heavy[2],true);
   }
 });
+
+
+test('ruthless keeps full enemy damage but deals 5% friendly damage for every attacker and attack path',()=>{
+  for(const role of ['blade','archer'])for(const echo of [false,true]){
+    const b=room(echo?'ward':role,[echo?role:'ward']);
+    b.run.assist=false;
+    const ally=b.echoes[0].actor,attacker=echo?ally:b.player,victim=echo?b.player:ally;
+    const distance=role==='blade'?18:44;
+    Object.assign(victim,{x:160+distance,hp:100,maxHp:100,inv:0});
+    attacker.gear.ruthless=1;
+    const e=target(b,distance);
+    e.maxHp=100;
+    b.act(attacker,echo,attacker.slot);
+    finish(b);
+    const damage=100-e.hp, friendly=100-victim.hp;
+    assert.ok(damage>0,role);
+    assert.ok(Math.abs(friendly-damage*.05)<1e-8,`${role} echo=${echo}: ${friendly} vs ${damage*.05}`);
+  }
+});

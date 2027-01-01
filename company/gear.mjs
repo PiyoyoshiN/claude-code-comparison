@@ -93,7 +93,7 @@ add('reverse','UR','bell','自分のHPが1%減るごとに全員の攻撃力＋4
 
 add('blood','SSR','bell','直撃ダメージが2倍。最大HPは半分になる。','赤い砂時計');
 add('embrace','SSR','blade','近づくほど直撃の威力が上がる。密着時は3倍。','零距離');
-add('ruthless','UR+','blade','通常攻撃は範囲内で必中。ガードを無視し、必ず会心。会心ダメージはさらに3倍。味方も同じ威力で貫く。','無慈悲の刃');
+add('ruthless','UR+','blade','通常攻撃は範囲内で必中。ガードを無視し、必ず会心。会心ダメージはさらに3倍。味方にもダメージが及ぶ。','無慈悲の刃');
 add('bounty','UR+','bell','以降、報酬のあるすべての部屋で遺物を追加で1個獲得する。','満ちる月');
 
 export const legacyRegular=Object.keys(legacyGear);

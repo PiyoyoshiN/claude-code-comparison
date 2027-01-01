@@ -54,7 +54,7 @@ function hitAlly(b,p,ally,damage,touched){
   touched.add(ally);
   const hit={actor:p,kind:'normal'};
   const amount=b.perks.modify(ally,damage,hit);
-  b.damageActor(ally,amount,{kind:'ruthless',x:p.x,y:p.y});
+  b.damageActor(ally,amount*.05,{kind:'ruthless',x:p.x,y:p.y});
 }
 
 export function launchAttack(b,pose,echo,stats,relics,heavy,damage,replay=false,second=false){
