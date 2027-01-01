@@ -15,21 +15,21 @@ const start=(position=0,reprise=true)=>expedition(226,'blade',5,position,reprise
 
 test('legacy clears unlock the ending and recover titles only once, with the final title hidden',()=>{
   const r=start(29,false);
-  delete r.reprise;delete r.mastery;r.phase='won';
+  delete r.reprise;delete r.mastery;delete r.newJob;r.phase='won';
   const first=reload(r);
   assert.equal(first.mastery,5);
   assert.equal(first.reprise,false);
-  assert.equal(earnedTitles(['nonsense'],first).length,5);
+  assert.deepEqual(earnedTitles(['nonsense'],first),['tower','forge','sky','tide','heart','alone']);
   first.company.push(recordLife(first));first.echoKills=1;
   const ids=earnedTitles(null,first);
-  assert.deepEqual(ids,['echo','reply','tower','forge','sky','tide','heart']);
+  assert.deepEqual(ids,['echo','tower','forge','sky','tide','heart']);
   assert.deepEqual(earnedTitles([...ids,'tower','<b>'],start()),ids);
   assert.doesNotMatch(titleList([],false),/ハード/);
   assert.match(titleList(ids,true),/ハードで全30室を踏破する/);
   assert.doesNotMatch(titleList(ids,true),/逆さに響く鐘/);
   assert.equal(titleNotice([],ids.length),'');
   const second=start(29);second.phase='won';
-  assert.deepEqual(earnedTitles(ids,second),[...ids,'reprise']);
+  assert.deepEqual(earnedTitles(ids,second),[...ids,'alone-hard','twice','reprise']);
   assert.match(titleNotice(['reprise'],titles.length),/全称号達成/);
 });
 test('hard unlock appears only on the first normal victory and animates only after the ending',()=>{
@@ -131,5 +131,5 @@ test('a full hard mode run is winnable and preserves the original eight honours'
   const {run,wins}=rehearseCompany({reprise:true});
   assert.equal(wins,30);assert.equal(run.reprise,true);
   const ids=earnedTitles([],run);
-  for(const id of ['echo','reply','tower','forge','sky','tide','heart','reprise'])assert.ok(ids.includes(id));
+  for(const id of ['echo','tower','forge','sky','tide','heart','reprise'])assert.ok(ids.includes(id));
 });

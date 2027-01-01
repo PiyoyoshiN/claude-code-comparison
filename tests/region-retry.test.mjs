@@ -33,7 +33,7 @@ test('a final defeat permits exactly the five entrances and persists the choice 
     assert.equal(run.position,start);assert.equal(run.floor,0);
     assert.equal(run.retryAt,undefined);assert.equal(run.reprise,hard);assert.equal(run.mastery,mastery);
     assert.deepEqual(run.company,[donor]);assert.deepEqual(run.relics,{heart:1,critR:1,edge:1});
-    assert.ok(['carry','heir'].every(id=>earnedTitles([],run).includes(id)));
+    assert.ok(earnedTitles([],run).includes('heir'));
   }
 });
 test('an earlier retry uses its true start for the next generation, without changing other falls',()=>{

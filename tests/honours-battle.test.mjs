@@ -52,22 +52,49 @@ test('ten seconds is inclusive, and neither rest nor guardian rooms qualify for 
   assert.ok(finish(fast).includes('swift'));
   assert.ok(!finish(slow).includes('swift'));
   assert.deepEqual(finish(room(8)),[]);
-  assert.deepEqual(finish(room(5)),['solo-tower']);
+  assert.deepEqual(finish(room(5)),['untouched','solo-tower']);
 });
 
-test('five echoes must still be standing at a guardian clear, and the finisher owns the kill',()=>{
+test('the keeper stays unharmed when an ally falls and the finisher owns the kill',()=>{
   const allies=['blade','chime','ward','weaver','archer'];
   const b=room(23,allies),c=room(23,allies);
   const down=c.echoes[0].actor;
   down.inv=0;c.damageActor(down,99,c.enemies[0]);
-  assert.deepEqual(finish(c),['still']);
+  assert.deepEqual(finish(c),['untouched','still']);
   const ids=finish(b,b.enemies,true);
-  assert.ok(ids.includes('finish')&&ids.includes('together'));
+  assert.ok(ids.includes('finish')&&!ids.includes('eight')&&!ids.includes('together'));
   const ordinary=room(1,allies),other=finish(ordinary,ordinary.enemies,true);
   assert.ok(!other.includes('finish')&&!other.includes('together'));
   const failed=room(5,allies),boss=failed.enemies[0];
   boss.mode='recover';failed.strike(boss,boss.hp,true,0);
   assert.deepEqual(fall(failed),['finish']);
+});
+
+test('all five solo titles work in both modes. A downed or erased companion still counts as company',()=>{
+  for(const hard of [false,true]){
+    for(const [number,id] of [[5,'tower'],[11,'forge'],[17,'sky'],[23,'tide'],[30,'heart']]){
+      for(const accompanied of [false,true]){
+        const run=expedition(412,'blade',5,number-1,hard);
+        if(accompanied)run.company.push(recordLife(run));
+        const b=new CompanyBattle(run);
+        let ids;
+        if(b.lord){
+          const e=b.lord;
+          awakenLord(b,e);b.strike(e,e.hp/2,false,0);advance(b,ERASE);
+          if(accompanied)assert.ok(b.echoes[0].erased);
+          b.strike(e,e.hp,false,0);advance(b,RELEASE);
+          assert.equal(b.phase,'clear');ids=battleTitles(b);
+        }else{
+          if(accompanied){
+            const mate=b.echoes[0].actor;mate.inv=0;
+            b.damageActor(mate,999,b.enemies[0]);assert.ok(!b.echoes[0].pose);
+          }
+          ids=finish(b);
+        }
+        assert.deepEqual(ids.filter(t=>t.startsWith('solo-')),accompanied?[]:['solo-'+id]);
+      }
+    }
+  }
 });
 
 test('a full second at the lantern earns rescue even on a lost attempt',()=>{
@@ -90,22 +117,28 @@ test('reclaims count actual last-moment dodges within one attempt',()=>{
       b.tick({dash:true,x:1});advance(b,4);
       assert.ok(b.events.some(e=>e.type==='reclaim'));
     }
-    assert.deepEqual(fall(b),count===5?['reclaim','five']:['reclaim']);
+    assert.deepEqual(fall(b),['reclaim']);
   }
 });
 
-test('the solo phase only earns reunion if a captured echo actually returns',()=>{
-  for(const allies of [[],['blade']]){
-    const b=room(30,allies),e=b.lord;
+test('all eight living echoes must be present when the lord falls, after erasure and return',()=>{
+  const roles=Object.keys(ROLES);
+  assert.equal(roles.length,8);
+  for(const count of [0,1,7,8]){
+    const b=room(30,roles.slice(0,count)),e=b.lord;
     awakenLord(b,e);b.player.inv=20*HZ;
     b.strike(e,e.hp/2,false,0);advance(b,ERASE+ECHO_ABSENCE);
     b.strike(e,e.hp,false,0);advance(b,RELEASE);
     assert.equal(b.phase,'clear');
-    assert.deepEqual(battleTitles(b),allies.length?['reunion']:['solo-heart']);
+    assert.deepEqual(battleTitles(b),['untouched',...(count===8?['eight']:count?[]:['solo-heart'])]);
+    if(count===8){
+      b.echoes[0].pose=null;
+      assert.deepEqual(battleTitles(b),['untouched']);
+    }
   }
 });
 
-test('job feats settle on defeat too, with a separate ID for the tide lancer',()=>{
+test('retired job achievements cannot unlock on defeat',()=>{
   for(const role of Object.keys(ROLES)){
     const b=room(1,[],role);
     if(role==='tide'){
@@ -113,7 +146,7 @@ test('job feats settle on defeat too, with a separate ID for the tide lancer',()
       b.useSkill(b.player,b.stats,false);
     }else b.jobFeat=true;
     assert.deepEqual(battleTitles(b),[]);
-    assert.deepEqual(fall(b),[role==='tide'?'spear':role]);
+    assert.deepEqual(fall(b),[]);
   }
   assert.deepEqual(fall(room(1)),[]);
 });

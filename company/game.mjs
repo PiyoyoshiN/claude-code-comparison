@@ -8,7 +8,7 @@ import {prepareLanternArt} from './lantern-art.mjs';
 import {FieldRenderer} from './camera.mjs';
 import {CompanyAudio} from './sound.mjs';
 import {prepareStars} from './star-art.mjs';
-import {titles,earnedTitles,battleTitles,titleList,titleName,titleNotice} from './honours.mjs';
+import {titles,earnedTitles,battleTitles,titleList,titleName,titleNotice,previousTitles} from './honours.mjs';
 import {createEpilogue,END_SECONDS} from './epilogue.mjs';
 import {prepareCompanySprites} from './sprites.mjs';
 import {prepareClockArt} from './clock.mjs';
@@ -116,6 +116,8 @@ function persist(equipOnly=false){
       if(!equipOnly&&Object.hasOwn(latest,'equipped'))equipped=earned.includes(latest.equipped)?latest.equipped:'';
     }
     data.seen=[...mergeSightings(sightings,latest?.seen)];
+    const retired=previousTitles(latest);
+    if(retired.length)data.retiredTitles=retired;
     data.titles=earned;
     data.equipped=equipped;
     if(!equipOnly){
@@ -221,8 +223,8 @@ function dismiss(){
   if(dialog.open)dialog.close();
   screen='';resetInput();previous=performance.now();debt=0;
 }
-const closable=new Set(['resume','books','exit','journal','honours','abilities','guide','specimen','roster','codex','start','help','map','pause','fresh','carry','sounds']);
-let returnToPause=false,helpFromSettings=false,frameStopped=false;
+const closable=new Set(['resume','books','exit','journal','honours','abilities','guide','specimen','roster','codex','start','help','map','pause','leave','fresh','carry','sounds']);
+let helpFromSettings=false,frameStopped=false;
 const resting=()=>screen==='reward'&&battle?.room.rest;
 const titleMusic=()=>!debug&&!landing.hidden&&field.hidden&&!shell.inert&&!film&&screen!=='ended'&&screen!=='epilogue';
 function playTitleMusic(){
@@ -239,12 +241,11 @@ window.addEventListener('keydown',wakeTitleAudio,true);
 function show(name,html){
   fieldInput(false);
   helpFromSettings=screen==='sounds'&&name==='help';
-  returnToPause=name==='guide'?!field.hidden:screen==='pause'&&['help','roster'].includes(name);
   dialog.dataset.screen=name;
   screen=name;resetInput();
   if(titleMusic())playTitleMusic();else audio.setMusicPlaying(resting()&&!document.hidden);
   autoCover();
-  panel.innerHTML=html+(closable.has(name)?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
+  panel.innerHTML=html+(closable.has(name)&&name!=='pause'?'<button class="panel-close" aria-label="閉じる" data-action="close">×</button>':'');
   paint(panel);
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;(panel.querySelector('[autofocus]')||panel.querySelector('button:enabled'))?.focus({preventScroll:true});
@@ -291,8 +292,9 @@ function books(){
   show('books',heading('鐘守の手帳','図鑑')+'<div class="book-index">'+
     entry('codex','book','職業図鑑',availableRoles(mastery).length+' / '+Object.keys(ROLES).length+' 職')+
     entry('bestiary','skull','魔物図鑑',sightings.size+' / '+species.length+' 種')+
-    entry('abilities','chest','能力図鑑',mastery?'遺物一覧':'番人01撃破で解放',!mastery)+'</div>'+
-    actions(btn('home','タイトルへ')));
+    entry('abilities','chest','能力図鑑',mastery?'遺物一覧':'番人01撃破で解放',!mastery)+
+    (field.hidden?'':entry('roster','book','隊員手帳','現在の装備・残響'))+'</div>'+
+    actions(field.hidden?btn('home','タイトルへ'):btn('back','一時停止に戻る')));
 }
 function abilities(){
   if(!saved?.mastery)return;
@@ -349,7 +351,7 @@ function guide(restore=false){
   const notes=guideNotes(saved?.mastery||0,sightings);
   const count=Object.values(notes).filter(n=>!n.locked).length;
   show('guide',heading('遭遇　'+count+' / '+species.length,'魔物図鑑')+guidePages(notes)+
-    actions(btn('back',field.hidden?'図鑑へ':'一時停止に戻る')));
+    actions(btn('back','図鑑へ')));
   drawSpecimens(panel,notes);
   if(restore)panel.querySelector('[data-foe="'+selectedFoe+'"]')?.focus();
 }
@@ -445,7 +447,9 @@ function chooseFirst(){
   const allies=rosterRecord.filter(g=>unlocked.includes(g.role)).length;
   const option=saved?.mastery===GUARDIAN_JOBS.length?
     '<label class="reprise-option"><input type="checkbox" id="reprise"><strong>ハード</strong><span>敵の攻撃力'+HARD.attack+'倍、HP'+HARD.hp+'倍（番人04のみ'+HARD.priestessHp+'倍）。一行の直撃は0.2秒後にもう一度命中。</span></label>':'';
-  show('start',heading('初めから','最初の職を選ぶ')+copy(allies?'残響'+allies+'人が同行。新しい鐘守は初期装備で出発します。':'倒れた鐘守は、装備と技を持ったまま次の仲間になります。')+
+  const company=allies?'<label class="solo-option"><input type="checkbox" id="solo-run">'+
+    '<b>単独で出発</b><span>残響'+allies+'人の記録を保持します。</span></label>':'';
+  show('start',heading('初めから','最初の職を選ぶ')+(company||copy('倒れた鐘守は、装備と技を持ったまま次の仲間になります。'))+
     option+roleChoices(saved?.mastery||0)+actions(btn('home','タイトルへ','plain-action')));
 }
 function codex(){
@@ -506,7 +510,7 @@ function toggleLegacy(button){
 
 async function beginLife(carried=0){
   const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
-  writeCheckpoint(carried>=3?['carry','heir']:carried?['carry']:[]);
+  writeCheckpoint(carried>=3?['heir']:[]);
   const joined=run.company.length>(run.normalCount||0)?run.company.at(-1):null;
   const message=!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'';
   const started=await enter({message,joinedBuild:joined});
@@ -625,7 +629,7 @@ function showResult({afterEnding=false}={}){
     const perks=[];
     if(run.bird)perks.push(late?'金鈴鳥撃破':'金鈴鳥 ＋1');
     if(run.relics.bounty)perks.push('満ちる月 ＋1');
-    if(late&&(stars.length||run.bird))perks.push((stars.length?'星の遺物も含めて':'')+'最大'+((run.bird?3:2)+Number(!!run.relics.bounty))+'個');
+    if(late&&stars.length)perks.push('星の遺物も選択可能');
     if(stars.length&&!late)perks.push('このあと星の遺物を選択');
     if(run.lucky)perks.push('SR〜URの確率が2倍');
     show('reward',(room.rest?'<div class="atlas-banner landscape" style="'+scene(room.tower)+'">'+title+'<span>体力が全回復した</span></div>':title)+
@@ -734,7 +738,15 @@ function depart(){
   panel.querySelector('[data-action=resume]').focus({preventScroll:true});
 }
 function confirmExit(){
-  show('exit',heading('AFTERBELL','ゲームを終了しますか？')+actions(btn('home','戻る')+btn('quit','終了')));
+  const paused=!field.hidden;
+  show('exit',heading('AFTERBELL','ゲームを終了しますか？')+
+    (paused?copy('次回はこの部屋の入口から再開します。'):'')+
+    actions(btn(paused?'back':'home','戻る')+btn('quit','終了')));
+}
+function confirmHome(){
+  show('leave',heading('第'+two(run.position+1)+'室　'+currentRoom(run).name,'タイトルへ戻りますか？')+
+    copy('「続きから」でこの部屋の入口から再開します。')+
+    actions(btn('back','キャンセル')+btn('home','タイトルへ戻る')));
 }
 function quit(){
   // A regular browser tab can only be closed by its user.
@@ -744,7 +756,7 @@ function quit(){
   show('ended',heading('AFTERBELL','ゲームを終了しました')+copy('このタブを閉じてください。')+actions(btn('home','タイトルへ')));
 }
 function roster(){
-  const backLabel=screen==='pause'?'一時停止に戻る':run.phase==='won'?'帰還の記録へ':'戦場へ戻る';
+  const backLabel=run.phase==='won'?'帰還の記録へ':'図鑑へ';
   show('roster',heading('出撃残響　'+fieldCompany(run).length+'人　／　歴代　'+run.company.length+'人','隊員手帳')+
     partyList(run)+actions(btn('back',backLabel,'gold-action')));
 }
@@ -761,7 +773,7 @@ function help(){
     copy('同じ職で再出発するときは、出撃中の同職の残響から遺物を各1段階ずつ継承できます。その残響が生前に1・6・12・18・24室を踏破するごとに、継承枠が1つずつ増えます。')+
     copy('仲間が倒れたら、魂灯の輪の中で1秒間戦線を守ると、体力半分で復帰します。呼び戻せるのは一室につき一人。離脱中の仲間も、次の部屋には全員そろいます。')+
     copy('星降りの間では星の遺物も選べます。第24〜29室は星を含めて基本2個。金鈴鳥の撃破で＋1個。'+(cleared?'ハード限定の「満ちる月」でさらに＋1個。':''))+
-    copy('残響は戦闘終了時に生き残った部屋が2室増えるごとに回避が上達します。隊員手帳で確認できます。')+
+    copy('残響は戦闘終了時に生き残った部屋が2室増えるごとに回避が上達します。一時停止中に「図鑑」→「隊員手帳」で確認できます。')+
     copy('番人を倒すと次の命から新しい職を選べます。解放した職は次の遠征にも残ります。')+
     copy('同じ命で無倒の部屋を3つ抜けるごとに最大体力が1増えます（最大+3）。部屋の入口、死亡時、遺物選択時に自動保存します。')+actions(btn('back','戻る','gold-action')));
 }
@@ -779,9 +791,9 @@ function openPause(){
       btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
     return;
   }
-  show('pause',heading(two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
-    tip+buildCard(run,titleName(equipped)||'操作中')+(saved?.mastery?gearList(run.relics,catalog(run),false,run.mastery>=GUARDIAN_JOBS.length):'')+
-    actions(btn('back','戦闘に戻る','gold-action')+btn('roster','隊員手帳')+btn('guide','魔物図鑑')+btn('help','遊び方')+btn('sounds','設定')+btn('home','中断してタイトルへ','plain-action')));
+  show('pause',heading('第'+two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
+    '<div class="pause-menu">'+btn('back','ゲームに戻る')+btn('sounds','設定')+btn('books','図鑑')+
+    btn('leave','タイトルへ戻る')+btn('exit','ゲーム終了')+'</div>'+tip);
 }
 function settings(){
   const label=field.hidden?'タイトルへ':'一時停止に戻る';
@@ -797,6 +809,7 @@ function settings(){
   });
 }
 function back(){
+  if(screen==='ended'){home();return;}
   if(screen==='specimen'){guide(true);return;}
   if(screen==='map'||screen==='honours'){
     const titlesOpen=screen==='honours';
@@ -804,14 +817,13 @@ function back(){
     if(titlesOpen)panel.querySelector('[data-action=honours]').focus({preventScroll:true});
     return;
   }
-  if(field.hidden&&['codex','abilities','guide'].includes(screen)){
+  if(['codex','abilities','guide'].includes(screen)||(screen==='roster'&&run?.phase==='battle')){
     const origin=screen==='guide'?'bestiary':screen;
     books();el(origin).focus({preventScroll:true});return;
   }
   if(helpFromSettings){settings();panel.querySelector('[data-action=help]').focus({preventScroll:true});return;}
-  if(screen==='sounds'&&!field.hidden){openPause();return;}
+  if(!field.hidden&&['books','sounds','leave','exit'].includes(screen)){openPause();return;}
   if(screen==='carry'||screen==='stars'){showResult();return;}
-  if(returnToPause){openPause();return;}
   if(screen==='debug')audio.combat.stop();
   if(debug&&battle&&battle.phase!=='active'){showResult();return;}
   if(run?.phase==='won'){showResult();return;}
@@ -980,7 +992,11 @@ panel.addEventListener('click',event=>{
   if(target.dataset.area!==undefined){area(Number(target.dataset.area));return;}
   if(action==='close'){back();return;}
   if(action==='sounds'){settings();return;}
-  if(action==='guide'){guide();return;}
+  if(screen==='pause'){
+    if(action==='books'){books();return;}
+    if(action==='leave'){confirmHome();return;}
+    if(action==='exit'){confirmExit();return;}
+  }
   if(action==='help'){help();return;}
   if(action==='choose-first'){chooseFirst();return;}
   if(debug&&action==='debug-settings'){openDebug();return;}
@@ -988,7 +1004,7 @@ panel.addEventListener('click',event=>{
   if(debug&&action==='debug-restart'){startDebug(debugSettings);return;}
   if(role&&Object.hasOwn(ROLES,role)){
     if(screen==='start'){
-      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,rosterRecord);
+      run=expedition(crypto.getRandomValues(new Uint32Array(1))[0],role,saved?.mastery||0,0,el('reprise')?.checked,el('solo-run')?.checked?[]:rosterRecord);
     }else if(screen==='inherit'){
       const offer=inheritanceFor(run,role);
       if(offer){chooseLegacy(role,offer);return;}
@@ -1045,7 +1061,7 @@ async function toggleFullscreen(){
 full.onclick=toggleFullscreen;
 document.addEventListener('fullscreenchange',updateDisplayControls);
 updateDisplayControls();
-el('members').onclick=roster;el('pause').onclick=manualPause;
+el('pause').onclick=manualPause;
 if(debug){
   el('debug-tools').hidden=false;
   el('debug-settings').onclick=openDebug;
@@ -1070,6 +1086,13 @@ panel.addEventListener('keydown',guardRelicChoice);
 panel.addEventListener('keyup',guardRelicChoice);
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||shell.inert||panel.inert||arrival.open)return;
+  if(screen==='pause'&&!debug&&['ArrowDown','ArrowUp'].includes(e.code)){
+    e.preventDefault();
+    const choices=[...panel.querySelectorAll('.pause-menu button')];
+    const step=e.code==='ArrowDown'?1:-1;
+    choices[(choices.indexOf(document.activeElement)+step+choices.length)%choices.length].focus();
+    return;
+  }
   if((e.code==='KeyP'||e.code==='Escape')&&(screen==='pause'||active())){
     e.preventDefault();
     if(!e.repeat){
@@ -1080,12 +1103,12 @@ window.addEventListener('keydown',e=>{
   }
   // Navigate one menu level at a time. The browser can force-close a
   // reused dialog on successive Escape presses, even after a screen change.
-  if(dialog.open&&e.code==='Escape'&&((!landing.hidden&&closable.has(screen))||helpFromSettings||screen==='sounds'||screen==='ended')){
+  if(dialog.open&&e.code==='Escape'&&(closable.has(screen)||screen==='ended')){
     e.preventDefault();
     if(!e.repeat)back();
     return;
   }
-  if(e.repeat&&e.key==='Enter'&&!landing.hidden){e.preventDefault();return;}
+  if(e.repeat&&(e.key==='Enter'||e.code==='Space')&&dialog.open){e.preventDefault();return;}
   if(dialog.open)return;
   if(!active()){
     if(landing.hidden||debug)return;

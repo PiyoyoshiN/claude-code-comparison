@@ -8,11 +8,12 @@ export const SHATTER=120, ERASE=180, RELEASE=100, RECLAIM_WINDOW=10;
 export const SECOND_FORM_NAME='永劫の囚人';
 export const LORD_HP=[8500,15000];
 export const ECHO_ABSENCE=15*HZ;
-// Only the timeweaver's stop can interrupt the closing half of form two.
+// Stun protection starts at transformation. Slow immunity still starts
+// when the lord erases the echoes at half health.
 export const finalResistance=e=>e.kind==='lord'&&e.form===2&&e.hp<=e.maxHp/2;
 export function interruptEnemy(e,ticks,timeStop=false){
   if(suspended(e))return;
-  if(finalResistance(e)){
+  if(e.kind==='lord'&&e.form===2){
     if(!timeStop)return;
     ticks=Math.min(ticks,Math.round(.2*HZ));
   }

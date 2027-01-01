@@ -153,17 +153,20 @@ test('the last spell rewinds two seconds of recorded footsteps and locks each ne
 });
 
 test('slower parties can fight past one minute and still finish both forms',()=>{
-  for(const [power,n] of [[50,7],[75,6],[75,7],[100,7]]){
+  // The least powerful party can win at either end of melee range
+  // without needing the boss to stay stunned.
+  for(const [power,n,radius=33] of [[50,7,30],[50,7,42],[75,6],[75,7],[100,7]]){
     const settings=settingsFor('?lord=1');
     const b=new CompanyBattle(createRun({...settings,power,allies:settings.allies.slice(0,n)}));
     const e=b.lord,p=b.player;
     for(let t=0;t<150*HZ&&b.phase==='active';t++){
       const a=angleTo(e,p),gap=dist(e,p);
-      const goal=gap>48?e:{x:e.x+33*Math.cos(a+.67),y:e.y+33*Math.sin(a+.67)};
+      const goal=gap>48?e:{x:e.x+radius*Math.cos(a+.67),y:e.y+radius*Math.sin(a+.67)};
       const danger=b.bolts.some(q=>dist(q,p)<16)||e.timer<=10&&inDanger(e,p);
       b.tick({...movement(b,goal),attack:true,skill:gap<50,dash:!p.inv&&danger});
     }
-    assert.equal(b.phase,'clear',JSON.stringify({power,n,age:b.age,form:e.form,hp:e.hp,player:p.hp}));assert.ok(e.erasureUsed);
+    assert.equal(b.phase,'clear',JSON.stringify({power,n,radius,age:b.age,form:e.form,hp:e.hp,player:p.hp}));assert.ok(e.erasureUsed);
+    assert.ok(b.age>60*HZ&&b.reclaims>0);
     assert.ok(b.echoes.every(g=>!g.erased));
   }
 });
@@ -175,7 +178,7 @@ test('two companions cannot clear the finale for an idle leader',()=>{
   assert.ok(settleRoom(b));assert.equal(b.run.mastery,4);
 });
 
-test('only time stop interrupts form two from half HP, for ten ticks in either mode',()=>{
+test('only time stop interrupts form two from the transformation, for ten ticks in either mode',()=>{
   for(const hard of [false,true]){
     for(const role of ['smith','weaver']){
       const run=expedition(63,role,5,29,hard);
@@ -187,9 +190,11 @@ test('only time stop interrupts form two from half HP, for ten ticks in either m
       };
       e.hp=e.maxHp/2;b.perks.rng=()=>0;
       b.perks.maybeStun(e);assert.equal(e.stunned,HZ);
-      awakenLord(b,e);e.hp=e.maxHp/2+1;
+      awakenLord(b,e);
+      b.perks.maybeStun(e);assert.equal(e.stunned,0);
       b.perks.rng=()=>1;
-      if(role==='weaver'){skill();assert.equal(e.stunned,25);}
+      skill();assert.equal(e.stunned,role==='weaver'?.2*HZ:0);
+      e.hp=e.maxHp/2+1;
       b.perks.rng=()=>0;
       b.perks.afterHit(e,1,{actor:p,kind:'normal'});
       assert.ok(e.slowUntil>b.perks.time);

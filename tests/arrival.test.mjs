@@ -84,12 +84,12 @@ test('the field camera moves to the guardian, restores on skip and keeps the bat
 
 
 test('the bell reacts to companions only until the first victory in the campaign',()=>{
-  assert.match(dialogue('boss',0,false)[0],/なんだなんだ/);
+  assert.match(dialogue('boss',0,false)[0],/よく来たな/);
   for(const n of [1,8]){
-    assert.match(dialogue('boss',n,false)[0],/増えてんじゃ/);
+    assert.match(dialogue('boss',n,false)[0],/先ほどより増えたな/);
     assert.deepEqual(dialogue('boss',n,true),dialogue('boss',0));
   }
-  assert.deepEqual(dialogue('observer'),['星ハドコニアルノ']);
+  assert.deepEqual(dialogue('observer'),['星ハ　何処ニ在ル']);
   assert.deepEqual(dialogue('lord'),[]);
 });
 

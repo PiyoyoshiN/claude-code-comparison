@@ -2,24 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {expedition,readExpedition,recordLife,settleRoom,succeedLife,advanceRoom,loot} from '../company/campaign.mjs';
-import {earnedTitles,titleList,titleName,titleNotice,titles} from '../company/honours.mjs';
+import {previousTitles,earnedTitles,titleList,titleName,titleNotice,titles} from '../company/honours.mjs';
 
-const original=['echo','reply','tower','forge','sky','tide','heart','reprise'];
 const reload=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 
-test('every new title has a stable ID in the naming brief and can be equipped independently',()=>{
-  const prompt=readFileSync(new URL('../docs/gemini-titles.txt',import.meta.url),'utf8');
-  const proposed=Array.from(prompt.matchAll(/^([a-z]+) /gm),m=>m[1]);
+test('each active title has its own save key, name, task and place in the book',()=>{
   const ids=titles.map(t=>t.id);
-  assert.equal(new Set(ids).size,45);
-  assert.equal(new Set(titles.map(t=>t.name)).size,45);
-  assert.deepEqual([...original,...proposed,'solo-tower','solo-forge','solo-sky','solo-tide','solo-heart'].sort(),[...ids].sort());
+  assert.equal(ids.length,32);
+  assert.equal(new Set(ids).size,ids.length);
+  assert.equal(new Set(titles.map(t=>t.name)).size,ids.length);
   assert.deepEqual(earnedTitles([...ids,'echo','<img>'],null),ids);
   assert.equal(titleName('<img>'),'');
   assert.match(titleNotice([ids.at(-1)],ids.length),/全称号達成/);
-  assert.doesNotMatch(titleList(original,true),/全称号達成/);
-  assert.doesNotMatch(titleList([],false),/残響消去|ハード|15秒/);
-  assert.match(titleList(['reunion'],false,'reunion'),/15秒/);
+  const book=titleList([],false);
+  assert.doesNotMatch(book,/残響消去|ハード|UR＋|ノーマル|15秒/);
+  assert.match(titleList([],true),/ハードで残響を一度も連れずに/);
+  assert.match(titleList(['bounty'],false,'bounty'),/満ちる月/);
+  const guide=readFileSync(new URL('../docs/honours.md',import.meta.url),'utf8');
+  for(const t of titles)assert.ok(guide.includes('| '+t.name+' | '+t.task+' |'),t.id);
+});
+
+test('inactive receipts are retained without rewarding unrelated conditions or re-equipping old names',()=>{
+  const data={titles:['blade','vigor','reply','five','together','echo','tide','invalid'],retiredTitles:['carry','blade']};
+  assert.deepEqual(previousTitles(data),['carry','blade','vigor','reply','five','together']);
+  assert.deepEqual(earnedTitles(data.titles,null),['echo','tide']);
+  assert.equal(titleName('blade'),'');
+  assert.deepEqual(previousTitles({titles:null}),[]);
 });
 
 test('old saves restore only provable conditions across generations without combining their gear',()=>{
@@ -29,25 +37,49 @@ test('old saves restore only provable conditions across generations without comb
   run.company[1].relics={stride:1,spring:1,glide:1};
   run.company[2].training=7;
   const before=earnedTitles([],reload(run));
-  assert.deepEqual(before,['echo','blades','gears','tower','forge']);
+  assert.deepEqual(before,['echo','tower','forge']);
   run.company[2].training=8;
   run.company[3].relics={mirror:1};
   run.company[4].vigor=3;
   run.company.push(recordLife({...run,role:'smith'}));
   run.crosscuts=1;run.echoKills=2;
   const after=earnedTitles(before,reload(run));
-  assert.deepEqual(after,['echo','reply','cross','trained','company','blades','gears','star','rare','tower','forge','vigor']);
+  assert.deepEqual(after,['echo','cross','company','star','rare','tower','forge']);
   assert.deepEqual(earnedTitles(after,expedition(21)),after);
 });
 
-test('stat ranks stack but count just once toward sets and never turn old gear into new series',()=>{
-  const run=expedition(32);
-  run.relics={haste:1,hasteR:1,hasteSR:1};
-  assert.deepEqual(earnedTitles([],reload(run)),['stack']);
+test('UR and each hard-exclusive UR+ have independent receipts, without stack or set titles',()=>{
+  const run=expedition(32,'blade',5,0,true);
+  const gear=()=>earnedTitles([],reload(run)).filter(id=>!['tower','forge','sky','tide','heart'].includes(id));
   run.relics={haste:3,crit:1,normal:1,stride:1,glide:1,brake:1};
-  assert.deepEqual(earnedTitles([],reload(run)),['blades','gears','both','stack']);
-  delete run.gearVersion;
-  assert.ok(!earnedTitles([],reload(run)).includes('stack'));
+  assert.deepEqual(gear(),[]);
+  for(const id of ['ruthless','bounty']){
+    run.relics={[id]:1};
+    assert.deepEqual(gear(),[id]);
+  }
+  run.relics={vessel:1,bounty:1,ruthless:1};
+  assert.deepEqual(gear(),['rare','ruthless','bounty']);
+});
+
+test('finishing twice requires a new clear. Reloading the first ending never counts again',()=>{
+  const finish=run=>{
+    assert.ok(settleRoom({run,phase:'clear',player:{hp:run.hp}}));
+    assert.equal(run.phase,'won');
+    return reload(run);
+  };
+  const first=finish(expedition(77,'blade',4,29));
+  const ids=earnedTitles([],first);
+  assert.ok(ids.includes('alone')&&!ids.includes('twice'));
+  assert.deepEqual(earnedTitles(ids,reload(first)),ids);
+  for(const hard of [false,true]){
+    const second=finish(expedition(78,'blade',first.mastery,29,hard));
+    const wins=earnedTitles([],second);
+    assert.equal(wins.includes('alone'),!hard);
+    assert.equal(wins.includes('alone-hard'),hard);
+    assert.ok(wins.includes('twice'));
+    second.company=[recordLife(second)];
+    assert.ok(!earnedTitles([],reload(second)).some(id=>id.startsWith('alone')));
+  }
 });
 
 test('goldwing needs a cleared room and a real encounter, not just a bird spawn',()=>{
@@ -67,7 +99,7 @@ test('restore inheritance only before a new reward could account for the matchin
   for(const picks of [[],['edge'],['edge','bank'],['edge','bank','hasteR']]){
     const next=reload(r);
     assert.ok(succeedLife(next,'blade',picks));
-    const expected=picks.length===3?['carry','heir']:picks.length?['carry']:[];
+    const expected=picks.length===3?['heir']:[];
     assert.deepEqual(recovered(next),expected);
     assert.deepEqual(recovered({...next,phase:'reward'}),expected);
     assert.deepEqual(recovered({...next,role:'ward'}),[]);

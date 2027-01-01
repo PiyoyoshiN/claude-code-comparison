@@ -126,7 +126,7 @@ test('normal gear stays on its owner, and the hard keeper inherits only eligible
   assert.ok(succeedLife(hard,'ward',['bank','critR','heart']));
   assert.deepEqual(reload(hard).company.slice(0,2),sharedCompanyFor(null,win));
   assert.ok(earnedTitles([],reload(hard)).includes('heir'));
-  assert.ok(earnedTitles([],reload(hard)).includes('carry'));
+  assert.ok(!earnedTitles([],reload(hard)).includes('carry'));
 });
 
 test('the first new life in hard counts from room one even if the last normal fall was in room 28',()=>{

@@ -357,8 +357,6 @@
 .title-tabs button:hover{border-color:var(--gold)}
 .title-tabs button small{display:block;margin-top:2px;font:600 12px var(--text);letter-spacing:.06em}
 .title-hint{margin:13px 0;font-size:13px;color:#c6d4d0}
-.job-hint,.honours:has([data-chapter=jobs][aria-pressed=true]) .title-hint:not(.job-hint){display:none}
-.honours:has([data-chapter=jobs][aria-pressed=true]) .job-hint{display:block}
 .honours ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .honours li{display:flex}
 .honours li>*{
@@ -545,4 +543,41 @@
   .trial-tools{width:100%;justify-content:center}
   .trial-tools>div{flex:1;max-width:210px}
   #debug-tools .trial-tools button{flex:1;padding:4px 3px}
+}
+
+/* A compact pause menu, with all five actions visible on a short screen. */
+#company-dialog[data-screen=pause]:has(.pause-menu),#company-dialog[data-screen=leave]{width:min(396px,94vw)}
+#company-dialog[data-screen=pause]:has(.pause-menu) #panel{padding:clamp(15px,4dvh,30px)}
+.pause-menu{display:grid;gap:5px}
+.pause-menu .glass-action{
+  display:flex;align-items:center;justify-content:center;gap:.6em;position:relative;
+  font:700 clamp(16px,2.3dvh,19px)/1.4 var(--serif);letter-spacing:.08em;
+  background:#0e1b22;border:1px solid #526269;min-height:clamp(43px,7dvh,55px);color:#eee7d5;padding:6px 10px
+}
+.pause-menu button::before{
+  content:"";position:absolute;left:1.2em;width:6px;height:6px;transform:rotate(45deg);
+  background:transparent;border:1px solid #496269
+}
+.pause-menu button:is(:focus,:hover){
+  background:linear-gradient(105deg,#58432a,#332c23);border-color:#dfbf79;color:#ffedbc;
+  box-shadow:inset 0 0 0 2px #342915;outline:none
+}
+.pause-menu button:is(:focus,:hover)::before{background:var(--gold);border-color:var(--gold);box-shadow:0 0 9px #ffdb8e99}
+.pause-menu button:last-child{margin-top:6px}
+.solo-option{display:flex;align-items:center;gap:8px 10px;margin:0 0 12px;padding:10px 12px;background:#102028;border:1px solid #52676b;cursor:pointer}
+.solo-option input{margin:0;accent-color:var(--gold);width:19px;height:19px}
+.solo-option b{font:700 17px var(--serif);white-space:nowrap}
+.solo-option span{font-size:13px;color:#d3dfdd}
+.solo-option:has(:checked){border-color:#e2c688;background:#372d22;color:#ffebbd}
+@media(max-height:500px){
+  #company-dialog[data-screen=pause]:has(.pause-menu) #panel{padding:8px 14px}
+  [data-screen=pause] .dialog-kicker{display:none}
+  [data-screen=pause] #dialog-heading{font-size:20px;margin-bottom:6px}
+  .pause-menu{gap:3px}
+  .pause-menu .glass-action{min-height:clamp(34px,13dvh,43px);padding-block:3px;font-size:15px}
+  .pause-menu button:last-child{margin-top:1px}
+}
+@media(max-width:470px){
+  .solo-option{display:grid;grid-template-columns:auto 1fr;gap:5px 9px}
+  .solo-option span{grid-column:2}
 }

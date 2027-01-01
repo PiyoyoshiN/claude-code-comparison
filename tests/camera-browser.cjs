@@ -202,7 +202,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.equal(await fov(),80);
   const saved=await save();
   assert.equal(JSON.parse(saved).run.position,11);
-  await click('pause');await action('home');await click('depart');await action('resume');await ready();
+  await click('pause');await action('leave');await action('home');await click('depart');await action('resume');await ready();
   assert.equal(await fov(),80);
   assert.equal(await save(),saved);
 

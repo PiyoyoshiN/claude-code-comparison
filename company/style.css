@@ -10,8 +10,8 @@
 .company-page :is(button,a):focus-visible{outline:2px solid var(--sea);outline-offset:2px}
 .company-page button:not(:disabled):active{filter:brightness(.88)}
 .company-shell{margin:0 auto}
-.utility,#members,#pause{display:flex;align-items:center;min-height:40px;gap:8px;font-weight:650;letter-spacing:.035em;font-size:14px;color:#dce4df}
-.utility:hover,#members:hover,#pause:hover{color:var(--gold)}
+.utility,#pause{display:flex;align-items:center;min-height:40px;gap:8px;font-weight:650;letter-spacing:.035em;font-size:14px;color:#dce4df}
+.utility:hover,#pause:hover{color:var(--gold)}
 .utility{justify-content:center;width:34px}
 .utility canvas{display:block;width:20px;height:20px;image-rendering:pixelated}
 .gem,.heart-unit,.heart-unit::before{display:inline-block;flex:none;vertical-align:middle;aspect-ratio:1;background:url('../assets/company/insignia.webp') no-repeat;background-size:400% 400%;background-position:calc(var(--x,0)*100%/3) calc(var(--y,0)*100%/3)}

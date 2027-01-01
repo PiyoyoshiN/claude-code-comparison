@@ -10,10 +10,10 @@
   <link rel="preload" href="./assets/company/inheritance.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css?v=20261231d">
-  <link rel="stylesheet" href="./company/style.css?v=20261231d">
-  <link rel="stylesheet" href="./company/dialog.css?v=20261231f">
+  <link rel="stylesheet" href="./company/style.css?v=20270101b">
+  <link rel="stylesheet" href="./company/dialog.css?v=20270101b">
   <link rel="stylesheet" href="./company/arrival.css?v=20270101a">
-  <link rel="stylesheet" href="./company/field.css?v=20270101a">
+  <link rel="stylesheet" href="./company/field.css?v=20270101b">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
@@ -24,15 +24,16 @@
       "./ui/relics.mjs":"./ui/relics.mjs?v=20261231f",
       "./company/campaign.mjs":"./company/campaign.mjs?v=20261231f",
       "./ui/field-guide.mjs":"./ui/field-guide.mjs?v=20261231d",
-      "./company/journal.mjs":"./company/journal.mjs?v=20261231f",
-      "./company/honours.mjs":"./company/honours.mjs?v=20261231f",
+      "./company/journal.mjs":"./company/journal.mjs?v=20270101b",
+      "./company/honours.mjs":"./company/honours.mjs?v=20270101b",
       "./company/party.mjs":"./company/party.mjs?v=20261231f",
       "./content/field-sounds.mjs":"./content/field-sounds.mjs?v=20261231g",
       "./company/sound-list.mjs":"./company/sound-list.mjs?v=20261231g",
+      "./company/lord.mjs":"./company/lord.mjs?v=20270101b",
       "./company/lord-art.mjs":"./company/lord-art.mjs?v=20261231g",
       "./company/epilogue.mjs":"./company/epilogue.mjs?v=20261231g",
       "./company/camera.mjs":"./company/camera.mjs?v=20270101a",
-      "./company/guardian-scenes.mjs":"./company/guardian-scenes.mjs?v=20270101a",
+      "./company/guardian-scenes.mjs":"./company/guardian-scenes.mjs?v=20270101b",
       "./company/arrival-art.mjs":"./company/arrival-art.mjs?v=20270101a",
       "./company/arrival.mjs":"./company/arrival.mjs?v=20270101a",
       "./company/screenings.mjs":"./company/screenings.mjs?v=20270101a",
@@ -73,7 +74,6 @@
       </div>
       <div class="room-info"><small id="region"></small><h2 id="room-name"></h2></div>
       <div class="field-tools">
-        <button type="button" id="members" aria-label="隊員手帳"><i class="gem book"></i><span>隊員手帳</span></button>
         <button id="fullscreen" class="utility" aria-label="全画面表示" title="全画面表示"><canvas data-icon="expand" aria-hidden="true"></canvas></button>
         <button type="button" id="pause" aria-label="一時停止" title="一時停止・再開（P / Esc）" aria-keyshortcuts="P Escape">Ⅱ<kbd aria-hidden="true">P</kbd></button>
       </div>
@@ -128,6 +128,6 @@
     <button type="button" autofocus>スキップ<span aria-hidden="true"></span></button>
   </div>
 </dialog>
-<script type="module" src="./company/game.mjs?v=20270101a"></script>
+<script type="module" src="./company/game.mjs?v=20270101b"></script>
 </body>
 </html>
