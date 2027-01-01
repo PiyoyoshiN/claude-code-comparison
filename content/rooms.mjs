@@ -12,19 +12,19 @@ const rooms = [
  ['tower','零時の鐘座','boss mite guard seer mite','plates','鐘は止まった。余韻だけが地下へ落ちていく。'],
  ['forge','蒸気弁の踊場','cog cog guard mite cog','hold','レバーの柄だけが、手の温度を覚えている。'],
  ['forge','炉床の渡り橋','smith cog mite cog guard smith','hold','二つの靴跡の間に、橋が渡された。'],
- ['forge','炉端の鐘','', 'rest','炉火のそばに、手を休める場所がある。'],
+ ['forge','炉端の鐘','cog guard smith cog ram cog','hold','炉火のそばに、手を休める場所がある。','炉の裏に、まだ温かい石の腰掛けを見つけた。'],
  ['forge','三番歯車の工房','smith ram cog cog smith guard','hold bell','歯車に付いた印は、一周ごとに誰かを待つ。'],
  ['forge','逆回転の送風室','cog smith ram cog seer smith ram','hold','風が止むと、向こう側の足音が聞こえる。'],
  ['forge','三軸の動力炉','axle cog smith','hold axes','三本の軸は、一つの槌では止まらない。'],
  ['sky','星を研ぐ回廊','reader reader mite eater','reflect','光は刃の腹で、別の星を選ぶ。'],
  ['sky','食刻の観測台','eater reader guard eater seer','reflect','影に歯形が残り、足音が一つ消えた。'],
- ['sky','消灯した天文台','','rest','灯を落として初めて見える星がある。'],
+ ['sky','消灯した天文台','reader guard eater seer reader','reflect','灯を落として初めて見える星がある。','望遠鏡の陰に、毛布の掛かった長椅子を見つけた。'],
  ['sky','二重星の測量室','reader eater ram reader guard eater','reflect hold','星の名を消しても、二点を結ぶ線は残る。'],
  ['sky','光条の螺旋階段','reader eater seer reader ram eater guard','reflect bell','踊り場の鏡だけ、夜明けを背にしている。'],
  ['sky','天球儀の眼','observer reader eater','reflect','観測者は自分の眼から来る光を見ない。'],
  ['tide','浅瀬の秒針','drowned vortex drowned mite','water sync','青い水面に、遅れて二つ目の波紋が立つ。'],
  ['tide','逆流の量水路','vortex drowned ram vortex seer','water sync','金の流れは先回りして岸に着く。'],
- ['tide','干潮の船着場','','rest','この舟は、帰ってくる音だけを乗せる。'],
+ ['tide','干潮の船着場','drowned vortex guard drowned seer','water sync','この舟は、帰ってくる音だけを乗せる。','桟橋の先に、波の届かない舟小屋を見つけた。'],
  ['tide','水鏡の閘門','drowned vortex reader drowned guard vortex','water reflect','水底の星も、刃を返せば道しるべになる。'],
  ['tide','沈み鐘の堤','vortex drowned smith vortex ram drowned','water hold sync','片方の岸が沈むとき、もう片方が息を吸う。'],
  ['tide','満ち潮の祭壇','priestess','water sync','二つの波が重なる一瞬、潮は音を手放す。'],
@@ -64,11 +64,11 @@ const circuits=[
  [['香箱の芯','water hold reflect',2],['巻き止め','hold reflect water sync',1]],
  []
 ];
-export const ROOMS=rooms.map(([tower,name,foes,systems,inscription],i)=>{
+export const ROOMS=rooms.map(([tower,name,foes,systems,inscription,shelter],i)=>{
   const area=towerById[tower], kinds=foes.split(' ').filter(Boolean);
   return {id:tower+'-'+(i+1),index:i,tower,name,foes:kinds,mechanics:systems.split(' '),inscription,
     accent:area.accent,tint:area.tint,layout:i%geometry.length,variation:i%3,
-    guardian:['boss','axle','observer','priestess','lord'].includes(kinds[0]),rest:systems==='rest',circuits:circuits[i],
+    guardian:['boss','axle','observer','priestess','lord'].includes(kinds[0]),shelter,circuits:circuits[i],
     targetMinutes:[3,4,4.5,5,5.5][['tower','forge','sky','tide','heart'].indexOf(tower)]};
 });
 export const FLOORS=ROOMS.filter(r=>r.tower==='tower');
@@ -105,7 +105,7 @@ export function floorPlan(run,{room=roomFor(run),bird=false}={}) {
   }
   const pads=shuffled(entry,rng), kinds=[...room.foes];
   if(room.step){const shift=(room.step*2)%kinds.length;kinds.push(...kinds.splice(0,shift));}
-  if(!original&&!room.rest&&!room.guardian)for(let i=0;i<(run.difficulty||0)+(run.inverse?2:0);i++)kinds.push(room.foes[i%room.foes.length]);
+  if(!original&&!room.guardian)for(let i=0;i<(run.difficulty||0)+(run.inverse?2:0);i++)kinds.push(room.foes[i%room.foes.length]);
   if(bird)kinds[1]='goldwing';
   const spawns=kinds.map((kind,i)=>{
     const [px,py]=room.guardian&&i===0?(arena?.boss??[224,69]):pads[i%pads.length];

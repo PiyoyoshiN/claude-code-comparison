@@ -40,9 +40,9 @@ test('01–04 double contact and shots before shields. Hard triples all enemies,
   }
 });
 
-test('02 and 03 close each loop with their signature pair, even across the half-HP transition',()=>{
+test('02 opens with a drop, closes with wheels and 03 keeps its pair, including at half HP',()=>{
   for(const [position,normal,fast] of [
-    [10,['rush','fan','ring','drop','gears'],['rush','ring','drop','gears','rush','drop','gears']],
+    [10,['drop','rush','fan','ring','gears'],['drop','rush','ring','gears','drop','fan','rush','gears']],
     [16,['beam','fan','ring','gaze','orbits'],['beam','gaze','orbits','fan','gaze','orbits']]
   ]){
     for(const changeAfter of [0,1,2,3,4,5,8,10]){

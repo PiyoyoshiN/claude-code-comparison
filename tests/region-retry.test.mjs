@@ -179,3 +179,38 @@ test('an intervening class keeps the eligible same-role echo and cannot pool oth
   assert.equal(next.hp,29);
   assert.equal(succeedLife(next,'blade',['bank']),false);
 });
+
+test('08, 14 and 20 are normal battles. Resting heals after victory and never replays on reward reload',async()=>{
+  const {CompanyBattle}=await import('../company/battle.mjs');
+  assert.equal(ROOMS.length,30);
+  assert.deepEqual(ROOMS.filter(r=>r.guardian).map(r=>r.index+1),[5,11,17,23,30]);
+  assert.deepEqual(ROOMS.filter(r=>r.shelter).map(r=>r.index+1),[8,14,20]);
+  for(const hard of [false,true])for(const pos of [7,13,19]){
+    const run=expedition(275,'blade',5,pos,hard);
+    run.hp=1;run.cleanRooms=2;
+    const b=new CompanyBattle(run);
+    assert.ok(b.plan.arena&&b.enemies.length>=5&&b.enemies.every(e=>!e.major));
+    b.tick();assert.equal(b.phase,'active');assert.equal(b.player.hp,1);
+    assert.equal(settleRoom(b),false);assert.equal(run.hp,1);
+    assert.equal(advanceRoom(run,loot(run)[0]),false);
+    const failed=reload(run);fall(failed);
+    assert.equal(failed.phase,'inherit');
+    assert.equal(retryPosition(failed),pos-2);
+    for(const e of b.enemies){
+      e.mode='recover';b.strike(e,e.hp,false,0);
+    }
+    b.tick();assert.equal(b.phase,'clear');assert.ok(settleRoom(b));
+    assert.equal(run.phase,'reward');assert.equal(run.vigor,1);
+    assert.equal(run.hp,lifeStats(run).hp);
+    const reward=reload(run);
+    assert.equal(reward.phase,'reward');assert.deepEqual(loot(reward),loot(run));
+    assert.equal(loot(reward).length,3);
+    assert.equal(settleRoom(b),false);
+    assert.ok(advanceRoom(reward,loot(reward)[0]));
+    assert.deepEqual([reward.position,reward.phase],[pos+1,'battle']);
+    assert.equal(reward.hp,lifeStats(reward).hp);
+    const old=reload({...run,phase:'reward',stars:false,bird:false,cleanRooms:2,vigor:0,bonus:false});
+    assert.equal(old.phase,'reward');assert.equal(old.cleanRooms,2);
+    assert.ok(advanceRoom(old,loot(old)[0]));assert.equal(old.position,pos+1);
+  }
+});

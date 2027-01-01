@@ -11,9 +11,9 @@
   <link rel="preload" href="./assets/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./style.css?v=20261231d">
   <link rel="stylesheet" href="./company/style.css?v=20270101b">
-  <link rel="stylesheet" href="./company/dialog.css?v=20270101b">
+  <link rel="stylesheet" href="./company/dialog.css?v=20270102a">
   <link rel="stylesheet" href="./company/arrival.css?v=20270101a">
-  <link rel="stylesheet" href="./company/field.css?v=20270101b">
+  <link rel="stylesheet" href="./company/field.css?v=20270102a">
   <link rel="stylesheet" href="./company/party.css">
   <script type="importmap">
     {"imports":{
@@ -22,22 +22,27 @@
       "./content/enemies.mjs":"./content/enemies.mjs?v=20261231f",
       "./content/relics.mjs":"./content/relics.mjs?v=20261231f",
       "./ui/relics.mjs":"./ui/relics.mjs?v=20261231f",
-      "./company/campaign.mjs":"./company/campaign.mjs?v=20261231f",
+      "./company/attacks.mjs":"./company/attacks.mjs?v=20270102a",
+      "./company/attack-toggle.mjs":"./company/attack-toggle.mjs?v=20270102a",
+      "./company/gear.mjs":"./company/gear.mjs?v=20270102a",
+      "./company/guardians.mjs":"./company/guardians.mjs?v=20270102a",
+      "./content/rooms.mjs":"./content/rooms.mjs?v=20270102a",
+      "./company/campaign.mjs":"./company/campaign.mjs?v=20270102a",
       "./ui/field-guide.mjs":"./ui/field-guide.mjs?v=20261231d",
-      "./company/journal.mjs":"./company/journal.mjs?v=20270101b",
-      "./company/honours.mjs":"./company/honours.mjs?v=20270101b",
+      "./company/journal.mjs":"./company/journal.mjs?v=20270102a",
+      "./company/honours.mjs":"./company/honours.mjs?v=20270102a",
       "./company/party.mjs":"./company/party.mjs?v=20261231f",
       "./content/field-sounds.mjs":"./content/field-sounds.mjs?v=20261231g",
       "./company/sound-list.mjs":"./company/sound-list.mjs?v=20261231g",
       "./company/lord.mjs":"./company/lord.mjs?v=20270101b",
       "./company/lord-art.mjs":"./company/lord-art.mjs?v=20261231g",
       "./company/epilogue.mjs":"./company/epilogue.mjs?v=20261231g",
-      "./company/camera.mjs":"./company/camera.mjs?v=20270101a",
+      "./company/camera.mjs":"./company/camera.mjs?v=20270102a",
       "./company/guardian-scenes.mjs":"./company/guardian-scenes.mjs?v=20270101b",
       "./company/arrival-art.mjs":"./company/arrival-art.mjs?v=20270101a",
       "./company/arrival.mjs":"./company/arrival.mjs?v=20270101a",
       "./company/screenings.mjs":"./company/screenings.mjs?v=20270101a",
-      "./company/debug.mjs":"./company/debug.mjs?v=20270101a"
+      "./company/debug.mjs":"./company/debug.mjs?v=20270102a"
     }}
   </script>
 </head>
@@ -102,7 +107,7 @@
       <div class="touch-buttons">
         <button id="touch-skill"><span class="slot"><i class="gem star"></i></span><span class="move-name"><span id="skill-name">固有技</span><b id="skill-time"></b></span><kbd>E</kbd></button>
         <button id="touch-dash"><span class="slot"><i class="gem boot"></i></span><span class="move-name">回避<b id="dash-time"></b></span><kbd>SPACE</kbd></button>
-        <button id="touch-attack"><span class="slot"><i class="gem swords"></i></span><span class="move-name">攻撃<b>長押し</b></span><kbd>J</kbd></button>
+        <button id="touch-attack"><span class="slot"><i class="gem swords"></i></span><span class="move-name">攻撃</span><kbd>J</kbd></button>
       </div>
     </div>
     <div id="debug-tools" hidden>
@@ -128,6 +133,6 @@
     <button type="button" autofocus>スキップ<span aria-hidden="true"></span></button>
   </div>
 </dialog>
-<script type="module" src="./company/game.mjs?v=20270101b"></script>
+<script type="module" src="./company/game.mjs?v=20270102a"></script>
 </body>
 </html>

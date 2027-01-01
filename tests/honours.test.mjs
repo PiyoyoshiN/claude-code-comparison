@@ -8,13 +8,16 @@ const reload=run=>readExpedition(JSON.parse(JSON.stringify({version:1,run})));
 
 test('each active title has its own save key, name, task and place in the book',()=>{
   const ids=titles.map(t=>t.id);
-  assert.equal(ids.length,32);
+  assert.equal(ids.length,33);
   assert.equal(new Set(ids).size,ids.length);
   assert.equal(new Set(titles.map(t=>t.name)).size,ids.length);
   assert.deepEqual(earnedTitles([...ids,'echo','<img>'],null),ids);
   assert.equal(titleName('<img>'),'');
   assert.match(titleNotice([ids.at(-1)],ids.length),/全称号達成/);
   const book=titleList([],false);
+  assert.equal((book.match(/<ul /g)||[]).length,1);
+  assert.equal((book.match(/<li /g)||[]).length,ids.length);
+  assert.doesNotMatch(book,/data-chapter|<ul [^>]*hidden|第一・第二形態/);
   assert.doesNotMatch(book,/残響消去|ハード|UR＋|ノーマル|15秒/);
   assert.match(titleList([],true),/ハードで残響を一度も連れずに/);
   assert.match(titleList(['bounty'],false,'bounty'),/満ちる月/);

@@ -34,7 +34,7 @@ test('each recording has headroom, a distinct transient, trimmed leader and quie
   }
   assert.equal(heads.size,20);
 });
-test('preload follows the room and all deployed gear, leaving rests and final guardian alone',()=>{
+test('preload follows the room and all deployed gear, including shelters and excluding the final guardian',()=>{
   const r=expedition(51,'blade',0);
   r.company.push(recordLife({...r,role:'ward',relics:{archive:1}}));
   const b=new CompanyBattle(r);
@@ -47,9 +47,10 @@ test('preload follows the room and all deployed gear, leaving rests and final gu
   }
   const sky=visitSounds(new CompanyBattle(expedition(35,'archer',5,16)));
   assert.ok(['memory-aim','memory-ray','memory-fall','observer-ray'].every(k=>sky.includes(k)));
-  for(const room of [ROOMS.find(r=>r.rest),ROOMS.at(-1)]){
-    assert.deepEqual(visitSounds(new CompanyBattle(expedition(51,'blade',5,room.index))),[]);
+  for(const room of ROOMS.filter(r=>r.shelter)){
+    assert.ok(visitSounds(new CompanyBattle(expedition(51,'blade',5,room.index))).length>0);
   }
+  assert.deepEqual(visitSounds(new CompanyBattle(expedition(51,'blade',5,29))),[]);
 });
 test('a dead caster loses its warning, while the other caster on the opposite side can fire',()=>{
   const b=new CompanyBattle(expedition(35,'archer',5,16)),p=b.player,[observer,left,right]=b.enemies;

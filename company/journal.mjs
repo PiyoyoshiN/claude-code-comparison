@@ -107,7 +107,7 @@ export function mapDetails(save,index){
   const region=regions[index],done=progress(save);
   const cards=region.rooms.map(room=>{
     const here=save&&position(save)===room.index&&save.phase!=='won';
-    const label=here?checkpointStatus(save):room.index<done?'踏破':room.rest?'休息':room.guardian?'番人':'';
+    const label=here?checkpointStatus(save):room.index<done?'踏破':room.guardian?'番人':'';
     return '<li '+(here?'aria-current="step"':'')+'><b>'+two(room.index+1)+'</b><span>'+room.name+'</span><em>'+label+'</em></li>';
   }).join('');
   return '<div class="atlas-banner landscape" style="'+scene(region.id)+'"><span>第'+(index+1)+'地域</span>'+

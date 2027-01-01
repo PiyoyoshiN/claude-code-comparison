@@ -2,14 +2,14 @@ import {angleTo,clamp,dist,H,HZ,random} from '../content/math.mjs';
 
 // The last guardian runs its own encounter. This table applies only to 01–04.
 const opening={
-  axle:['rush','fan','ring','drop','gears'],
+  axle:['drop','rush','fan','ring','gears'],
   observer:['beam','fan','ring','gaze','orbits'],
   priestess:['surf','bubble','spiral','fan']
 };
-// Each faster sequence still casts its signature pair twice, closing each pass.
+// The axle opens with a falling gear and ends each combo with eight throws.
 export const guardianPatterns={
   boss:['rush','fan','ring'],
-  axle:['rush','ring','drop','gears','rush','drop','gears'],
+  axle:['drop','rush','ring','gears','drop','fan','rush','gears'],
   observer:['beam','gaze','orbits','fan','gaze','orbits'],
   priestess:['surf','spiral','bubble','surf','ring']
 };

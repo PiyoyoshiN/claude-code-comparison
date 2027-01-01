@@ -221,6 +221,28 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   }
   await evaluate('localStorage.removeItem('+JSON.stringify(key)+')');
   await rpc('Page.navigate',{url});await until(isReady);
+  // Exercise the build served to Chrome, including the page's versioned imports.
+  const bladeShot=await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs');
+    const {expedition,recordLife}=await import('./company/campaign.mjs');
+    const {FRAME}=await import('./content/math.mjs');
+    const {gear}=await import('./company/gear.mjs');
+    const run=expedition(37,'archer',5);
+    run.company=[recordLife({...run,role:'blade',relics:{}})];
+    run.relics={ruthless:1};
+    const b=new CompanyBattle(run);b.plan.props=[];
+    const p=Object.assign(b.player,{x:175,y:150,angle:0,inv:0,flags:FRAME.swing});
+    const ally=Object.assign(b.echoes[0].actor,{x:192,y:150,inv:0,hp:100,maxHp:100});
+    const guard=Object.assign(b.enemies[0],{kind:'smith',angle:Math.PI,mode:'hunt',x:198,y:150,hp:500,maxHp:500});
+    b.enemies=[guard,{...guard,id:4,x:223}];
+    const guarded=b.guarded(guard,0);
+    b.act(p,false);
+    for(let i=0;i<11;i++)b.projectiles();
+    return {guarded,ally:ally.hp,foes:b.enemies.map(e=>e.hp),desc:gear.ruthless.desc};
+  })()`);
+  assert.deepEqual(bladeShot,{guarded:true,ally:99.82,foes:[482,482],
+    desc:'通常攻撃は範囲内で必中。ガードを無視し、必ず会心。会心ダメージはさらに3倍。味方にもダメージが及ぶ。'});
+  console.log('PASS Ruthless Blade: ally HP 99.82/100, both enemies 482/500, guard bypass and text intact.');
   const changeVolume=(channel,value)=>evaluate(`(()=>{const s=document.querySelector('[data-level=${channel}]');s.value=${value};s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const audible=()=>evaluate("document.querySelector('[data-audible]').getAttribute('aria-checked')");
   assert.ok(await evaluate("!document.querySelector('#sound')"));
@@ -316,15 +338,22 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal(await evaluate("document.querySelectorAll('.honours li.earned').length"),0);
   assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),titles.length);
   assert.doesNotMatch(await value('panel'),/ハード|15秒|残響消去/);
-  const chapters=['legacy','relics','guardians','solo','trials'];
-  const seenCards=new Set();
-  for(const chapter of chapters){
-    await tap('button[data-chapter='+chapter+']');
-    const visible=await evaluate("Array.from(document.querySelectorAll('.honours li.locked'),(li,i)=>li.offsetWidth?i:-1).filter(i=>i>=0)");
-    assert.equal(visible.length,titles.filter(t=>t.chapter===chapter).length,chapter);
-    for(const i of visible)seenCards.add(i);
-  }
-  assert.equal(seenCards.size,titles.length);
+  const checkLongList=async()=>{
+    const list=await evaluate(`(()=>{
+      const d=document.querySelector('#company-dialog'),cards=[...d.querySelectorAll('.honours li')];
+      const rows=cards.map(li=>li.getBoundingClientRect());
+      const single=rows.every((r,i)=>r.width>r.height&&(!i||r.top>=rows[i-1].bottom-1));
+      const fits=d.scrollWidth<=d.clientWidth&&cards.every(li=>li.scrollWidth<=li.clientWidth+1);
+      const pages=d.querySelectorAll('[data-chapter],.title-tabs').length;
+      d.scrollTop=d.scrollHeight;
+      const last=cards.at(-1).getBoundingClientRect(),box=d.getBoundingClientRect();
+      const reached=d.scrollTop>0&&last.top>=box.top&&last.bottom<=box.bottom+1;
+      d.scrollTop=0;
+      return {single,fits,reached,pages,count:cards.length};
+    })()`);
+    assert.deepEqual(list,{single:true,fits:true,reached:true,pages:0,count:titles.length});
+  };
+  await checkLongList();
   await action('close');assert.equal(await value('dialog-heading'),'プレイ記録');await action('home');
   assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
   assert.equal(await record(),null);
@@ -761,10 +790,19 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.equal((await record()).pending,undefined);
   await rpc('Page.reload');await until(isReady);await depart();
   assert.ok(await evaluate("!document.querySelector('.title-notice')"));
-  // The eighth room should go directly from its preview to a settled rest stop.
-  await setSave({...expedition(1729,'blade',1,6),phase:'reward',hp:1});
-  assert.match(await value('panel'),/次は休息.*炉端の鐘/);
+  // The resting place is found only after the regular encounter is won.
+  const approach=expedition(1729,'archer',5,6);
+  approach.relics={heartSR:5,reachSR:4,hasteSR:4,normalSR:5};
+  await setSave({...approach,phase:'reward',hp:10});
+  assert.doesNotMatch(await value('panel'),/次は休息/);
   await chooseItem();
+  assert.equal((await stored()).phase,'battle');
+  assert.equal(await value('room-name'),'炉端の鐘');
+  assert.ok(await evaluate("document.body.classList.contains('playing')"));
+  await rpc('Input.dispatchKeyEvent',{type:'keyDown',code:'KeyZ',key:'z'});
+  await evaluate("for(let t=0;t<400&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
+  await rpc('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyZ',key:'z'});
+  assert.match(await value('panel'),/石の腰掛けを見つけた/);
   const rested=await stored();
   assert.equal(rested.position,7);assert.equal(rested.phase,'reward');
   assert.equal(rested.hp,lifeStats(rested).hp);
@@ -775,7 +813,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   assert.match(await value('saved-note'),/^08室/);
   assert.equal(await value('record-depth'),'遺物を選択');
   await afterEntry(action('resume'));await advance(5);
-  assert.equal(await value('dialog-heading'),'休息の鐘が鳴った');
+  assert.equal(await value('dialog-heading'),'ひとときの休息');
   assert.deepEqual(await stored(),rested);
   await guardChoice('[data-item]');
   await chooseItem();assert.equal((await stored()).position,8);
@@ -1299,7 +1337,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Page.reload');await until(isReady);
   assert.equal(await selected(),'fresh');
   assert.ok(await evaluate("document.getElementById('depart').disabled"));
-  await click('journal');await action('honours');await tap('button[data-chapter=legacy]');
+  await click('journal');await action('honours');
   assert.match(await value('panel'),/ハード/);
   assert.equal(await evaluate("document.querySelectorAll('.honours li.locked').length"),titles.length-collected.length);
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.honours li.earned button[data-title]'),b=>b.dataset.title).sort()"),[...collected].sort());
@@ -1311,11 +1349,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('button[data-title][aria-pressed=true]'),b=>b.dataset.title)"),id?[id]:[]);
   };
   await pressAt('button[data-title=echo]');await checkTitle('echo');
-  await tap('button[data-chapter=guardians]');await tap('button[data-title=tower]');await checkTitle('tower');
+  await pressAt('button[data-title=tower]');await checkTitle('tower');
   await tap('button[data-title=tower]');await checkTitle('');
   await action('back');assert.equal(await value('dialog-heading'),'プレイ記録');await action('home');
   assert.ok(await evaluate("document.getElementById('worn-title').hidden"));
-  await click('journal');await action('honours');await tap('button[data-chapter=legacy]');
+  await click('journal');await action('honours');
   await tap('button[data-title=echo]');await checkTitle('echo');
   await snap('company-honours');
   await rpc('Page.reload');await until(isReady);
@@ -1325,12 +1363,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await snap('home-mobile');
   await click('journal');await action('honours');await checkTitle('echo');
-  for(const chapter of chapters){
-    await tap('button[data-chapter='+chapter+']');
-    assert.ok(await evaluate("document.querySelector('#company-dialog').scrollWidth<=document.querySelector('#company-dialog').clientWidth"),chapter);
-    if(chapter==='solo')await snap('company-solo-mobile');
-  }
-  await tap('button[data-chapter=legacy]');await snap('company-honours-mobile');
+  await checkLongList();await snap('company-honours-mobile');
   await action('back');assert.equal(await value('dialog-heading'),'プレイ記録');
   await rpc('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await until("matchMedia('(prefers-reduced-motion: reduce)').matches");
@@ -1488,8 +1521,9 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await afterEntry(click('debug-retry'));assert.equal(await value('room-name'),'満ち潮の祭壇');
   await click('debug-settings');await chooseRoom(7);
   assert.ok(await evaluate("document.querySelector('#debug-form [name=secondHalf]').disabled"));
-  await startTest();await advance(2);assert.equal(await value('dialog-heading'),'部屋をクリア');
-  await action('debug-settings');await chooseRoom(4);await startTest();
+  await startTest();await advance(2);assert.equal(await value('room-name'),'炉端の鐘');
+  assert.ok(await evaluate("!document.querySelector('dialog[open]')"));
+  await click('debug-settings');await chooseRoom(4);await startTest();
   for(let i=0;i<22&&!(await evaluate("document.querySelector('#company-dialog').open"));i++)await advance(120);
   assert.equal(await value('dialog-heading'),'戦闘終了');
   await afterEntry(action('debug-retry'));await click('pause');await action('debug-settings');
@@ -1597,11 +1631,11 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
     const effect={forge:'gear-drop',sky:'observer-ray',tide:'tide-surge'}[atlas];
     await until(`performance.getEntriesByType('resource').some(r=>r.name.endsWith('/${effect}.wav'))`);
     if(position===22)await rpc('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    if(position!==22){
+    if(position===16){
       await advance(300);
       assert.equal(await evaluate('specialFrames'),0,atlas+' should not open with a finisher');
     }
-    await advance(position===22?90:50);await snap('guardian-'+atlas+'-tell');
+    await advance(position===22?90:position===10?76:50);await snap('guardian-'+atlas+'-tell');
     await advance(position===22?128:39);await snap('guardian-'+atlas+'-cast');
     if(position===16){await advance(80);await snap('guardian-sky-orbits');}
     assert.ok(await evaluate('specialFrames>0'),atlas);

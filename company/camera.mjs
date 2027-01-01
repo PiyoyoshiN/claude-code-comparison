@@ -4,7 +4,7 @@ import {CompanyRenderer} from './lantern-art.mjs';
 
 // Scale both axes relative to the current device viewport. The optional
 // override is supplied only by the battle test, never by an expedition URL.
-export const roomView=(room,ordinary=80)=>room.guardian||room.rest?100:ordinary;
+export const roomView=(room,ordinary=80)=>room.guardian?100:ordinary;
 const duration=Math.round(.44*HZ);
 
 export class FieldCamera {
@@ -64,7 +64,7 @@ export class FieldRenderer extends CompanyRenderer {
   enterRoom(room,transition,ordinary){
     // Rest and restored checkpoints show a static frame behind the menu.
     // They cannot finish a tween because the simulation clock is stopped.
-    this.setView(roomView(room,ordinary),0,transition&&!room.rest);
+    this.setView(roomView(room,ordinary),0,transition);
   }
   setView(percent,tick,animate){
     this.camera.change(percent,tick,animate&&!this.reduced);

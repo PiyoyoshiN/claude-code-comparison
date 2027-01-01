@@ -126,7 +126,11 @@ html:has(.playing),body.playing{overscroll-behavior:none;overflow:hidden}
 .touch-buttons button.held .slot,.touch-buttons button:hover .slot{border-color:var(--gold);filter:brightness(1.25)}
 .touch-buttons .charging b{color:#eac697}
 #touch-attack .slot{border-color:#bca068;background:linear-gradient(#6d522a,#392819)}
-#touch-attack b{color:#e6bc7c}
+#touch-attack[aria-pressed=true] .slot{
+  border-color:#fff2b4;
+  box-shadow:0 0 0 1px #fff2b4,0 0 10px 2px #ffdf7b76,inset 0 0 6px #ffe29055;
+  filter:none
+}
 #touch-skill:not(.charging) .slot{border-color:var(--sea)}
 .joy{display:none}
 @media(max-width:1110px){

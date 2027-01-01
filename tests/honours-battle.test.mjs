@@ -4,7 +4,7 @@ import {HZ} from '../content/math.mjs';
 import {CompanyBattle} from '../company/battle.mjs';
 import {expedition,recordLife,ROLES} from '../company/campaign.mjs';
 import {battleTitles} from '../company/honours.mjs';
-import {awakenLord,ECHO_ABSENCE,ERASE,RELEASE} from '../company/lord.mjs';
+import {SHATTER,awakenLord,ECHO_ABSENCE,ERASE,RELEASE} from '../company/lord.mjs';
 
 function room(number,allies=[],role='blade'){
   const run=expedition(412,role,5,number-1);
@@ -46,13 +46,13 @@ test('healing does not restore a flawless clear in either ordinary rooms or the 
   }
 });
 
-test('ten seconds is inclusive, and neither rest nor guardian rooms qualify for swift',()=>{
+test('ten seconds is inclusive, including shelter battles but excluding guardians',()=>{
   const fast=room(1),slow=room(1);
   fast.age=10*HZ-1;slow.age=10*HZ;
   assert.ok(finish(fast).includes('swift'));
   assert.ok(!finish(slow).includes('swift'));
-  assert.deepEqual(finish(room(8)),[]);
-  assert.deepEqual(finish(room(5)),['untouched','solo-tower']);
+  assert.deepEqual(finish(room(8)),['untouched','swift']);
+  assert.deepEqual(finish(room(5)),['solo-tower']);
 });
 
 test('the keeper stays unharmed when an ally falls and the finisher owns the kill',()=>{
@@ -60,7 +60,7 @@ test('the keeper stays unharmed when an ally falls and the finisher owns the kil
   const b=room(23,allies),c=room(23,allies);
   const down=c.echoes[0].actor;
   down.inv=0;c.damageActor(down,99,c.enemies[0]);
-  assert.deepEqual(finish(c),['untouched','still']);
+  assert.deepEqual(finish(c),['still']);
   const ids=finish(b,b.enemies,true);
   assert.ok(ids.includes('finish')&&!ids.includes('eight')&&!ids.includes('together'));
   const ordinary=room(1,allies),other=finish(ordinary,ordinary.enemies,true);
@@ -130,10 +130,10 @@ test('all eight living echoes must be present when the lord falls, after erasure
     b.strike(e,e.hp/2,false,0);advance(b,ERASE+ECHO_ABSENCE);
     b.strike(e,e.hp,false,0);advance(b,RELEASE);
     assert.equal(b.phase,'clear');
-    assert.deepEqual(battleTitles(b),['untouched',...(count===8?['eight']:count?[]:['solo-heart'])]);
+    assert.deepEqual(battleTitles(b),count===8?['unscarred','eight']:count?['unscarred']:['solo-heart','unscarred']);
     if(count===8){
       b.echoes[0].pose=null;
-      assert.deepEqual(battleTitles(b),['untouched']);
+      assert.deepEqual(battleTitles(b),['unscarred']);
     }
   }
 });
@@ -149,4 +149,27 @@ test('retired job achievements cannot unlock on defeat',()=>{
     assert.deepEqual(fall(b),[]);
   }
   assert.deepEqual(fall(room(1)),[]);
+});
+
+test('the keeper must take no damage across both lord forms, even after healing or switching forms',()=>{
+  for(const hard of [false,true])for(const hit of ['none','first','second','ally']){
+    const run=expedition(247,'blade',5,29,hard);
+    run.company=[recordLife({...run,role:'ward'})];
+    const b=new CompanyBattle(run),e=b.lord;
+    const hurt=p=>{
+      p.inv=0;b.damageActor(p,1,e);assert.ok(p.hp<p.maxHp);
+      b.perks.heal(p,p.maxHp);assert.equal(p.hp,p.maxHp);
+    };
+    if(hit==='first')hurt(b.player);
+    if(hit==='ally')hurt(b.echoes[0].actor);
+    b.strike(e,e.hp,false,0);
+    assert.deepEqual(battleTitles(b),[]);
+    advance(b,SHATTER);assert.equal(e.form,2);
+    b.strike(e,e.hp/2,false,0);advance(b,ERASE);
+    if(hit==='second')hurt(b.player);
+    b.strike(e,e.hp,false,0);advance(b,RELEASE);assert.equal(b.phase,'clear');
+    const ids=battleTitles(b);
+    assert.equal(ids.includes('unscarred'),hit==='none'||hit==='ally',hit);
+    assert.ok(!ids.includes('untouched')&&!ids.includes('still'));
+  }
 });

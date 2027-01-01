@@ -35,7 +35,12 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   // loading barrier, then sample the first, middle and last transition frames.
   for(const leg of [0,1,2]){
     assert.equal(await value('allies'),'3 / 3人');
-    await press('keyDown','KeyJ');
+    await press('keyDown','KeyZ');
+    if(leg===1){
+      // Evade the opening gear after the field has zoomed out.
+      await advance(56);await press('keyDown','KeyD');await press('keyDown','KeyK');await advance(1);
+      await press('keyUp','KeyK');await press('keyUp','KeyD');
+    }
     const ended=await evaluate(`(()=>{
       for(let t=0;t<320;t++){
         advance(1,80.001);
@@ -43,7 +48,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
       }
       return false;
     })()`);
-    await press('keyUp','KeyJ');
+    await press('keyUp','KeyZ');
     assert.ok(ended,'room did not finish '+leg);
     if(leg===2)break;
     await ready();
@@ -156,6 +161,50 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   await motion('no-preference');
   console.log('PASS guardian preview: focus, skip, reduced motion, automatic return and save isolation.');
 
+  // The trial gesture never remaps Z or the aimed mouse button.
+  await rpc('Page.navigate',{url:new URL('?debug=1&room=8&view=80',url).href});
+  await until("document.querySelector('#debug-form [name=position]')?.value==='7'");
+  await tap('#debug-form [type=submit]');await ready();
+  await evaluate(`(async()=>{
+    const {CompanyBattle}=await import('./company/battle.mjs'),tick=CompanyBattle.prototype.tick;
+    CompanyBattle.prototype.tick=function(input){window.command=input;return tick.call(this,input);};
+  })()`);
+  const attackState=()=>evaluate(`(()=>{
+    const button=document.querySelector('#touch-attack'),style=getComputedStyle(button.querySelector('.slot'));
+    return [button.getAttribute('aria-pressed'),style.borderColor,command.attack,button.querySelector('.move-name').textContent];
+  })()`);
+  await press('keyDown','KeyJ');await advance(4);await press('keyUp','KeyJ');await advance(2);
+  const manual=await attackState();
+  assert.equal(manual[0],'false');assert.equal(manual[2],false);
+  await press('keyDown','KeyZ');await advance(35);assert.equal(await evaluate('command.attack'),true);
+  await press('keyUp','KeyZ');await advance(1);assert.deepEqual(await attackState(),manual);
+  await press('keyDown','KeyJ');await advance(31);await press('keyUp','KeyJ');await advance(2);
+  assert.deepEqual(await attackState(),['true','rgb(255, 242, 180)',true,'攻撃']);
+  await press('keyDown','KeyK');await press('keyDown','KeyE');await advance(1);
+  assert.ok(await evaluate('command.attack&&command.dash&&command.skill'));
+  await press('keyUp','KeyK');await press('keyUp','KeyE');
+  const aim=await evaluate("(()=>{const r=document.querySelector('#arena').getBoundingClientRect();return {x:r.x+r.width*.6,y:r.y+r.height*.45};})()");
+  for(const type of ['mousePressed','mouseReleased'])await rpc('Input.dispatchMouseEvent',{type,...aim,button:'left',clickCount:1});
+  await advance(1);assert.ok(await evaluate('command.attack&&Number.isFinite(command.aim)'));
+  await advance(1);assert.ok(await evaluate("command.attack&&!('aim' in command)"));
+  await press('keyDown','KeyJ');await advance(65);await press('keyUp','KeyJ');await advance(1);
+  assert.deepEqual(await attackState(),manual);
+  await size(844,390,true);await advance(2);
+  const sword=await evaluate("(()=>{const r=document.querySelector('#touch-attack .slot').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+  const touch=async(n,cancel=false)=>{
+    await rpc('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[sword]});
+    await advance(n);
+    await rpc('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+    await advance(2);
+  };
+  await touch(14,true);await advance(18);assert.deepEqual(await attackState(),manual);
+  await touch(32);assert.equal((await attackState())[0],'true');await snap('attack-hold');
+  await click('pause');await action('help');assert.match(await value('panel'),/自動攻撃/);
+  await action('back');assert.equal(await value('dialog-heading'),'一時停止');
+  await action('back');await advance(1);assert.deepEqual(await attackState(),manual);
+  assert.equal(await save(),before);await size(1280,820);
+  console.log('PASS trial auto-attack: manual, hold, release, aim, skill, dash, touch cancel, pause and save isolation.');
+
   // Enter through a real saved reward. Keep the production controls, gear and
   // checkpoint flow on both sides of the guardian, even with a trial URL flag.
   const {expedition,lifeStats,SAVE_KEY}=await import('../company/campaign.mjs');
@@ -177,6 +226,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.ok(await evaluate("document.querySelector('#debug-tools').hidden&&!document.querySelector('[data-view]')"));
   await tap('[data-item]');await ready();
   assert.equal(await value('room-name'),'三軸の動力炉');
+  assert.ok(await evaluate("!document.querySelector('#touch-attack').hasAttribute('aria-pressed')"));
   assert.equal(await fov(),80);
   const bossHud=await hud();
   await advance(11);assert.equal(await fov(),90);
@@ -233,10 +283,14 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
     await advance(1);assert.equal(await fov(),80);await snap('campaign-camera-'+w);
   }
   await motion('reduce');
-  const rest=expedition(1,'blade',1,6);rest.phase='reward';
-  await restore(rest);await tap('[data-item]');
-  await until("document.querySelector('#dialog-heading')?.textContent==='休息の鐘が鳴った'");
-  assert.equal(await fov(),100);
+  const rest=expedition(1,'archer',5,6);rest.phase='reward';
+  rest.relics={...checkpoint.relics};rest.hp=lifeStats(rest).hp;
+  await restore(rest);await tap('[data-item]');await ready();
+  assert.equal(await fov(),80);assert.equal(JSON.parse(await save()).run.phase,'battle');
+  await press('keyDown','KeyZ');
+  await evaluate("for(let t=0;t<400&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
+  await press('keyUp','KeyZ');
+  assert.equal(await value('dialog-heading'),'ひとときの休息');
   await tap('[data-item]');await ready();assert.equal(await fov(),80);
   assert.equal(JSON.parse(await save()).run.position,8);
   await size(1280,820);await motion('no-preference');

@@ -180,14 +180,14 @@ test('eleventh swing replays ten old strikes, all ten can hit the same enemy',()
   assert.equal(b.events.filter(e=>e.name==='tenfold').length,1);
   assert.equal(hp-e.hp,10*p.base.power);
 });
-test('ruthless ignores guards and pierces allies at triple critical damage',()=>{
+test('ruthless ignores guards, pierces both foes at triple critical damage and deals 1% to allies',()=>{
   const b=fight({ruthless:1},['blade'],'archer'),p=b.player,e=b.enemies[0],a=b.echoes[0].actor;
   Object.assign(e,{kind:'smith',angle:Math.PI,mode:'hunt'});
   assert.ok(b.guarded(e,0));
   const q={...e,id:4,x:223};b.enemies.push(q);
   p.flags=FRAME.swing;a.hp=a.maxHp=100;b.act(p,false);
   for(let i=0;i<11;i++)b.projectiles();
-  assert.equal(a.hp,100-p.base.power*6);assert.equal(e.hp,500-p.base.power*6);assert.equal(q.hp,e.hp);
+  close(a.hp,100-p.base.power*6*.01);assert.equal(e.hp,500-p.base.power*6);assert.equal(q.hp,e.hp);
   const c=fight({ruthless:1,critPower:1});hit(c);close(c.enemies[0].hp,431);
 });
 test('solitude requires zero surviving allies',()=>{

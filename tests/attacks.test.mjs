@@ -151,7 +151,7 @@ test('attack cues are distinct from skills and the third shot has a lower pitch'
 });
 
 
-test('ruthless keeps full enemy damage but deals 5% friendly damage for every attacker and attack path',()=>{
+test('ruthless keeps full enemy damage but deals 1% friendly damage for every attacker and attack path',()=>{
   for(const role of ['blade','archer'])for(const echo of [false,true]){
     const b=room(echo?'ward':role,[echo?role:'ward']);
     b.run.assist=false;
@@ -165,6 +165,6 @@ test('ruthless keeps full enemy damage but deals 5% friendly damage for every at
     finish(b);
     const damage=100-e.hp, friendly=100-victim.hp;
     assert.ok(damage>0,role);
-    assert.ok(Math.abs(friendly-damage*.05)<1e-8,`${role} echo=${echo}: ${friendly} vs ${damage*.05}`);
+    assert.ok(Math.abs(friendly-damage*.01)<1e-8,`${role} echo=${echo}: ${friendly} vs ${damage*.01}`);
   }
 });

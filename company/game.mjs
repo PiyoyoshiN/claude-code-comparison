@@ -35,6 +35,8 @@ const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
+// The binding and cancel gesture are under review. Keep them on the test route.
+const autoAttack=debug?(await import('./attack-toggle.mjs')).attackToggle(el('touch-attack')):null;
 const renderer=new FieldRenderer(canvas);
 const trialSeen=new Set();
 const soundKey=SAVE_KEY+'.sound';
@@ -177,7 +179,7 @@ function sceneCue(){
   const r=currentRoom(run);
   if(battle.lord?.form===2)return 'eclipse';
   if(r.guardian)return {tower:'boss',forge:'warden',sky:'observer',tide:'priestess',heart:'lord'}[r.tower];
-  return r.rest?'post':towerById[r.tower].cue;
+  return towerById[r.tower].cue;
 }
 function prepareAudio(){
   const room=currentRoom(run);
@@ -186,6 +188,7 @@ function prepareAudio(){
   if(!debug){
     cues.push('title','complete','unlock');
     if(battle.lord)audio.prepareMusic(audio.tracks.credits);
+    if(room.shelter)audio.prepareMusic(audio.tracks.post);
   }
   if(run.role!=='blade')audio.combat.prepare(['attack-'+run.role]);
   if(battle.lord)audio.prepareMusic(audio.tracks.eclipse);
@@ -198,6 +201,7 @@ function prepareAudio(){
   audio.prepare(cues);
 }
 function resetInput(){
+  autoAttack?.reset();
   keys.clear();for(const pointers of Object.values(buttonPointers))pointers.clear();
   joyX=0;joyY=0;stickId=null;mouseId=null;mousePoint=null;
   attackEdge=false;dashEdge=false;skillEdge=false;el('stick').firstElementChild.style.transform='';
@@ -225,7 +229,7 @@ function dismiss(){
 }
 const closable=new Set(['resume','books','exit','journal','honours','abilities','guide','specimen','roster','codex','start','help','map','pause','leave','fresh','carry','sounds']);
 let helpFromSettings=false,frameStopped=false;
-const resting=()=>screen==='reward'&&battle?.room.rest;
+const resting=()=>screen==='reward'&&!!battle?.room.shelter;
 const titleMusic=()=>!debug&&!landing.hidden&&field.hidden&&!shell.inert&&!film&&screen!=='ended'&&screen!=='epilogue';
 function playTitleMusic(){
   if(!titleMusic()||document.hidden)return;
@@ -314,20 +318,14 @@ function honours(){
     '<div class="title-ribbon" role="status">'+wornLabel()+'</div>'+
     titleList(earned,saved?.mastery===GUARDIAN_JOBS.length,equipped)+
     actions(btn('back','プレイ記録へ')));
-  panel.querySelector('[data-chapter][aria-pressed=true]').focus({preventScroll:true});
+  panel.querySelector('.panel-close').focus({preventScroll:true});
 }
 function wornLabel(){
   return equipped?'名乗り中　<b>'+titleName(equipped)+'</b>':'称号なし';
 }
 function chooseTitle(target){
-  const {title,chapter}=target.dataset;
-  if(chapter){
-    for(const tab of panel.querySelectorAll('[data-chapter]')){
-      const active=tab===target;
-      tab.setAttribute('aria-pressed',String(active));
-      el(tab.getAttribute('aria-controls')).hidden=!active;
-    }
-  }else if(earned.includes(title)){
+  const {title}=target.dataset;
+  if(earned.includes(title)){
     equipped=equipped===title?'':title;
     for(const card of panel.querySelectorAll('[data-title]'))card.setAttribute('aria-pressed',String(card.dataset.title===equipped));
     panel.querySelector('.title-ribbon').innerHTML=wornLabel();
@@ -423,7 +421,7 @@ function startDebug(settings,step=0,transition=false){
 function retryDebug(){startDebug(debugSettings,debugStep);}
 function moveTrial(step){startDebug(debugSettings,step,true);}
 function changeTrialView(view){
-  if(!active()||battle.room.guardian||battle.room.rest)return;
+  if(!active()||battle.room.guardian)return;
   debugSettings={...debugSettings,view};
   renderer.setView(view,battle.age,true);
   trialTools(debugSettings,debugStep);
@@ -509,7 +507,7 @@ function toggleLegacy(button){
 }
 
 async function beginLife(carried=0){
-  const hint=touchLayout.matches?'剣を長押しで攻撃。星で':'J長押しで攻撃。Eで';
+  const hint=touchLayout.matches?'剣で攻撃。星で':'Jで攻撃。Eで';
   writeCheckpoint(carried>=3?['heir']:[]);
   const joined=run.company.length>(run.normalCount||0)?run.company.at(-1):null;
   const message=!run.company.length&&!run.mastery?hint+ROLES[run.role].skill+'。':'';
@@ -624,7 +622,7 @@ function showResult({afterEnding=false}={}){
       return rewardCard(run.relics,id,fixed,fallback,catalog(run));
     }).join('')||btn('rest','次の部屋へ','gold-action');
     const skip=run.relics.bank&&options.length?btn('skip','報酬を見送る　全能力＋12%（累計＋'+(run.skips+1)*12+'%）'):'';
-    const title=heading(two(run.position+1)+' / 30　'+room.name,room.rest?'休息の鐘が鳴った':room.guardian?'番人を越えた':options.length?'遺物を選ぶ':'区画を踏破した');
+    const title=heading(two(run.position+1)+' / 30　'+room.name,room.shelter?'ひとときの休息':room.guardian?'番人を越えた':options.length?'遺物を選ぶ':'区画を踏破した');
     const late=lateReward(run);
     const perks=[];
     if(run.bird)perks.push(late?'金鈴鳥撃破':'金鈴鳥 ＋1');
@@ -632,10 +630,12 @@ function showResult({afterEnding=false}={}){
     if(late&&stars.length)perks.push('星の遺物も選択可能');
     if(stars.length&&!late)perks.push('このあと星の遺物を選択');
     if(run.lucky)perks.push('SR〜URの確率が2倍');
-    show('reward',(room.rest?'<div class="atlas-banner landscape" style="'+scene(room.tower)+'">'+title+'<span>体力が全回復した</span></div>':title)+
+    if(room.shelter&&audio.track!==audio.tracks.post)audio.beginFloor('post',room);
+    show('reward',(room.shelter?'<div class="atlas-banner landscape shelter" style="'+scene(room.tower)+'">'+title+
+      '<span>'+room.shelter+'</span><span>ここで一息つき、体力が全回復した。</span></div>':title)+
       notice+unlockBanner(run)+
       (perks.length?'<p class="star-prize">'+perks.join('　／　')+'</p>':'')+
-      (next.rest||next.guardian?copy((next.rest?'次は休息　／　':'次は番人　／　')+next.name):'')+
+      (next.guardian?copy('次は番人　／　'+next.name):'')+
       (run.bonus?'<p class="inherit-note">3室踏破　最大体力＋1</p>':'')+
       '<div class="choices relic-choices">'+choices+'</div>'+actions(skip+btn('home','ここで中断','plain-action')));
   }else if(run.phase==='won'){
@@ -649,13 +649,13 @@ function showResult({afterEnding=false}={}){
 function entranceSound(equippedStar=false){
   if(battle.lord)return null;
   if(equippedStar)return 'star-pick';
-  if(battle.perks.freezeTicks&&!battle.room.rest)return 'ice-lock';
+  if(battle.perks.freezeTicks)return 'ice-lock';
   return battle.encounter.stars?'star-room':null;
 }
 async function enter({message,joinedBuild,equippedStar=false,transition=false}={}){
   cover.pause();
   if(audio.track===audio.tracks.menu)audio.setMusicPlaying(false);
-  if(run.phase==='battle'||currentRoom(run).rest)audio.wake();
+  if(run.phase==='battle'||(run.phase==='reward'&&currentRoom(run).shelter))audio.wake();
   sacrificeSlot=null;battle=new CompanyBattle(run);
   if(debug)debug.prepareBattle(battle,debugSettings);
   if(battle.echoes.length)prepareLanternArt();
@@ -693,17 +693,6 @@ async function enter({message,joinedBuild,equippedStar=false,transition=false}={
   el('player-name').textContent=debug?role.name:lifeName(run.company.length+1)+' '+role.name;
   renderer.enterRoom(room,transition,debugSettings?.view);
   signalUntil=0;el('signal').hidden=true;prepareHud(battle);renderer.resize();renderer.draw(battle);renderHud(battle);
-  // Resolve the empty room with the usual clear event before enabling input.
-  // A resumed reward is already settled, so it only needs its scene and music.
-  if(room.rest&&!debug){
-    audio.beginFloor(sceneCue(),room);
-    if(run.phase==='battle'){
-      if(equippedStar)audio.combat.field('star-pick');
-      battle.tick();
-      for(const event of battle.events)onEvent(event);
-    }else showResult();
-    return false;
-  }
   if(run.phase!=='battle'){showResult();return false;}
   window.scrollTo(0,0);fieldInput(true);
   audio.beginFloor(sceneCue(),room);prepareAudio();
@@ -763,7 +752,8 @@ function roster(){
 function help(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
   show('help',heading('操作と継承','遊び方')+copy('5地域30室。敵を倒して遺物を選び、最後の部屋の番人を目指します。')+
-    '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Z長押しで自動照準。左クリック長押しで狙い撃ち。</dd>'+
+    '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Zまたは剣のボタンで攻撃。左クリック長押しで狙い撃ち。</dd>'+
+    (autoAttack?'<dt>自動攻撃</dt><dd>Jか剣のボタンを0.6秒長押しで切り替えます。縁が薄黄色の間は、離しても攻撃を続けます。Zは押している間だけ手動で攻撃します。</dd>':'')+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
     '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
@@ -788,7 +778,7 @@ function openPause(){
   const tip=battle.lord?'<details class="duel-tip"><summary>時の奪還</summary><p>足元の予兆が金色に変わる瞬間、範囲内で回避すると反撃し、全員の固有技の待ち時間が1秒縮まります。</p></details>':'';
   if(debug){
     show('pause',heading('戦闘テスト','一時停止')+tip+actions(btn('back','戦闘に戻る','gold-action')+
-      btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
+      btn('help','遊び方')+btn('debug-retry','同じ条件で再戦')+btn('debug-settings','検証設定へ')));
     return;
   }
   show('pause',heading('第'+two(run.position+1)+'室　'+currentRoom(run).name,'一時停止')+
@@ -821,6 +811,7 @@ function back(){
     const origin=screen==='guide'?'bestiary':screen;
     books();el(origin).focus({preventScroll:true});return;
   }
+  if(debug&&screen==='help'){openPause();return;}
   if(helpFromSettings){settings();panel.querySelector('[data-action=help]').focus({preventScroll:true});return;}
   if(!field.hidden&&['books','sounds','leave','exit'].includes(screen)){openPause();return;}
   if(screen==='carry'||screen==='stars'){showResult();return;}
@@ -912,9 +903,10 @@ function chooseSacrifice(){
 el('sacrifice').onclick=chooseSacrifice;
 function input(){
   const held=(...codes)=>codes.some(k=>keys.has(k));
+  const primary=autoAttack?autoAttack.tick():held('KeyJ')||buttonPointers.attack.size>0;
   const command={x:joyX+Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),
     y:joyY+Number(held('KeyS','ArrowDown'))-Number(held('KeyW','ArrowUp')),
-    attack:attackEdge||held('KeyJ','KeyZ')||buttonPointers.attack.size>0||mouseId!==null,dash:dashEdge,skill:skillEdge};
+    attack:attackEdge||primary||held('KeyZ')||mouseId!==null,dash:dashEdge,skill:skillEdge};
   if(sacrificeSlot!==null){command.sacrifice=sacrificeSlot;sacrificeSlot=null;}
   if(mousePoint){
     // The same screen pixel can point at a new spot as the camera follows.
@@ -1136,13 +1128,14 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
   if(e.repeat&&!keys.has(e.code))return;
   if(!e.repeat&&!keys.has(e.code)){
+    if(e.code==='KeyJ')autoAttack?.press(e.code);
     if(e.code==='KeyJ'||e.code==='KeyZ')attackEdge=true;
     if(e.code==='Space'||e.code==='KeyK')dashEdge=true;
     if(e.code==='KeyE'||e.code==='KeyX')skillEdge=true;
   }
   keys.add(e.code);
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{keys.delete(e.code);autoAttack?.release(e.code);});
 function leavePage(){
   cover.pause();arrival.finish();
   if(active()){openPause();return;}
@@ -1155,7 +1148,7 @@ window.addEventListener('blur',()=>{
   // A mobile browser can briefly focus its own toolbar during a swipe.
   // A genuine app switch is handled by visibilitychange or pagehide.
   if(!document.hidden&&matchMedia('(pointer: coarse)').matches){
-    keys.clear();mouseId=null;mousePoint=null;
+    keys.clear();autoAttack?.release('KeyJ');mouseId=null;mousePoint=null;
     return;
   }
   if(document.hidden||active()||shell.inert||arrival.open)leavePage();
@@ -1198,9 +1191,11 @@ for(const kind of ['attack','dash','skill']){
   b.onpointerdown=e=>{
     if(!active()||e.button!==0)return;
     e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');pointers.add(e.pointerId);trigger();
+    if(kind==='attack')autoAttack?.press(e.pointerId);
   };
   b.onclick=e=>{if(active()&&e.detail===0){trigger();canvas.focus({preventScroll:true});}};
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+    if(kind==='attack')autoAttack?.release(e.pointerId);
     if(pointers.delete(e.pointerId)&&!pointers.size)b.classList.remove('held');
   };
 }

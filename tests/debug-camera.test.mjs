@@ -8,7 +8,7 @@ import {FieldCamera,FieldRenderer,edgePoint,roomView} from '../company/camera.mj
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-8,x+' differs from '+y);
 
-test('campaign view follows the room type across the full route and snaps on rest and resume',()=>{
+test('campaign view follows the room type across the full route and keeps a combat view through the three shelters',()=>{
   const renderer=Object.create(FieldRenderer.prototype);
   renderer.camera=new FieldCamera();
   const player={x:W/2,y:H/2};
@@ -16,10 +16,10 @@ test('campaign view follows the room type across the full route and snaps on res
   renderer.enterRoom(ROOMS[0],false);
   let prior=80;
   for(const room of ROOMS){
-    const expected=[5,8,11,14,17,20,23,30].includes(room.index+1)?100:80;
+    const expected=[5,11,17,23,30].includes(room.index+1)?100:80;
     assert.equal(roomView(room),expected);
     renderer.enterRoom(room,true);
-    near(width(0),W*(room.rest?100:prior)/100);
+    near(width(0),W*prior/100);
     near(width(22),W*expected/100);
     prior=expected;
   }
@@ -43,7 +43,7 @@ test('trial links preserve single-room and finale shortcuts, and stop at the las
   const single=settingsFor('?debug=1&room=13&view=65');
   assert.equal(ROOMS[single.position].name,'食刻の観測台');
   assert.deepEqual(single.allies,['ward','chime','archer']);
-  for(const room of ROOMS)assert.equal(trialView(room.index,65),room.guardian||room.rest?100:65);
+  for(const room of ROOMS)assert.equal(trialView(room.index,65),room.guardian?100:65);
 });
 
 test('each leg rebuilds the same party with full HP, including both legs of the finale',()=>{
@@ -76,7 +76,8 @@ test('ordinary zoom does not change encounter simulation, equipment or the outco
       const camera=new FieldCamera();
       camera.change(trialView(position,view),0,true);
       while(b.age<1800&&b.phase==='active'){
-        b.tick({x:0,y:0,attack:true});
+        const dodge=position===10&&b.age===80;
+        b.tick({x:dodge?1:0,y:0,attack:true,dash:dodge});
         camera.follow(b.player,b.age,W,false,false);
       }
       assert.equal(b.phase,'clear');

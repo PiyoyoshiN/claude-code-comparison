@@ -122,7 +122,7 @@ function trialOptions(){
 
 export function formMarkup(inBattle){
   const options=TOWERS.map(tower=>'<optgroup label="'+tower.name+'">'+ROOMS.filter(r=>r.tower===tower.id).map(r=>
-    '<option value="'+r.index+'">'+String(r.index+1).padStart(2,'0')+'　'+r.name+(r.guardian?'（番人）':r.rest?'（休息）':'')+'</option>'
+    '<option value="'+r.index+'">'+String(r.index+1).padStart(2,'0')+'　'+r.name+(r.guardian?'（番人）':'')+'</option>'
   ).join('')+'</optgroup>').join('');
   const roles=Object.entries(ROLES);
   return '<form id="debug-form"><label class="debug-select">部屋<select name="position">'+options+'</select></label>'+trialOptions()+
@@ -183,8 +183,8 @@ export function bindForm(form,settings,start){
     const percent=Number(view.value);
     const path=rooms?rooms.map(i=>roomNumber(i)+'室 '+trialView(i,percent)+'%').join(' → '):'';
     form.querySelector('#trial-info').textContent=rooms?path+'　各室でHP全快・自動進行':
-      selected.guardian||selected.rest?'番人・休息の部屋は視野100%で固定':'戦闘中も視野を変更できます';
-    for(const input of view)input.disabled=!rooms&&(selected.guardian||selected.rest);
+      selected.guardian?'番人の部屋は視野100%で固定':'戦闘中も視野を変更できます';
+    for(const input of view)input.disabled=!rooms&&selected.guardian;
     for(const option of [secondForm,power]){
       option.disabled=selected.index!==ROOMS.length-1&&!rooms?.includes(ROOMS.length-1);
       option.parentElement.hidden=option.disabled;
@@ -242,7 +242,7 @@ export function setupTrialTools(root,pickView,moveTo){
   });
   return (settings,step)=>{
     const rooms=trialRooms(settings),position=rooms[step],room=ROOMS[position];
-    const locked=room.guardian||room.rest;
+    const locked=room.guardian;
     for(const option of options){
       const v=Number(option.dataset.view);
       option.disabled=!!locked;

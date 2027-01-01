@@ -14,7 +14,7 @@ const phases=new Set(['battle','inherit','reward','won']);
 const whole=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)?clamp(v,0,max):0;
 export const lifeLevel=build=>1+build.vigor+(build.skips||0)+Object.values(build.relics).reduce((a,b)=>a+b,0);
 export const currentRoom=run=>ROOMS[run.position];
-export const mayHaveBird=room=>room.index>0&&!room.guardian&&!room.rest;
+export const mayHaveBird=room=>room.index>0&&!room.guardian;
 export const companyFoes=room=>room.foes[0]==='observer'?['observer','memory','memory']:room.foes;
 const chambers=ROOMS.filter(mayHaveBird);
 export const dodgeLevel=build=>Math.min(5,1+Math.floor((build.training||0)/2));
@@ -194,7 +194,7 @@ export function settleRoom(battle) {
   }
   if(battle.phase!=='clear')return false;
   const room=currentRoom(run);
-  if(!room.rest&&run.position<ROOMS.length-1){
+  if(run.position<ROOMS.length-1){
     for(const g of battle.echoes||[])if(g.pose)g.build.training=Math.min(8,(g.build.training||0)+1);
   }
   if(run.gearVersion===2&&run.position<ROOMS.length-1){
@@ -206,12 +206,12 @@ export function settleRoom(battle) {
   run.newJob=job>run.mastery;
   if(run.newJob)run.mastery=job;
   run.bonus=false;
-  if(!room.rest && !run.fallsHere){
+  if(!run.fallsHere){
     run.cleanRooms++;
     if(run.cleanRooms%3===0 && run.vigor<3){run.vigor++;run.bonus=true;}
   }
   const maxHp=lifeStats(run).hp;
-  run.hp=room.rest||room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
+  run.hp=room.shelter||room.guardian?maxHp:clamp(battle.player.hp+1+.15*(run.relics.restHeal||0),1,maxHp);
   run.drainCount=battle.player.drainCount||0;
   run.lucky=!!run.relics.sand&&battle.age<=30*HZ;
   run.phase=run.position===ROOMS.length-1?'won':'reward';
@@ -386,7 +386,7 @@ export function readExpedition(raw) {
     // Old cleared chambers used one seeded star per region. A pending choice
     // stays valid on repeated loads, without rerolling any future encounter.
     if(gearVersion===1&&mayHaveBird(currentRoom(run))){
-      const area=chambers.filter(room=>room.tower===currentRoom(run).tower);
+      const area=chambers.filter(room=>!room.shelter&&room.tower===currentRoom(run).tower);
       const roll=random(run.seed^Math.imul(area[0].index,0x165667b1))();
       seen.stars||=currentRoom(run)===area[Math.floor(area.length*roll)];
       // Before the catalogue change a lure could raise the bird chance to 30%.
