@@ -75,8 +75,9 @@ test('every shared icon keeps N plain and lights each R or SR separately, includ
     const icons=[...pack.matchAll(/<i aria-hidden="true" class="relic-sprite"[^>]+>/g)].map(m=>m[0]);
     assert.equal(icons.length,3);
     assert.ok(icons.every(icon=>icon.includes('data-relic="'+key+'"')));
-    assert.doesNotMatch(icons[0],/data-aura/);
-    assert.match(icons[1],/data-aura="R"/);
+    // Guaranteed rewards are sorted; the conditional fallback stays last.
+    assert.match(icons[0],/data-aura="R"/);
+    assert.doesNotMatch(icons[1],/data-aura/);
     assert.match(icons[2],/data-aura="SR"/);
   }
   for(const tier of ['N','SSR','UR','UR+'])assert.equal(relicIcon('haste',tier),relicIcon('haste'));
@@ -240,4 +241,17 @@ test('all 92 test choices stack and run together across all eight classes withou
     for(const a of b.party())assert.ok([a.hp,a.x,a.y,a.cd,a.skillCd,a.dashCd].every(Number.isFinite));
     assert.deepEqual(r.company,saved);
   }
+});
+
+
+test('simultaneous reward cards display highest rarity first without changing the selection',()=>{
+  const ids=['haste','hasteR','hasteSR'];
+  const html=rewardCard({},ids[0],ids.slice(1));
+  assert.match(html,/data-item="haste"/);
+  assert.match(html,/>同時に獲得<\/span>/);
+  assert.doesNotMatch(html,/同時に獲得[^<]*[0-9０-９]+個/);
+  assert.deepEqual([...html.matchAll(/data-reward-id="([^"]+)"/g)].map(m=>m[1]),['hasteSR','hasteR','haste']);
+  const conditional=rewardCard({},'haste',['hasteR'],'hasteSR');
+  assert.deepEqual([...conditional.matchAll(/data-reward-id="([^"]+)"/g)].map(m=>m[1]),['hasteR','haste','hasteSR']);
+  assert.match(conditional,/star-alternative/);
 });

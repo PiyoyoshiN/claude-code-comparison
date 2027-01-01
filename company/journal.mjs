@@ -43,6 +43,9 @@ function rewardItem(owned,id,book,guaranteed){
 }
 export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
   const group=[id,...extra],multi=extra.length||fallback;
+  // Presentation only: keep the chosen ID and conditional fallback unchanged.
+  const tierOrder=Object.keys(weights);
+  const displayed=[...group].sort((a,b)=>tierOrder.indexOf(book[b].tier)-tierOrder.indexOf(book[a].tier));
   const button='<button class="choice-btn'+(multi?' reward-pack':'')+'" data-item="'+id+'" data-tier="'+book[id].tier+'">';
   if(!multi)return button+rewardItem(owned,id,book,guaranteed)+'</button>';
   // Each offer is still a single choice. Never count a replaceable slot as guaranteed.
@@ -50,8 +53,8 @@ export function rewardCard(owned,id,extra,fallback,book=gear,guaranteed=extra){
     '" data-reward-id="'+key+'" data-tier="'+book[key].tier+'">'+
     (conditional?'<span class="star-condition">星を見送る場合</span>':'')+
     rewardItem(owned,key,book,group)+'</span>';
-  return button+(extra.length?'<span class="bonus-loot">同時に獲得　'+group.length+'個</span>':'')+
-    '<span class="reward-stack">'+group.map(key=>cell(key)).join('')+
+  return button+(extra.length?'<span class="bonus-loot">同時に獲得</span>':'')+
+    '<span class="reward-stack">'+displayed.map(key=>cell(key)).join('')+
     (fallback?cell(fallback,true):'')+'</span></button>';
 }
 
