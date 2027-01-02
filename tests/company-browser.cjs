@@ -746,6 +746,20 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   r=await stored();await click('books');await click('codex');await action('close');await action('home');
   assert.deepEqual(await stored(),r);
   assert.equal(r.role,'ward');assert.equal(r.company.length,1);
+  // The expedition uses the same hold toggle as the test route.
+  await setSave(expedition(113,'blade',0,1));
+  const attackPressed=()=>evaluate("document.querySelector('#touch-attack').getAttribute('aria-pressed')");
+  const holdAttack=async()=>{
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',bubbles:true}))");
+    await advance(35);
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ',bubbles:true}))");
+  };
+  assert.equal(await attackPressed(),'false');
+  await holdAttack();assert.equal(await attackPressed(),'true');
+  await holdAttack();assert.equal(await attackPressed(),'false');
+  await holdAttack();assert.equal(await attackPressed(),'true');
+  await click('pause');assert.equal(await attackPressed(),'false');
+  await action('resume');
   // Release a held dash after a real battle finishes and the first card gets focus.
   const dashEnd=expedition(45,'archer',5);
   dashEnd.relics={edge:300,reachSR:5,hasteSR:5,heartSR:10,split:1};

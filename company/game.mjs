@@ -1,4 +1,5 @@
 import {dialogue} from './guardian-scenes.mjs';
+import {attackToggle} from './attack-toggle.mjs';
 import {arrivalPlayer,firstArrival,introductions} from './arrival.mjs';
 import {canReplaceSignal} from '../ui/signal.mjs';
 import {visitSounds} from '../content/field-sounds.mjs';
@@ -35,8 +36,8 @@ const el=id=>document.getElementById(id);
 const field=el('field'),landing=el('landing'),canvas=el('arena'),dialog=el('company-dialog'),panel=el('panel');
 const shell=document.querySelector('.company-shell');
 const debug=new URLSearchParams(location.search).get('debug')==='1'?await import('./debug.mjs'):null;
-// The binding and cancel gesture are under review. Keep them on the test route.
-const autoAttack=debug?(await import('./attack-toggle.mjs')).attackToggle(el('touch-attack')):null;
+// The same hold gesture works in the expedition and the battle test.
+const autoAttack=attackToggle(el('touch-attack'));
 const renderer=new FieldRenderer(canvas);
 const trialSeen=new Set();
 const soundKey=SAVE_KEY+'.sound';
@@ -753,7 +754,7 @@ function help(){
   const cleared=saved?.mastery===GUARDIAN_JOBS.length;
   show('help',heading('操作と継承','遊び方')+copy('5地域30室。敵を倒して遺物を選び、最後の部屋の番人を目指します。')+
     '<dl class="help-grid"><dt>移動</dt><dd>WASD・矢印キー ／ 左スティック</dd><dt>攻撃</dt><dd>J・Zまたは剣のボタンで攻撃。左クリック長押しで狙い撃ち。</dd>'+
-    (autoAttack?'<dt>自動攻撃</dt><dd>Jか剣のボタンを0.6秒長押しで切り替えます。縁が薄黄色の間は、離しても攻撃を続けます。Zは押している間だけ手動で攻撃します。</dd>':'')+
+    '<dt>自動攻撃</dt><dd>Jか剣のボタンを0.6秒長押しで切り替えます。縁が薄黄色の間は、離しても攻撃を続けます。もう一度長押しで解除。Zは押している間だけ手動で攻撃します。</dd>'+
     '<dt>回避</dt><dd>Space・K。残響を横切ると交差斬り。</dd><dt>固有技</dt><dd>E・X。画面右下のボタンでも発動。</dd>'+
     '<dt>犠牲の鐘</dt><dd>装備中はFまたは「犠牲」で仲間を選択。選んだ残響は次の部屋で復帰。</dd>'+
     '<dt>一時停止・再開</dt><dd>P・Esc ／ 画面のⅡで停止</dd></dl>'+
