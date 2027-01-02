@@ -1247,13 +1247,13 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   // Replay key changes against the real focused game, batching only the
   // intervening frames when movement and all held buttons stay unchanged.
   const keys=finale.inputs.map(({x,y,attack,dash,skill})=>
-    (x<0?'A':x>0?'D':'')+(y<0?'W':y>0?'S':'')+(attack?'J':'')+(dash?'K':'')+(skill?'E':''));
+    (x<0?'A':x>0?'D':'')+(y<0?'W':y>0?'S':'')+(attack?'Z':'')+(dash?'K':'')+(skill?'E':''));
   let held='',frame=0;
   async function playUntil(end){
     assert.ok(frame<end&&end<=keys.length);
     while(frame<end){
       const next=keys[frame];
-      for(const k of 'WASDJKE')if(held.includes(k)!==next.includes(k)){
+      for(const k of 'WASDZKE')if(held.includes(k)!==next.includes(k)){
         const code=k.charCodeAt(0);
         await rpc('Input.dispatchKeyEvent',{type:next.includes(k)?'keyDown':'keyUp',
           code:'Key'+k,key:k.toLowerCase(),windowsVirtualKeyCode:code,nativeVirtualKeyCode:code});
