@@ -759,7 +759,7 @@ module.exports=async function companyPlaytest({rpc,evaluate,until,url,click,adva
   await holdAttack();assert.equal(await attackPressed(),'false');
   await holdAttack();assert.equal(await attackPressed(),'true');
   await click('pause');assert.equal(await attackPressed(),'false');
-  await action('resume');
+  await action('back');
   // Release a held dash after a real battle finishes and the first card gets focus.
   const dashEnd=expedition(45,'archer',5);
   dashEnd.relics={edge:300,reachSR:5,hasteSR:5,heartSR:10,split:1};
