@@ -226,7 +226,7 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.ok(await evaluate("document.querySelector('#debug-tools').hidden&&!document.querySelector('[data-view]')"));
   await tap('[data-item]');await ready();
   assert.equal(await value('room-name'),'三軸の動力炉');
-  assert.ok(await evaluate("!document.querySelector('#touch-attack').hasAttribute('aria-pressed')"));
+  assert.ok(await evaluate("document.querySelector('#touch-attack').getAttribute('aria-pressed')==='false'"));
   assert.equal(await fov(),80);
   const bossHud=await hud();
   await advance(11);assert.equal(await fov(),90);
@@ -239,9 +239,9 @@ module.exports=async function cameraPlaytest({rpc,evaluate,until,url,click,advan
   assert.deepEqual(await hud(),bossHud);
   assert.ok(await evaluate("!document.querySelector('dialog[open]')&&!document.querySelector('#guardian-speech').hidden&&!document.querySelector('#guardian-speech button').hidden"));
   await tap('#guardian-speech button');assert.equal(await fov(),100);
-  await press('keyDown','KeyJ');
+  await press('keyDown','KeyZ');
   await evaluate("for(let t=0;t<300&&!document.querySelector('dialog').open;t++)advance(1,80.001)");
-  await press('keyUp','KeyJ');
+  await press('keyUp','KeyZ');
   assert.equal(await value('dialog-heading'),'番人を越えた');
   await tap('[data-item]');await ready();
   assert.equal(await value('room-name'),'星を研ぐ回廊');
